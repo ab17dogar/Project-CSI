@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - ray-tracing-enhancement
 
   pull_request:
     branches:
@@ -13,40 +14,75 @@ on:
 
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build & test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Install dependencies
         run: |
           if [[ "${{ matrix.os }}" == "ubuntu-latest" ]]; then
             sudo apt-get update
-            sudo apt-get install -y build-essential cmake libglm-dev libpng-dev
+            sudo apt-get install -y build-essential cmake libglm-dev libpng-dev \
+              libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
           else
             brew install cmake glm libpng
           fi
 
-      - name: Cache CMake build
-        uses: actions/cache@v4
-        with:
-          path: |
-            build
-            ~/.cache/ccache
-          key: ${{ runner.os }}-cmake-${{ hashFiles('**/CMakeLists.txt', 'CMakePresets.json') }}
-          restore-keys: |
-            ${{ runner.os }}-cmake-
-
       - name: Configure
-        run: cmake --preset default
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build -- -j2
+        run: cmake --build build -- -j3
 
-      - name: Run (smoke test)
-        run: ./build/Raytracer --help
+      - name: Correctness tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Smoke render
+        run: |
+          ./build/Raytracer --scene cornell_water_scene.xml --width 64 --samples 4 \
+            --no-denoise --quiet --out build/smoke.png --pfm build/smoke.pfm
+          test -s build/smoke.png && test -s build/smoke.pfm
+
+      - name: Measurement pipeline smoke test
+        run: |
+          S=benchmarks/scenes/cornell_box.xml
+          ./build/Raytracer --scene $S --width 32 --progressive --samples 256 --seed 1000003 \
+            --no-denoise --quiet --out build/ref.png --pfm build/ref.pfm --variance-out build/ref_var.pfm
+          ./build/Raytracer --scene $S --width 32 --time-budget 1 --seed 1 --reference build/ref.pfm \
+            --ref-variance build/ref_var.pfm --log build/log.csv --no-denoise --quiet \
+            --out build/test.png --pfm build/test.pfm
+          ./build/rt_compare build/test.pfm build/ref.pfm --ref-variance build/ref_var.pfm --json
+          grep -q '^cornell_box,mis,' build/log.csv
+
+      - name: Dataset export smoke test
+        run: |
+          python3 benchmarks/make_dataset.py cornell_box \
+            --insert benchmarks/inserts/cornell_blue_sphere.xml --poses jitter \
+            --train 3 --test 2 --spp 4 --width 32 --points 300 --out build/dataset
+          python3 -c "import json; t = json.load(open('build/dataset/transforms_train.json')); assert len(t['frames']) == 3"
+          test -s build/dataset/points3d.ply && test -s build/dataset/test_inserted/r_001_mask.png
+          # Poses must agree with the rendered geometry. Non-square, so that
+          # mixing up the horizontal and vertical field of view would show.
+          python3 benchmarks/make_dataset.py env_objects --train 3 --test 0 --spp 1 \
+            --width 128 --points 3000 --out build/dataset_env
+          python3 benchmarks/check_dataset.py build/dataset_env
+          # Gaussian stand-in of the insertion dataset, rendered with and
+          # without the inserted sphere through the path tracer.
+          python3 benchmarks/points_to_gaussians.py build/dataset --stride 2
+          python3 benchmarks/insertion_demo.py build/dataset --view 0 --spp 2 --render-only
+          test -s build/dataset/demo/field_inserted_r_000.pfm
+
+      - name: Generated scenes are up to date
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python3 benchmarks/make_scenes.py
+          git diff --exit-code benchmarks/scenes

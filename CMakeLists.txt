@@ -16,6 +16,7 @@ set(RAYTRACER_CORE_HEADERS
     src/3rdParty/tinyxml2/tinyxml2.h
     src/3rdParty/ObjLoader/OBJ_Loader.h
     src/engine/aabb.h
+    src/engine/gaussian_field.h
     src/engine/bvh_node.h
     src/engine/camera.h
     src/engine/config.h
@@ -40,11 +41,21 @@ set(RAYTRACER_CORE_HEADERS
     src/engine/isotropic.h
     src/engine/constant_medium.h
     src/engine/onb.h
-    src/engine/pdf.h
-    src/engine/scatter_record.h
     src/engine/ggx_material.h
-    src/engine/mis.h
+    src/engine/pbr_material.h
+    src/engine/dielectric.h
+    src/engine/sss_material.h
+    src/engine/microfacet.h
+    src/engine/sampling.h
+    src/engine/bvh.h
+    src/engine/light.h
+    src/engine/light_sampler.h
+    src/engine/integrator.h
+    src/engine/hdri_environment.h
     src/util/vec3.h
+    src/util/image_io.h
+    src/eval/metrics.h
+    src/eval/progressive.h
     src/util/ray.h
     src/defs.h
 )
@@ -52,10 +63,16 @@ set(RAYTRACER_CORE_HEADERS
 set(RAYTRACER_CORE_SOURCES
     src/3rdParty/tinyxml2/tinyxml2.cpp
     src/engine/aabb.cpp
+    src/engine/gaussian_field.cpp
     src/engine/bvh_node.cpp
     src/engine/camera.cpp
     src/engine/config.cpp
     src/engine/shpere.cpp
+    src/engine/bvh.cpp
+    src/engine/light.cpp
+    src/engine/integrator.cpp
+    src/engine/pbr_material.cpp
+    src/engine/hittable_list.cpp
     src/engine/triangle.cpp
     src/engine/lambertian.cpp
     src/engine/metal.cpp
@@ -71,10 +88,12 @@ set(RAYTRACER_CORE_SOURCES
     src/engine/render_runner.cpp
     src/engine/factories/factory_methods.cpp
     src/util/vec3.cpp
+    src/util/image_io.cpp
+    src/eval/metrics.cpp
+    src/eval/progressive.cpp
     src/util/logging.cpp
     src/3rdParty/stb_image_write.cpp
     src/3rdParty/stb_image_impl.cpp
-    src/engine/pdf.cpp
 )
 
 set(RAYTRACER_CLI_SOURCES
@@ -130,11 +149,14 @@ if(USE_OIDN)
     target_compile_definitions(raytracer_core PUBLIC USE_OIDN)
 endif()
 
+find_package(Threads REQUIRED)
+
 # Link libraries needed by the rendering core.
 target_link_libraries(raytracer_core
     PUBLIC
         glm::glm
         PNG::PNG
+        Threads::Threads
 )
 
 # Link OIDN if available
@@ -152,8 +174,35 @@ target_link_libraries(${PROJECT_NAME}
 )
 
 
+# ==========================================
+# Correctness test suite (ctest)
+# ==========================================
+option(RAYTRACER_BUILD_TESTS "Build the correctness test suite" ON)
+if(RAYTRACER_BUILD_TESTS)
+    enable_testing()
+    add_executable(raytracer_tests
+        tests/test_main.cpp
+        tests/test_sampling.cpp
+        tests/test_bsdf.cpp
+        tests/test_lights.cpp
+        tests/test_integrator.cpp
+        tests/test_bvh.cpp
+        tests/test_eval.cpp
+        tests/test_gaussians.cpp
+    )
+    target_compile_definitions(raytracer_tests PRIVATE RAYTRACER_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    target_include_directories(raytracer_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
+    target_link_libraries(raytracer_tests PRIVATE raytracer_core)
+    add_test(NAME correctness COMMAND raytracer_tests)
+    set_tests_properties(correctness PROPERTIES TIMEOUT 1800)
+endif()
+
+# Image comparison tool (MSE / relMSE / FLIP against a reference)
+add_executable(rt_compare tools/rt_compare.cpp)
+target_link_libraries(rt_compare PRIVATE raytracer_core)
+
 # Install rules: binary + assets (source assets directory)
-install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+install(TARGETS ${PROJECT_NAME} rt_compare RUNTIME DESTINATION bin)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/assets DESTINATION share/${PROJECT_NAME})
 
 # Convenience target: install into a staging directory under the build tree
@@ -169,7 +218,23 @@ include(CPack)
 # ==========================================
 # UI Dependencies (GLFW + ImGui)
 # ==========================================
+# The GUI depends on the glfw and imgui git submodules. A clone without
+# `git submodule update --init` still builds the core library and CLI.
+option(RAYTRACER_BUILD_GUI "Build the interactive ImGui front-end" ON)
+if(RAYTRACER_BUILD_GUI AND NOT (EXISTS "${CMAKE_SOURCE_DIR}/src/3rdParty/glfw/CMakeLists.txt"
+                               AND EXISTS "${CMAKE_SOURCE_DIR}/src/3rdParty/imgui/imgui.cpp"))
+    message(WARNING "glfw/imgui submodules missing - skipping RaytracerGUI. "
+                    "Run `git submodule update --init` to build it.")
+    set(RAYTRACER_BUILD_GUI OFF)
+endif()
+
+if(RAYTRACER_BUILD_GUI)
 # 1. GLFW
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
 add_subdirectory(src/3rdParty/glfw)
 
 # 2. Dear ImGui
@@ -216,3 +281,4 @@ if(APPLE)
 elseif(UNIX)
     target_link_libraries(RaytracerGUI PRIVATE GL)
 endif()
+endif() # RAYTRACER_BUILD_GUI

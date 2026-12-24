@@ -13,6 +13,7 @@
 #include "../config.h"
 #include "../dielectric.h"
 #include "../emissive.h"
+#include "../gaussian_field.h"
 #include "../ggx_material.h"
 #include "../gltf_loader.h"
 #include "../hdri_environment.h"
@@ -200,6 +201,51 @@ shared_ptr<world> LoadScene(string fileName) {
     return shared_ptr<world>();
   }
   pworld->objects = LoadObjects(objectsElem);
+
+  // Gaussian field (optional, at most one):
+  //   <GaussianField file="capture.ply" sampler="power|tree|tree-distance|tree-emitter"> <Position x y z/>
+  //   <Scale value/> <Rotation x y z/> (degrees, applied as Rx Ry Rz)
+  //   </GaussianField>
+  if (XMLElement *fieldElem = objectsElem->FirstChildElement("GaussianField")) {
+    if (fieldElem->NextSiblingElement("GaussianField"))
+      cerr << "LoadScene: only the first <GaussianField> is used" << endl;
+    const char *file = fieldElem->Attribute("file");
+    if (!file) {
+      cerr << "LoadScene: <GaussianField> needs a file attribute" << endl;
+      return shared_ptr<world>();
+    }
+    const std::string path =
+        g_scene_directory.empty()
+            ? std::string(file)
+            : (std::filesystem::path(g_scene_directory) / file).string();
+    auto field = make_shared<gaussian_field>();
+    std::string error;
+    if (!field->load_ply(path, &error)) {
+      cerr << "LoadScene: " << error << endl;
+      return shared_ptr<world>();
+    }
+    auto vec_of = [](XMLElement *e, double dflt) {
+      if (!e)
+        return vec3(dflt, dflt, dflt);
+      return vec3(e->DoubleAttribute("x", dflt), e->DoubleAttribute("y", dflt),
+                  e->DoubleAttribute("z", dflt));
+    };
+    double scale = 1.0;
+    if (XMLElement *s = fieldElem->FirstChildElement("Scale"))
+      scale = s->DoubleAttribute("value", s->DoubleAttribute("x", 1.0));
+    field->set_transform(vec_of(fieldElem->FirstChildElement("Position"), 0.0), scale,
+                         vec_of(fieldElem->FirstChildElement("Rotation"), 0.0));
+    field->build();
+    if (const char *sampler = fieldElem->Attribute("sampler")) {
+      gaussian_field::selection sel;
+      if (!gaussian_field::parse_selection(sampler, sel)) {
+        cerr << "LoadScene: unknown GaussianField sampler '" << sampler << "'" << endl;
+        return shared_ptr<world>();
+      }
+      field->set_selection(sel);
+    }
+    pworld->field = field;
+  }
 
   // Load HDRI environment map (optional)
   XMLElement *envElem = configElem->NextSiblingElement("Environment");
@@ -896,7 +942,8 @@ void LoadMaterials(XMLElement *materialsElem) {
     return;
   }
 
-  cerr << "LoadMaterials: parsing materials from XML..." << endl;
+  if (!g_quiet.load())
+    cerr << "LoadMaterials: parsing materials from XML..." << endl;
 
   // Clear previous materials
   g_materials.clear();
@@ -940,16 +987,32 @@ void LoadMaterials(XMLElement *materialsElem) {
         strength = atof(strengthElem->Attribute("value"));
       }
       // Emissive uses color * strength
-      mat = make_shared<emissive>(
+      auto e = make_shared<emissive>(
           color(r * strength, g * strength, b * strength));
+      // Optional <TwoSided value="0"/>: emit only from the front face (the
+      // side the surface normal points to), like a real luminaire.
+      XMLElement *twoSidedElem = item->FirstChildElement("TwoSided");
+      if (twoSidedElem && twoSidedElem->Attribute("value"))
+        e->two_sided = atoi(twoSidedElem->Attribute("value")) != 0;
+      mat = e;
     } else if (type == "Dielectric") {
       float ior = 1.5f; // Default glass
       XMLElement *iorElem = item->FirstChildElement("IOR");
       if (iorElem && iorElem->Attribute("value")) {
         ior = atof(iorElem->Attribute("value"));
       }
-      // Create glass with slight blue-white tint for realistic appearance
-      color glassTint(0.95, 0.97, 1.0); // Slight blue-white tint
+      // Clear (lossless) by default. The old hard-coded 0.95-0.97 tint
+      // silently absorbed 3-5% of the light at every interface crossing.
+      color glassTint(1.0, 1.0, 1.0);
+      XMLElement *tintElem = item->FirstChildElement("Tint");
+      if (tintElem) {
+        if (tintElem->Attribute("r"))
+          glassTint.e[0] = atof(tintElem->Attribute("r"));
+        if (tintElem->Attribute("g"))
+          glassTint.e[1] = atof(tintElem->Attribute("g"));
+        if (tintElem->Attribute("b"))
+          glassTint.e[2] = atof(tintElem->Attribute("b"));
+      }
       mat = make_shared<dielectric>(ior, glassTint);
     } else if (type == "PBR") {
       // PBR material with metallic/roughness workflow
@@ -1008,11 +1071,13 @@ shared_ptr<material> LoadMaterial(string name) {
   // First check dynamically loaded materials from XML
   auto it = g_materials.find(name);
   if (it != g_materials.end()) {
-    cerr << "LoadMaterial: found dynamic material '" << name << "'" << endl;
+    if (!g_quiet.load())
+      cerr << "LoadMaterial: found dynamic material '" << name << "'" << endl;
     return it->second;
   }
 
-  cerr << "LoadMaterial: using fallback for '" << name
+  if (!g_quiet.load())
+    cerr << "LoadMaterial: using fallback for '" << name
        << "' (not in XML materials)" << endl;
 
   // Fallback to hardcoded presets for backward compatibility
