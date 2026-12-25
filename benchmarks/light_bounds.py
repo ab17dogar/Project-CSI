@@ -95,9 +95,9 @@ def paint_segments(p, n, c, spacing, step=0.10, smooth=4, sigma=0.15, smallest=3
     return new[label]
 
 
-def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3.0):
-    """Tiles of roughly size x size on every segment. share: per Gaussian, the
-    part of its pixels that clipped."""
+def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3.0, most=900):
+    """Tiles of roughly size x size on every segment, a random `most` of them.
+    share: per Gaussian, the part of its pixels that clipped."""
     rng = np.random.default_rng(seed)
     p, n, c = g["p"], g["n"], g["c"]
     seg = paint_segments(p, n, c, spacing)
@@ -110,9 +110,11 @@ def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3
     inv = inv.ravel()
     members = np.split(np.nonzero(ok)[0][np.argsort(inv, kind="stable")], np.cumsum(cnt)[:-1])
     need = max(4, 0.25 * (size / spacing) ** 2)
-    for t, m in enumerate(members):
-        if len(m) < need:
-            continue
+    large = np.array([t for t, m in enumerate(members) if len(m) >= need])
+    if len(large) > most:
+        large = np.sort(rng.permutation(large)[:most])
+    for t in large:
+        m = members[t]
         normal = n[m].mean(0)
         if np.linalg.norm(normal) < 0.98:  # curved
             continue
@@ -142,30 +144,26 @@ def clusters(p, share, reach):
     return label
 
 
-class carver:
-    """Which parts of space has some photo looked through?"""
-
-    def __init__(self, lo, hi, fine=0.125):
-        self.lo, self.fine = np.asarray(lo) - 2 * fine, fine
-        self.shape = tuple(np.ceil((np.asarray(hi) + 2 * fine - self.lo) / fine).astype(int))
-
-    def photo(self, eye, points):
-        """Cells crossed by the rays from eye to the points it saw."""
-        seen = np.zeros(self.shape, bool)
-        d = points - eye
+def unseen_cells(views, lo, hi, n):
+    """Per cell of an n-grid over [lo, hi] (x fastest): could something hide
+    there? Not where a camera ray passed, nor where it ended: the cell of a
+    captured surface counts as seen up to that surface."""
+    lo, size = np.asarray(lo, float), (np.asarray(hi, float) - lo) / n
+    seen = np.zeros(n, bool)
+    step = 0.4 * size.min()
+    for v in views:
+        points = v["p"][v["valid"]]
+        d = points - v["eye"]
         length = np.linalg.norm(d, axis=1)
-        for t in np.arange(0.5 * self.fine, length.max(), 0.5 * self.fine):
-            on = t < length
-            i = np.floor((eye + d[on] * (t / length[on])[:, None] - self.lo) / self.fine).astype(int)
-            i = i[((i >= 0) & (i < self.shape)).all(1)]
-            seen[i[:, 0], i[:, 1], i[:, 2]] = True
-        return seen
-
-    def unseen(self, seen, lo, hi, n):
-        """Per cell of an n-grid over [lo, hi] (x fastest): is it unseen?"""
-        i = [np.clip(np.floor((lo[a] + (np.arange(n[a]) + 0.5) * (hi[a] - lo[a]) / n[a] - self.lo[a]) / self.fine).astype(int),
-                     0, self.shape[a] - 1) for a in range(3)]
-        return ~seen[np.ix_(*i)].transpose(2, 1, 0).reshape(-1)
+        order = np.argsort(-length)  # rays that end drop out from the back
+        d, length, points = d[order] / length[order, None], length[order], points[order]
+        for t in np.append(np.arange(0.0, length[0], step), np.inf):
+            k = np.searchsorted(-length, -t) if np.isfinite(t) else len(length)
+            x = v["eye"] + t * d[:k] if np.isfinite(t) else points
+            c = np.floor((x - lo) / size).astype(int)
+            c = c[((c >= 0) & (c < n)).all(1)]
+            seen[c[:, 0], c[:, 1], c[:, 2]] = True
+    return ~seen.transpose(2, 1, 0).reshape(-1)
 
 
 # --------------------------------------------------------------------------

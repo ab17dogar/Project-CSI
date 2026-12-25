@@ -23,10 +23,11 @@ import numpy as np
 import common
 from capture_planning import room as photo_room
 from capture_rooms import CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply, write_room
-from light_bounds import (BINARY, LUM, carver, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, variation,
+from light_bounds import (BINARY, LUM, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells, variation,
                           with_paper)
 
-VOXEL, CELL, TILE = 0.04, 0.6, 0.45
+VOXEL, CELL, TILE = 0.04, 0.6, 0.3
+FINE = 0.12  # a lamp smaller than this could hide in space counted as seen
 LIMIT = 200.0  # radiance no unknown source exceeds; only matters where no captured surface looks
 OBJECTS_AT = {"plastic": (-0.36, 0.95, 0.05), "metal": (0.38, 0.93, -0.08), "clay": (0.03, 0.87, 0.17)}
 
@@ -175,12 +176,6 @@ class study:
                                              "--out", str(ref)[:-len("_reference.f32")])], check=True)
         self.truth = np.fromfile(ref, "<f4").reshape(-1, 3).astype(float)
         self.weight = np.bincount(self.rows[self.rows >= 0]).astype(float)
-        p = np.concatenate([v["p"][v["valid"]] for v in self.views])
-        self.carver = carver(p.min(0), p.max(0))
-        cache = OUT / name / "planning" / "carved.npz"
-        if not cache.is_file():
-            np.savez_compressed(cache, seen=np.stack([self.carver.photo(v["eye"], v["p"][v["valid"]]) for v in self.views]))
-        self.carved = np.load(cache)["seen"]
 
     def per_object(self, x):
         """Mean over each object's pixels of a per-row quantity."""
@@ -214,7 +209,7 @@ class study:
         g["c"] = g["c"] * lamp_scale(g, vs, [self.poses[i] for i in photos], VOXEL, 3.5 * VOXEL, 75.0)[:, None]
         return g
 
-    def simulate(self, g, photos, rays=1024, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0):
+    def simulate(self, g, photos, rays=512, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0):
         write_ply(self.dir / f"{label}.ply", g, VOXEL)
         field = f'<GaussianField file="{label}.ply"/>'
         (self.dir / f"{label}.xml").write_text(scene_xml("", field))
@@ -222,8 +217,8 @@ class study:
         eyes = np.array([self.views[i]["eye"] for i in photos])
         hull = (np.minimum(g["p"].min(0), eyes.min(0)) - hull_margin, np.maximum(g["p"].max(0), eyes.max(0)) + hull_margin)
         n = np.maximum(1, np.round((hull[1] - hull[0]) / cell)).astype(int)
-        refine = int(np.ceil(cell / self.carver.fine))
-        unseen = self.carver.unseen(self.carved[list(photos)].any(0), *hull, n * refine)
+        refine = int(np.ceil(cell / FINE))
+        unseen = unseen_cells([self.views[i] for i in photos], *hull, n * refine)
         T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile), self.paper * paper, PAPER_AT)
         cl = clusters(g["p"], g["share"], 3.5 * VOXEL)
         work = self.dir / label
@@ -287,7 +282,7 @@ def show(rows, head):
 def run_subject(s, args):
     """E1: what do the walls add to a few photos of the subject?"""
     rows = []
-    cases = [(n, i, p) for n, reps in ((2, 3), (4, 3), (8, 2), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))]
+    cases = [(n, i, p) for n, reps in ((2, 2), (4, 3), (8, 2), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))]
     cases.append((len(s.views), 0, list(range(len(s.views)))))
     for n, i, photos in cases:
         for clipped in (False, True):
@@ -342,6 +337,17 @@ def unknown_points(st, seed=0):
     return P[keep], owner[keep]
 
 
+def solid_cells(st):
+    """The fine grid, with the cells that hold a captured surface."""
+    lo, hi = st["hull"]
+    n = np.array(st["a"].grid) * st["refine"]
+    size = (hi - lo) / n
+    i = np.clip(np.floor((st["g"]["p"] - lo) / size).astype(int), 0, n - 1)
+    solid = np.zeros(n, bool)
+    solid[i[:, 0], i[:, 1], i[:, 2]] = True
+    return solid, lo, size
+
+
 def seen_share(s, st, poses):
     """(poses, unknowns): share of each unknown that a photo from the pose
     would show, as far as the current capture can tell: inside the picture
@@ -349,20 +355,16 @@ def seen_share(s, st, poses):
     P, owner = unknown_points(st)
     X = st["a"].response.shape[1]
     total = np.maximum(np.bincount(owner, minlength=X), 1)
-    c = s.carver
-    solid = np.zeros(c.shape, bool)
-    i = np.floor((st["g"]["p"] - c.lo) / c.fine).astype(int)
-    i = i[((i >= 0) & (i < c.shape)).all(1)]
-    solid[i[:, 0], i[:, 1], i[:, 2]] = True
+    solid, lo, size = solid_cells(st)
     out = np.zeros((len(poses), X))
     for v, pose in enumerate(poses):
         ok = np.nonzero(s.sees(pose, P))[0]
         e = np.asarray(pose[0], float)
         d = P[ok] - e
         r = np.linalg.norm(d, axis=1)
-        t = np.arange(0.2, r.max(initial=0.0), 0.5 * c.fine)
-        q = np.floor((e + d[:, None] / r[:, None, None] * t[None, :, None] - c.lo) / c.fine).astype(int)
-        q = np.clip(q, 0, np.array(c.shape) - 1)
+        t = np.arange(0.2, r.max(initial=0.0), 0.5 * FINE)
+        q = np.floor((e + d[:, None] / r[:, None, None] * t[None, :, None] - lo) / size).astype(int)
+        q = np.clip(q, 0, np.array(solid.shape) - 1)
         blocked = (solid[q[..., 0], q[..., 1], q[..., 2]] & (t[None] < r[:, None] - 0.3)).any(1)
         out[v] = np.bincount(owner[ok[~blocked]], minlength=X) / total
     return out
@@ -437,7 +439,7 @@ def run_plan(s, args):
     photo at a time. With --clipped, repeating a photo with a short exposure
     is an alternative to a new photo."""
     rows = []
-    for start in range(args.starts):
+    for start in args.starts:
         first = subject_sets(s, 4, start + 1)[start]
         st0 = s.simulate(s.capture(first, args.clipped), first)
         r0 = s.light(st0)
@@ -472,13 +474,15 @@ def mixed_set(s, extra):
 def cubes(s, photos, n, seed=2, half=0.1):
     """Places for a white matte cube in space the photos looked through: its
     faces as tiles of 4 receivers, 6 per cube."""
-    rng, c = np.random.default_rng(seed), s.carver
-    seen = s.carved[list(photos)].any(0)
+    rng = np.random.default_rng(seed)
     lo, hi = np.array((-2.6, 0.2, -2.1)), np.array((2.6, 2.3, 2.1))
+    n_cells = np.ceil((hi - lo + 0.6) / FINE).astype(int)
+    seen = ~unseen_cells([s.views[i] for i in photos], lo - 0.3, hi + 0.3, n_cells).reshape(n_cells[::-1]).transpose(2, 1, 0)
+    fine = (hi - lo + 0.6) / n_cells
     places = []
     while len(places) < n:
         p = rng.uniform(lo, hi)
-        a, b = (np.floor((p + d - c.lo) / c.fine).astype(int) for d in (-1.3 * half, 1.3 * half))
+        a, b = (np.floor((p + d - lo + 0.3) / fine).astype(int) for d in (-1.3 * half, 1.3 * half))
         if seen[a[0]:b[0] + 1, a[1]:b[1] + 1, a[2]:b[2] + 1].all() and all(np.linalg.norm(p - q) > 0.5 for q in places):
             places.append(p)
     r, normal = [], []
@@ -552,7 +556,7 @@ def run_materials(s, args):
     rows = []
     for chrome in (False, True):
         s = study(s.name, args.threads, "_materials", chrome)
-        for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8), mixed_set(s, 26), list(range(len(s.views)))):
+        for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8), mixed_set(s, 26)):
             st = s.simulate(s.capture(photos), photos, spp=256)
             r = s.light(st, certify=False)
             m, acc, b, w = r["model"], r["accuracy"], st["b"], s.weight
@@ -575,7 +579,60 @@ def run_materials(s, args):
     return rows
 
 
-EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress,
+def best_fit(m):
+    """The light that explains the tiles best, whatever it looks like: the
+    smallest error for which any light exists."""
+    none = (np.zeros((1, m.X)), np.zeros(1), np.zeros(1))
+    from scipy.sparse import csr_matrix
+    none = (csr_matrix(none[0]), none[1], none[2])
+    budget = 0.001
+    while m.simplest(none, passes=1, budget=budget) is None:
+        budget *= 1.15
+    m.simplest(none, passes=2, budget=1.02 * budget)
+    return m.x
+
+
+def run_ablation(s, args):
+    """E6: simpler ways to complete the light, the parts of the method, and
+    the sizes of its patches and tiles. 4 photos of the subject."""
+    rows = []
+    for i, photos in enumerate(subject_sets(s, 4, 1)):
+        for clipped in (False, True):
+            key = dict(set=i, input="clipped" if clipped else "hdr")
+            g = s.capture(photos, clipped)
+            st = s.simulate(g, photos)
+            a, b, T = st["a"], st["b"], st["tiles"]
+            full = s.light(st)
+            K, G, t = full["K"], full["G"], full["truth"]
+
+            def add(method, r):
+                q = table(s, r, **key, method=method)
+                for v in q:
+                    v.setdefault("lo", ""), v.setdefault("hi", ""), v.setdefault("holds", "")
+                rows.extend(q)
+                show(table(s, r), f"{s.name[5:]:9s} #{i} {key['input']:8s}{method:28s}{r['accuracy']:.3f}  ")
+
+            def plain(x):
+                e = b.known[:, 1] + b.response[:, 1] @ x
+                return {**full, "estimate": (K + G @ x) / t, "estimate_blocks": s.per_object(np.abs(e - s.truth[:, 1])) / t}
+
+            def without_range(r):
+                return {k: v for k, v in r.items() if k not in ("lo", "hi")}
+
+            add("ours", full)
+            add("ours, no paper", s.light(st, paper=False))
+            fill = np.zeros(a.response.shape[1])
+            fill[:a.patches] = np.average(g["c"][:, 1])
+            add("unseen = mean of the seen", without_range(plain(fill)))
+            m = consistent_light(T, a, 1, full["model"].limit, accuracy=full["accuracy"], cap=full["cap"])
+            add("best fit", without_range(plain(best_fit(m))))
+            add("every tile its own paint", s.light(st, uniform_paint=False))
+            for name, kw in (("patches 0.4 m", {"cell": 0.4}), ("patches 0.9 m", {"cell": 0.9}), ("tiles 0.45 m", {"tile": 0.45})):
+                add(name, s.light(s.simulate(g, photos, label="size", **kw)))
+    return rows
+
+
+EXPERIMENTS = {"ablation": run_ablation, "subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress,
                "materials": run_materials}
 
 
@@ -588,7 +645,7 @@ def main():
     ap.add_argument("--clipped", action="store_true", help="plan: ordinary photos, whose lamps clip")
     ap.add_argument("--cubes", type=int, default=16, help="elsewhere: number of places")
     ap.add_argument("--steps", type=int, default=6)
-    ap.add_argument("--starts", type=int, default=2)
+    ap.add_argument("--starts", type=int, nargs="+", default=[0, 1], help="plan: which sets of 4 photos to start from")
     ap.add_argument("--strategies", nargs="+", default=["subject", "random", "surface", "response", "look ahead"])
     args = ap.parse_args()
     out = common.RESULTS_DIR / (args.name or f"light_{args.experiment}")

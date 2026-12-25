@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Figures and tables of the light-aware capture paper, from the committed results.
+
+    python3 paper2/make_figures.py            # plots, tables, numbers in the text
+    python3 paper2/make_figures.py teaser     # also the teaser (renders; needs captures/)
+
+Reads benchmarks/results/light_{subject,plan_hdr,plan_clipped,elsewhere,stress,materials}/<room>.csv,
+written by benchmarks/light_aware.py, and writes paper2/figures/, paper2/tables/ and paper2/numbers.tex.
+Brightness is always relative to what a perfect capture would give, green channel.
+"""
+import csv
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "benchmarks"))
+from plot_convergence import AXIS, GRID, INK, INK_2, MUTED  # noqa: E402
+
+RESULTS = ROOT / "benchmarks" / "results"
+FIG, TAB = HERE / "figures", HERE / "tables"
+BLUE, PALE, ORANGE, GREEN = "#2a78d6", "#a9cbf2", "#eb6834", "#1baf7a"
+ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
+         "room_partition": "Partition", "room_glow": "Glowing ceiling"}
+plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
+                     "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
+                     "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
+
+
+def load(name):
+    rows = []
+    for f in sorted((RESULTS / name).glob("*.csv")):
+        for r in csv.DictReader(open(f)):
+            for k, v in r.items():
+                try:
+                    r[k] = float(v)
+                except (TypeError, ValueError):
+                    pass
+            rows.append(r)
+    return rows
+
+
+def pick(rows, **want):
+    return [r for r in rows if all(r[k] == v for k, v in want.items())]
+
+
+def col(rows, key):
+    return np.array([r[key] for r in rows], float)
+
+
+def off(rows, key):
+    """Mean distance from the truth."""
+    return float(np.abs(col(rows, key) - 1).mean())
+
+
+def ratio(rows):
+    """Geometric mean of hi / lo."""
+    return float(np.exp(np.log(col(rows, "hi") / col(rows, "lo")).mean()))
+
+
+def coverage(rows):
+    return int(col(rows, "holds").sum()), len(rows)
+
+
+def by_room(rows, f):
+    """f per room, then averaged: rooms count equally."""
+    groups = defaultdict(list)
+    for r in rows:
+        groups[r["room"]].append(r)
+    return float(np.mean([f(g) for g in groups.values()]))
+
+
+def fig_subject(rows):
+    counts = [2, 4, 8, 24, 84]
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.3), sharey=True)
+    for ax, kind, title in zip(axes, ("hdr", "clipped"), ("Photos with full dynamic range", "Ordinary photos: lamps and windows clip")):
+        for i, n in enumerate(counts):
+            for paper, dx, c in ((0, -0.13, PALE), (1, 0.13, BLUE)):
+                q = pick(rows, photos=n, input=kind, paper=paper)
+                lo, hi, est = (float(np.exp(np.median(np.log(col(q, k))))) for k in ("lo", "hi", "estimate"))
+                ax.plot([i + dx] * 2, [lo, hi], color=c, lw=5, solid_capstyle="butt", zorder=2)
+                ax.plot(i + dx, est, "o", color=c, mec="white", mew=1, ms=5.5, zorder=4)
+            ax.plot(i, np.median(col(pick(rows, photos=n, input=kind, paper=0), "known")), marker="_", color=INK, ms=16, mew=1.4, zorder=3)
+        ax.axhline(1, color=AXIS, lw=0.8, zorder=1)
+        ax.set_yscale("log")
+        ax.set_ylim(0.35, 16)
+        ax.set_yticks([0.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
+        ax.minorticks_off()
+        ax.set_xticks(range(len(counts)), ["2", "4", "8", "24", "84\n(whole room)"])
+        ax.set_xlabel("photos")
+        ax.grid(axis="y", color=GRID, lw=0.5)
+        ax.tick_params(length=0)
+        ax.set_title(title, fontsize=7.5, loc="left")
+    axes[0].set_ylabel("brightness of the object (truth = 1)")
+    a = axes[0]
+    a.plot([], [], color=PALE, lw=5, label="possible, and estimate")
+    a.plot([], [], color=BLUE, lw=5, label="the same with a sheet of paper")
+    a.plot([], [], marker="_", color=INK, ms=12, mew=1.4, ls="none", label="as captured")
+    a.legend(frameon=False, fontsize=6.8, loc="upper right", handlelength=1.6)
+    fig.tight_layout(pad=0.4, w_pad=1.2)
+    fig.savefig(FIG / "subject.pdf")
+
+
+def fig_plan(hdr, clipped):
+    style = {"subject": ("more photos of the subject", MUTED, (0, (1, 1.2))), "random": ("random", MUTED, "-"),
+             "surface": ("most new surface (oracle)", ORANGE, "-"), "bracket": ("the same, every photo bracketed", GREEN, "-"),
+             "response": ("where light would matter", GREEN, "-"), "look ahead": ("where the worst case hides (ours)", BLUE, "-")}
+    fig, axes = plt.subplots(2, 2, figsize=(7.1, 3.5), sharex=True, sharey="row")
+    for j, (rows, title) in enumerate(((hdr, "Photos with full dynamic range"), (clipped, "Ordinary photos; a short exposure counts as a shot"))):
+        steps = sorted({int(r["added"]) for r in rows})
+        for s in [k for k in style if any(r["strategy"] == k for r in rows)]:
+            label, c, ls = style[s]
+            for i, f in enumerate((ratio, lambda q: off(q, "estimate"))):
+                y = [by_room(pick(rows, strategy=s, added=n), f) for n in steps]
+                axes[i, j].plot(steps, y, color=c, ls=ls, lw=2 if s == "look ahead" else 1.4, marker="o", ms=3.5, mec="white", mew=0.6,
+                                label=label, zorder=5 if s == "look ahead" else 3)
+        axes[0, j].set_title(title, fontsize=7.5, loc="left")
+        axes[1, j].set_xlabel("shots added to 4 photos of the subject and a sheet of paper")
+        axes[0, j].legend(frameon=False, fontsize=6.6, loc="upper right")
+    axes[0, 0].set_ylabel("possible range,\nbrightest / darkest")
+    axes[1, 0].set_ylabel("error of the estimate")
+    axes[1, 0].yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f}%")
+    axes[0, 0].set_ylim(bottom=1)
+    axes[1, 0].set_ylim(bottom=0)
+    for ax in axes.ravel():
+        ax.grid(axis="y", color=GRID, lw=0.5)
+        ax.tick_params(length=0)
+    fig.tight_layout(pad=0.4, w_pad=1.2)
+    fig.savefig(FIG / "plan.pdf")
+
+
+CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off", "room 0.5 m larger than assumed": "room 0.5 m larger than assumed",
+         "paper 10% darker than assumed": "paper 10% darker than assumed", "glossy": "satin walls, polished floor",
+         "clutter": "unseen furniture blocks light", "patterned": "planks, stripes, posters, rug"}
+
+
+def fig_stress(rows):
+    """Every single range: does it hold the truth?"""
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 3.0), sharey=True)
+    for ax, n in zip(axes, (4, 12)):
+        y, ticks = 0.0, []
+        for case, label in CASES.items():
+            q = pick(rows, case=case, photos=n)
+            top = y
+            for kind, c in (("hdr", BLUE), ("clipped", ORANGE)):
+                for r in sorted(pick(q, input=kind), key=lambda r: r["hi"]):
+                    ax.plot([r["lo"], r["hi"]], [y, y], color=c, lw=1.3, solid_capstyle="butt", zorder=2)
+                    ax.plot(r["estimate"], y, "o", ms=2.4, color=INK, zorder=3)
+                    y += 1
+            ticks.append(((top + y - 1) / 2, f"{label}\n(own error {100 * np.mean(col(q, 'accuracy')):.0f}%)"))
+            y += 2.5
+        ax.axvline(1, color=INK, lw=0.7, zorder=1)
+        ax.set_xscale("log")
+        ax.set_xlim(0.3, 12)
+        ax.set_xticks([0.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
+        ax.minorticks_off()
+        if n == 4:
+            ax.set_yticks([t for t, _ in ticks], [t for _, t in ticks], fontsize=6.4)
+        ax.set_ylim(y, -2)
+        ax.grid(axis="x", color=GRID, lw=0.5)
+        ax.tick_params(length=0)
+        ax.set_title(f"{n} photos and a sheet of paper", fontsize=7.5, loc="left")
+        ax.set_xlabel("brightness of the object (truth = 1)")
+    axes[1].plot([], [], color=BLUE, lw=2, label="possible, full\ndynamic range")
+    axes[1].plot([], [], color=ORANGE, lw=2, label="possible,\nordinary photos")
+    axes[1].plot([], [], "o", ms=2.6, color=INK, label="estimate")
+    axes[1].legend(frameon=False, fontsize=6.6, loc="upper right", handlelength=1.4, labelspacing=0.7)
+    fig.tight_layout(pad=0.4, w_pad=1.0)
+    fig.savefig(FIG / "stress.pdf")
+
+
+def write_table(name, header, body, align):
+    TAB.mkdir(exist_ok=True)
+    (TAB / f"{name}.tex").write_text("\\begin{tabular}{" + align + "}\\toprule\n" + header + " \\\\ \\midrule\n" + " \\\\\n".join(body) +
+                                     " \\\\ \\bottomrule\n\\end{tabular}\n")
+
+
+def tables(subject, elsewhere):
+    pct = lambda v: f"{100 * v:.0f}"
+    body = []
+    for room, name in list(ROOMS.items()) + [(None, "Mean")]:
+        cells = []
+        for kind in ("hdr", "clipped"):
+            q = [r for r in pick(subject, photos=4, input=kind) if room in (None, r["room"])]
+            a, b = pick(q, paper=0), pick(q, paper=1)
+            cells += [pct(by_room(a, lambda g: off(g, "known"))), pct(by_room(b, lambda g: off(g, "estimate"))),
+                      f"{by_room(a, ratio):.1f}", f"{by_room(b, ratio):.1f}"]
+        body.append((r"\midrule " if room is None else "") + " & ".join([name] + cells))
+    write_table("subject", r"& \multicolumn{4}{c}{full dynamic range} & \multicolumn{4}{c}{ordinary photos} \\"
+                "\n" r"\cmidrule(lr){2-5}\cmidrule(lr){6-9} & \multicolumn{2}{c}{error (\%)} & \multicolumn{2}{c}{range} & "
+                r"\multicolumn{2}{c}{error (\%)} & \multicolumn{2}{c}{range} \\" "\n"
+                r"Room & capt. & est. & -- & paper & capt. & est. & -- & paper", body, "lrrrrrrrr")
+
+
+def numbers(subject, hdr, clipped, elsewhere, stress, materials):
+    """\\newcommand for every number the text quotes."""
+    out = {}
+    pct = lambda v: f"{100 * v:.0f}"
+    names = {2: "Two", 4: "Four", 8: "Eight", 24: "TwentyFour", 84: "All"}
+    for kind, K in (("hdr", "Hdr"), ("clipped", "Clip")):
+        for n, N in names.items():
+            for paper, P in ((0, ""), (1, "Paper")):
+                q = pick(subject, photos=n, input=kind, paper=paper)
+                if not paper:
+                    out[f"Known{K}{N}"] = pct(by_room(q, lambda g: 1 - col(g, "known").mean()))
+                    out[f"KnownErr{K}{N}"] = pct(by_room(q, lambda g: off(g, "known")))
+                    out[f"KnownBlocks{K}{N}"] = pct(by_room(q, lambda g: col(g, "known_blocks").mean()))
+                out[f"Est{K}{N}{P}"] = pct(by_room(q, lambda g: off(g, "estimate")))
+                out[f"EstBlocks{K}{N}{P}"] = pct(by_room(q, lambda g: col(g, "estimate_blocks").mean()))
+                out[f"Ratio{K}{N}{P}"] = f"{by_room(q, ratio):.1f}"
+                out[f"Hi{K}{N}{P}"] = f"{np.exp(np.median(np.log(col(q, 'hi')))):.1f}"
+    out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
+    for name, rows in (("Subject", subject), ("PlanHdr", hdr), ("PlanClip", clipped), ("Elsewhere", elsewhere), ("Stress", stress)):
+        a, b = coverage(rows)
+        out[f"Holds{name}"], out[f"Of{name}"] = str(a), str(b)
+        miss = [r for r in rows if not r["holds"]]
+        out[f"MissBy{name}"] = pct(max([max(r["lo"] - 1, 1 - r["hi"]) for r in miss], default=0))
+    for name, rows in (("Hdr", hdr), ("Clip", clipped)):
+        for s in sorted({r["strategy"] for r in rows}):
+            S = "".join(w.capitalize() for w in s.split())
+            for n, N in ((0, "Zero"), (1, "One"), (2, "Two"), (3, "Three"), (4, "Four"), (6, "Six")):
+                q = pick(rows, strategy=s, added=n)
+                out[f"Plan{name}{S}{N}"] = f"{by_room(q, ratio):.2f}"
+                out[f"PlanErr{name}{S}{N}"] = pct(by_room(q, lambda g: off(g, "estimate")))
+    for n, N in ((4, "Four"), (12, "Twelve")):
+        for kind, K in (("hdr", "Hdr"), ("clipped", "Clip")):
+            for paper, P in ((0, ""), (1, "Paper")):
+                q = pick(elsewhere, photos=n, input=kind, paper=paper)
+                out[f"Else{K}{N}{P}"] = f"{by_room(q, ratio):.1f}"
+                out[f"ElseKnown{K}{N}"] = pct(by_room(q, lambda g: off(g, "known")))
+                out[f"ElseEst{K}{N}{P}"] = pct(by_room(q, lambda g: off(g, "estimate")))
+    for case, C in (("as assumed", "Base"), ("patterned", "Patterned"), ("glossy", "Glossy"), ("clutter", "Clutter")):
+        for n, N in ((4, "Four"), (12, "Twelve")):
+            q = pick(stress, case=case, photos=n)
+            out[f"Acc{C}{N}"] = pct(np.mean(col(q, "accuracy")))
+            out[f"StressRatio{C}{N}"] = f"{by_room(q, ratio):.1f}"
+    for r in ("clay", "plastic", "metal", "chrome"):
+        for n, N in ((4, "Four"), (12, "Twelve"), (30, "Thirty"), (84, "All")):
+            q = pick(materials, object=r, photos=n)
+            if q:
+                out[f"Within{r.capitalize()}{N}"] = pct(np.mean(col(q, "within_1.5")))
+                out[f"BlockHolds{r.capitalize()}{N}"] = pct(np.mean(col(q, "holds")))
+    (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+    return out
+
+
+def teaser(room="room_panels", width=320, spp=256):
+    """The objects as captured, estimated, at both ends of the range, and in truth."""
+    from capture_rooms import CAMERA, OUT, OBJECTS, OBJECT_MATERIALS, read_pfm, scene_xml
+    from light_aware import CELL, LIMIT, study, subject_sets
+    from light_bounds import BINARY, consistent_light, run_transport, tile_accuracy, variation
+    d = OUT / room / "light_teaser"
+    d.mkdir(parents=True, exist_ok=True)
+    s = study(room, 4, "_teaser")
+    photos = subject_sets(s, 4, 1)[0]
+    st = s.simulate(s.capture(photos, True), photos, spp=16)
+    render = lambda xml, stem, n: subprocess.run([str(x) for x in (ROOT / "build" / "Raytracer", "--scene", xml, "--samples", n, "--width", width,
+                                                                   "--quiet", "--no-denoise", "--out", f"{stem}.png", "--pfm", f"{stem}.pfm",
+                                                                   "--geometry-out", stem)], check=True, capture_output=True)
+    (d / "bare.xml").write_text(scene_xml(OBJECT_MATERIALS, OBJECTS, width=width))
+    render(d / "bare.xml", d / "bare", 1)
+    render(OUT / room / "room.xml", d / "room", 1024)
+    mask = read_pfm(d / "bare_depth.pfm")[..., 0] > 0
+    rows = np.full(mask.shape, -1, np.int32)
+    rows[mask] = np.arange(mask.sum())
+    field = '<GaussianField file="state.ply"/>'
+    (s.dir / "big.xml").write_text(scene_xml(OBJECT_MATERIALS, field + OBJECTS, width=width))
+    (d / "work").mkdir(exist_ok=True)
+    _, b = run_transport(s.dir / "state.xml", d / "work", st["hull"], CELL, None, s.dir / "big.xml", rows, st["clusters"], st["g"]["share"],
+                         st["unseen"], st["refine"], spp=spp, threads=4)
+    truth_xml = d / "truth.xml"
+    truth_xml.write_text((OUT / room / "truth.xml").read_text().replace('<Width value="160"/>', f'<Width value="{width}"/>'))
+    rows.astype("<i4").tofile(d / "rows.i32")
+    subprocess.run([str(x) for x in (BINARY, "--reference", OUT / room / "room.xml", "--scene", truth_xml, "--rows", d / "rows.i32", "--spp", 512,
+                                     "--threads", 4, "--out", d / "t")], check=True)
+    out = {"known": b.known.copy(), "truth": np.fromfile(d / "t_reference.f32", "<f4").reshape(-1, 3)}
+    for k in ("estimate", "darkest", "brightest"):
+        out[k] = np.zeros_like(out["known"])
+    a, T = st["a"], st["tiles"]
+    limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
+    accuracy, cap = tile_accuracy(T, a, st["hull"], st["g"], limit)
+    for c in range(3):
+        m = consistent_light(T, a, c, limit, accuracy=accuracy, cap=cap)
+        x = m.simplest(variation(a, st["hull"], st["g"], c))
+        _, _, x0, x1 = m.extremes(b.response[:, c].mean(0))
+        for k, v in (("estimate", x), ("darkest", x0), ("brightest", x1)):
+            out[k][:, c] = b.known[:, c] + b.response[:, c] @ v
+    np.savez_compressed(d / "teaser.npz", mask=mask, room=read_pfm(d / "room.pfm"), white=s.white, accuracy=accuracy,
+                        photos=np.stack([np.minimum(s.views[i]["rgb"], s.white) for i in photos]), **out)
+
+
+def draw_teaser(room="room_panels"):
+    from capture_rooms import OUT
+    z = np.load(OUT / room / "light_teaser" / "teaser.npz")
+    show = lambda v: np.clip(np.clip(1.6 * v / float(z["white"]), 0, 1) ** (1 / 2.2), 0, 1)
+    p = [show(v) for v in z["photos"]]
+    gap = np.ones((p[0].shape[0], 4, 3)), np.ones((4, 2 * p[0].shape[1] + 4, 3))
+    panels = [("4 ordinary photos", np.concatenate([np.concatenate([p[0], gap[0], p[1]], 1), gap[1], np.concatenate([p[2], gap[0], p[3]], 1)], 0))]
+    mean = lambda k: float(z[k][:, 1].mean() / z["truth"][:, 1].mean())
+    h, w = z["mask"].shape
+    y, x = np.nonzero(z["mask"])
+    cy = slice(max(0, y.min() - 28), min(h, y.max() + 22))
+    span = cy.stop - cy.start
+    cx = slice(max(0, (x.min() + x.max()) // 2 - 2 * span // 3), min(w, (x.min() + x.max()) // 2 + 2 * span // 3))
+    for key, title in (("known", "as captured"), ("estimate", "our estimate"), ("darkest", "darkest possible"), ("brightest", "brightest possible"),
+                       ("truth", "truth")):
+        img = z["room"].copy()
+        img[z["mask"]] = z[key]
+        panels.append((title if key == "truth" else f"{title}: {mean(key):.2f}", show(img)[cy, cx]))
+    fig, axes = plt.subplots(1, 6, figsize=(7.1, 1.12))
+    for ax, (t, img) in zip(axes, panels):
+        ax.imshow(img, interpolation="lanczos", aspect="auto")
+        ax.set_title(t, fontsize=6.8, pad=3)
+        ax.axis("off")
+    fig.subplots_adjust(0.002, 0.01, 0.998, 0.86, wspace=0.03)
+    fig.savefig(FIG / "teaser.pdf", dpi=400)
+    return {k: mean(k) for k in ("known", "estimate", "darkest", "brightest")}
+
+
+def main():
+    FIG.mkdir(exist_ok=True)
+    if "teaser" in sys.argv[1:]:
+        teaser()
+    data = {k: load(f"light_{k}") for k in ("subject", "plan_hdr", "plan_clipped", "elsewhere", "stress", "materials")}
+    fig_subject(data["subject"])
+    if data["plan_hdr"] and data["plan_clipped"]:
+        fig_plan(data["plan_hdr"], data["plan_clipped"])
+    fig_stress(data["stress"])
+    tables(data["subject"], data["elsewhere"])
+    numbers(*data.values())
+    try:
+        print(draw_teaser())
+    except FileNotFoundError:
+        print("no teaser: run with 'teaser' first")
+
+
+if __name__ == "__main__":
+    main()

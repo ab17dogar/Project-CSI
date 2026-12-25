@@ -27,8 +27,8 @@ from pathlib import Path
 import numpy as np
 
 from capture_rooms import fuse, scene_xml, write_ply
-from light_aware import CELL, LIMIT, TILE, VOXEL, unknown_points
-from light_bounds import (BINARY, LUM, carver, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles,
+from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
+from light_bounds import (BINARY, LUM, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
                           variation, with_paper)
 
 WIDTH, HEIGHT = 160, 120
@@ -140,15 +140,15 @@ def describe(kind, p, height):
     return "the ceiling" if p[1] > height - 0.15 else "the wall"
 
 
-def aim(target, cameras, solid, carve):
+def aim(target, cameras, solid, corner, size):
     """The camera position that sees the target, and how to turn there."""
     best = None
     for name, e, r, u, f, *_ in cameras:
         d = target - e
         dist = np.linalg.norm(d)
-        t = np.arange(0.2, dist - 0.3, 0.5 * carve.fine)
-        q = np.floor((e + d / dist * t[:, None] - carve.lo) / carve.fine).astype(int)
-        q = np.clip(q, 0, np.array(carve.shape) - 1)
+        t = np.arange(0.2, dist - 0.3, 0.5 * FINE)
+        q = np.floor((e + d / dist * t[:, None] - corner) / size).astype(int)
+        q = np.clip(q, 0, np.array(solid.shape) - 1)
         if solid[q[:, 0], q[:, 1], q[:, 2]].any():
             continue
         yaw = np.degrees(np.arctan2(d[0], d[2]) - np.arctan2(f[0], f[2]))
@@ -192,7 +192,7 @@ def draw_map(path, g, cameras, at, places, height):
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=1024):
+            photos=60, rays=512):
     """The whole pipeline. Returns the report as a dictionary."""
     work.mkdir(parents=True, exist_ok=True)
     chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
@@ -221,13 +221,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
 
     eyes = np.array([v["eye"] for v in views])
     hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
-    carve = carver(*hull)
-    seen = np.zeros(carve.shape, bool)
-    for v in views:
-        seen |= carve.photo(v["eye"], v["p"][v["valid"]])
-    refine = int(np.ceil(CELL / carve.fine))
-    grid = np.maximum(1, np.round((hull[1] - hull[0]) / CELL)).astype(int)
-    unseen = carve.unseen(seen, *hull, grid * refine)
+    refine = int(np.ceil(CELL / FINE))
+    unseen = unseen_cells(views, *hull, np.maximum(1, np.round((hull[1] - hull[0]) / CELL)).astype(int) * refine)
     T = make_tiles(g, share, VOXEL, size=TILE)
     if paper is not None:
         q = move(paper)
@@ -260,9 +255,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     st = {"a": a, "hull": hull, "refine": refine, "unseen": unseen, "clusters": cl, "g": g}
     P, owner = unknown_points(st)
     height = hull[1][1]
-    solid = np.zeros(carve.shape, bool)
-    i = np.floor((g["p"] - carve.lo) / carve.fine).astype(int)
-    solid[i[:, 0], i[:, 1], i[:, 2]] = True
+    solid = solid_cells(st)
     order = [j for j in np.argsort(-doubt)[:5] if doubt[j] > 0.03 * doubt.sum()]
     places = []
     for j in order:
@@ -270,7 +263,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
         q = P[owner == j].mean(0)
         places.append({"kind": kind, "p": q, "share": float(doubt[j] / doubt.sum()), "capture_position": back(q).tolist(),
                        "advice": f"{'take a short exposure of' if kind == 'lamp' else 'photograph'} {describe(kind, q, height)} at "
-                                 f"({', '.join(f'{v:.2f}' for v in back(q))}): {aim(q, turned, solid, carve)}"})
+                                 f"({', '.join(f'{v:.2f}' for v in back(q))}): {aim(q, turned, *solid)}"})
     after = model.extremes(G, order) if order else (0.0, 0.0)
     draw_map(work / "map.png", g, turned, here, places, height)
     return {"gaussians_fused": n, "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": unit,

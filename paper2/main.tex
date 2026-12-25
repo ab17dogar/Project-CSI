@@ -1,0 +1,33 @@
+% What the Walls Know: draft. Build: pdflatex main; bibtex main; pdflatex main (x2)
+% For submission, move the body into the venue's template.
+\documentclass[9pt,twocolumn,a4paper]{extarticle}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage[margin=1.8cm,columnsep=0.7cm]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,microtype}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\todo}[1]{\textcolor{red!75!black}{[TODO: #1]}}
+\graphicspath{{figures/}}
+\title{\bfseries What the Walls Know:\\Light-Aware Capture for Object Insertion}
+\author{\todo{authors and order, agreed with everyone involved}\\University of Rostock}
+\date{Draft, 25 December 2026}
+\begin{document}
+\twocolumn[{%
+\maketitle
+\vspace{-1.5em}
+\begin{center}
+\includegraphics[width=\textwidth]{teaser}
+\end{center}
+\captionof{figure}{\input{teaser_caption}}\label{fig:teaser}
+\vspace{1.5em}
+}]
+\input{abstract}
+\input{introduction}
+\input{method}
+\input{results}
+\input{conclusion}
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

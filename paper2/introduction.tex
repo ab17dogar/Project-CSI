@@ -1,0 +1,39 @@
+\section{Introduction}\label{sec:intro}
+People capture a scene by photographing its subject. A synthetic object placed into the capture is lit by everything
+\emph{around} it: the ceiling, the lamp behind the photographer, the window that is a flat white
+rectangle in every photo. A capture that looks finished can therefore light an object badly, and nothing in it says so. In our rooms,
+four photos of a table lose \INknownHdrLoss\% of the light on an object standing on it, and \INknownClipLoss\% if they are ordinary photos that
+clip. Current systems for inserting objects into radiance fields complete the light with learned
+priors or fitted lamps~\cite{GraftRay2026,LightHarmony3D2026}. The result looks better, and still does not say which part was measured.
+
+The missing light has left a trace, however. It also fell on the walls, and the walls are in the photos. If a visible wall
+is brighter than the known light can make it, light is missing; if it is dark, no bright lamp shines on it, seen or not.
+We turn every visible surface into a crude light probe and ask for \emph{all} light that explains what
+they show. That set answers three questions: how bright the object most plausibly is, how dark or bright it can
+possibly be, and which photo would settle the difference.
+
+Our contributions:
+\begin{itemize}\itemsep0pt
+\item a formulation in which paint, unseen surfaces, unseen space and clipped lamps are all linear, so that
+  the estimate and the guaranteed range of an object's appearance are exact linear programs, with a
+  tolerance that the capture measures on itself (Sec.~\ref{sec:consistent}--\ref{sec:certificate});
+\item the observation that the remaining doubt is mostly one trade-off, darker paint under more light, and
+  that a sheet of white paper in one photo removes most of it (Sec.~\ref{sec:paper});
+\item a planner that chooses the next photo \emph{or} the next short exposure by where the worst case hides its light (Sec.~\ref{sec:planner});
+\item an evaluation on six rooms with path-traced truth, including rooms that break each of our
+  assumptions (Sec.~\ref{sec:results}), and a tool that applies the method to a trained capture.
+\end{itemize}
+
+\paragraph*{Related work.}
+\emph{Light from surfaces.} Inverse global illumination~\cite{Yu1999} recovers the paint of a room whose lights are
+known; inverse lighting recovers lights for known or desired surfaces~\cite{Patow2003,Gkaravelis2015}. Joint recovery from photos relies
+on learned priors or fitted emitters~\cite{Li2022,IRIS2024,EAGPT2026,RoomLight2026,AIR2026}. All of these return one answer.
+\emph{Light probes.} Mirror balls measure the light at one point~\cite{Debevec1998}; flat probes~\cite{Alldrin2006} and shiny
+things that happen to be in the picture~\cite{Yu2023} replace them. We use the walls, which every capture of a room contains.
+\emph{Ambiguity.} The images of an object under all possible lights form a convex cone~\cite{Belhumeur1998}, with guaranteed
+approximations~\cite{Zhang2013}; our set of consistent light is a polyhedron of the same family, for a whole room and unknown paint. Plausible
+lights can also be sampled from a learned prior~\cite{Lyu2023}, which shows variety but proves nothing.
+\emph{Which view next.} Active view selection for radiance fields asks which photo improves the image of the
+scene~\cite{FisherRF2024}, or which illumination improves a relightable one~\cite{Lyu2024}. We ask which photo improves the light arriving at
+a place. \todo{We found no prior work on bounding an inserted object's appearance or on planning photos for its light, in searches
+that saw abstracts only. Read the 2023--26 papers in full before claiming novelty.}

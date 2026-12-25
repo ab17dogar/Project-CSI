@@ -1,0 +1,99 @@
+\section{Method}\label{sec:method}
+
+\subsection{What a capture does not know}\label{sec:unknown}
+A capture is a set of Gaussians with recorded radiance, and the poses of the photos it
+was made from. An object will be placed inside it and lit by it. Light can be missing in
+three ways, and for each we introduce unknowns:
+\emph{unseen surfaces}, where rays leave the captured surfaces and meet nothing: they end on
+patches ($0.6$\,m) of a box around the capture, each with an unknown radiance;
+\emph{unseen space}, where a lamp could hang that no photo shows: voxels ($0.6$\,m) with an unknown
+emission, counted only where a grid of $12$\,cm cells was crossed by no camera ray;
+and \emph{clipped surfaces}, whose place is known and whose radiance exceeds the recorded one by an
+unknown amount, one per connected cluster.
+Let $x \ge 0$ collect all of them for one color channel; the channels are independent.
+
+Light transport is linear in $x$. The light at any point, and the appearance of any object,
+is a known part plus a response times $x$. One simulation, in which every ray is followed to where it
+ends and credited there, yields the known part and all responses together.
+
+\subsection{Walls as light probes}
+We cut the visible surfaces into tiles ($0.45$\,m). A diffuse tile $k$ with albedo
+$\rho_k$ shows the radiance
+\begin{equation}
+  L_k = \rho_k \, t_k(x), \qquad t_k(x) = E_k + F_k x ,
+\end{equation}
+where $E_k$ is the light it receives from everything captured (irradiance over $\pi$)
+and $F_k$ its response to the unknown light. $L_k$ is in the photos; the albedo is not. With
+$s = 1/\rho$ the relation becomes linear in all unknowns,
+\begin{equation}\label{eq:tile}
+  s_{w(k)} L_k = E_k + F_k x , \qquad 1/\rho_{\max} \le s \le 1/\rho_{\min},
+\end{equation}
+and tiles of the same paint $w$ share one $s$. Light varies gradually along a wall and
+paint does not~\cite{Land1971}, so we take as one paint the connected parts of a
+plane along which the radiance changes gradually. A sharp shadow
+cuts a segment without need, which costs information but not correctness.
+An object with any material, path traced in the capture, looks like $O + G x$, for a pixel or for the mean
+over the object.
+
+\subsection{Consistent light}\label{sec:consistent}
+Real tiles never satisfy Eq.~\eqref{eq:tile} exactly, and a few not at all: contact shadows,
+edges, a leak in the geometry. Let $e_k = |s_{w(k)} L_k - t_k(x)|$. We call $(s, x)$ consistent if
+\begin{equation}\label{eq:consistent}
+  \sum_k \frac{e_k}{m_k} \le \varepsilon \sum_k \frac{t_k(x)}{m_k}
+  \quad\text{and}\quad e_k \le \kappa_k \, t_k(x) \;\; \forall k ,
+\end{equation}
+a bound on the mean relative error and one on each tile. The fixed weights $1/m_k$ make tiles
+count equally ($m_k$ is the light tile $k$ shows under the current estimate). Tiles that may emit
+count only when they are darker than they should be.
+
+The normalization is the important part. Errors relative to a fixed level favor little light, because
+less light also means smaller errors. Logarithmic errors are fair but not convex: repeated
+linearization, which we tried first, can stop in a local optimum and then reports an upper limit that is too low, without any warning.
+Dividing by the light of the hypothesis itself is fair, and Eq.~\eqref{eq:consistent} is
+linear in $(s, x)$ after the usual splitting of absolute values. Everything below is therefore a linear program,
+solved exactly.
+
+\paragraph*{The capture rates itself.}
+How large may $\varepsilon$ be? We fit light to half of the tiles, as described next, and let it predict the other half;
+$\varepsilon$ is the mean relative error of the best prediction and $\kappa$ its $98$th percentile. Whatever
+makes the model wrong for this capture enters here: patterned or glossy surfaces, noise,
+exposure errors, poor geometry. When an assumption fails, $\varepsilon$ should grow and the
+answer should become wider instead of wrong. Sec.~\ref{sec:stress} tests this.
+
+\subsection{Estimate and certificate}\label{sec:certificate}
+There are more unknowns than tiles, so the light that fits best fits noise. Two other questions have useful answers.
+The \emph{estimate} is the simplest consistent light: we minimize the total variation of $x$, over
+neighboring patches and between patches and the captured surface next to them, and charge unseen
+lamps for their contrast with the dark. Unseen walls then continue the seen ones, and lamps are few.
+The \emph{certificate} uses no such prior: the darkest and the brightest the object can look,
+\begin{equation}
+  \min / \max \;\; O + G x \quad \text{over all consistent } (s, x),
+\end{equation}
+widened by the factor $1 \mp \varepsilon$, since the known part has errors as well.
+
+\subsection{A sheet of paper}\label{sec:paper}
+Eq.~\eqref{eq:tile} leaves one direction almost free. Walls painted a tenth as bright
+under ten times the light look the same, as long as unknown light dominates the known. The worst case exploits this
+fully: with four photos it typically claims that white walls are dark gray. Any surface
+of known albedo closes that direction. We use the cheapest one, a sheet of white
+paper: one extra photo shows it lying on the table, and it becomes one more tile
+with $\rho = 0.85 \pm 5\%$ and a tight cap $\kappa = 2\varepsilon$, since it is a measurement. Unlike a
+mirror ball~\cite{Debevec1998} it needs no high dynamic range, and it need not lie where the
+object will stand: the walls carry its scale through the room (Sec.~\ref{sec:elsewhere}).
+
+\subsection{Which photo next?}\label{sec:planner}
+The certificate names its own worst cases, the light $x^-$ and $x^+$ behind the two limits. They tell where light could hide that would
+matter for \emph{this} object. A candidate photo $v$ would settle the share $a_{vj}$ of unknown $j$
+that lies in its frustum and is not occluded by captured geometry, so a first score is
+$\sum_j a_{vj}\, G_j\, |x^+_j - x^-_j|$. Once one hiding place is excluded the worst case
+moves to another. For the ten best candidates we therefore solve the certificate again with the
+unknowns that the photo would settle fixed to their estimate, and take the photo that leaves the narrowest range.
+
+Exposures need no separate treatment. Repeating a photo with a short exposure settles
+the clipped surfaces it shows, and competes with new photos in the same units. The
+procedure can stop when the range is as narrow as the application requires.
+
+\subsection{Implementation}
+The simulation extends a CPU path tracer for Gaussian captures; rays are combined with light samples toward
+bright Gaussians by multiple importance sampling \todo{cite the companion paper on sampling}. The
+programs have $200$--$700$ tiles and $300$--$600$ unknowns and are solved with HiGHS~\cite{Huangfu2018}.
