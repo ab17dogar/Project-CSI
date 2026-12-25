@@ -42,8 +42,8 @@ estimate, and the possible range, all relative to the truth. At this size they m
 python benchmarks/trained_rooms.py room_window room_lamps room_panels room_partition room_glow
 ```
 
-Per room this path traces 240 photos (about half an hour on 4 CPU cores), trains four captures (photos of the table only and of the whole
-room, each ordinary and with full dynamic range) and compares the reports with the truth. It can be interrupted and started again.
+Per room this path traces 240 photos (about half an hour on 4 CPU cores), trains six captures (photos of the table only and of the whole
+room, each ordinary and with full dynamic range, and the ordinary ones once more with plain 3DGS) and compares the reports with the truth. It can be interrupted and started again.
 Then, for the first paper, on the captures of the whole room (about an hour per capture, two captures per room):
 
 ```bash
@@ -56,7 +56,8 @@ Send the results back by committing them (they are small text files):
 git add benchmarks/results/light_trained benchmarks/results/trained_sampling && git commit -m "Results on trained captures" && git push
 ```
 
-**What to look for.** `holds` should be 1 nearly everywhere, and `accuracy`, the error the capture admits, should be below about 0.15. If it is much
+**What to look for.** In `<room>_training.json`, `traced` compares the capture, as the path tracer sees it, with its photos: `mean` (light of the walls) and
+`opacity` should be close to 1. In `<room>.csv`, `holds` should be 1 nearly everywhere, and `accuracy`, the error the capture admits, should be below about 0.15. If it is much
 larger, the trained walls are poor probes: bare walls give a trainer nothing to hold on to. That would be a finding, and the next thing to fix.
 
 ## Step 2: your own room
@@ -77,7 +78,10 @@ sheet of paper, and ask:
 python benchmarks/light_report.py captures/my_room/point_cloud.ply --cameras captures/my_room/cameras.json --on IMG_012 830 610 --paper-in IMG_031 700 540 --out captures/my_room/report
 ```
 
-Captures from other trainers work as well: the reference implementation's `point_cloud.ply` and `cameras.json` fit as they are.
+Captures from other trainers can be read as well: the reference implementation's `point_cloud.ply` and `cameras.json` fit as they are. They may look different to a
+path tracer, though. 3DGS draws an approximation of each Gaussian on the screen, while a path tracer follows rays through it, and walls that were trained in front of
+a black background may be half transparent. `train_gaussians.py` therefore spends the second half of the training on evaluating the Gaussians along rays, in front of
+random backgrounds. `--plain` turns that off.
 
 **What was tested without a GPU:** the photos, the poses from COLMAP (camera positions right to a millimetre in the textured room), the file formats and conventions
 between trainer and renderer, and the reports. The training itself has only run on a CPU at toy size. Its settings are the usual ones and may need tuning.

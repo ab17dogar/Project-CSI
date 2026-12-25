@@ -99,20 +99,26 @@ def point_at(work, ply, transfer, cameras, path, name, x, y):
     return np.median(v["p"][v["valid"]], 0)
 
 
-def add_normals(v, window=2):
-    """Per pixel: normal of the plane through its neighbourhood. Pixels whose
-    neighbourhood is no plane (edges, clutter) become invalid."""
+def add_normals(v, windows=(2, 4, 7)):
+    """Per pixel: normal of the plane through its neighbourhood, the smallest
+    that is flat, and the point moved onto that plane. Surfaces of trained
+    captures are uneven by centimetres, which only larger neighbourhoods
+    average out. Pixels without a flat one (edges, clutter) become invalid."""
     from scipy.ndimage import uniform_filter
-    size = 2 * window + 1
-    ok = uniform_filter(v["valid"].astype(float), size) > 0.999
     p = np.where(v["valid"][..., None], v["p"] - v["eye"], 0)
-    mean = np.stack([uniform_filter(p[..., k], size) for k in range(3)], -1)
-    C = np.stack([np.stack([uniform_filter(p[..., i] * p[..., j], size) - mean[..., i] * mean[..., j] for j in range(3)], -1)
-                  for i in range(3)], -2)
-    w, V = np.linalg.eigh(C)
-    n = V[..., 0]
-    n *= np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1)
-    v["n"], v["valid"] = n, ok & (w[..., 0] < 0.02 * w[..., 1])
+    n, moved, flat = np.zeros(p.shape), v["p"].astype(float), np.zeros(p.shape[:2], bool)
+    for window in windows:
+        size = 2 * window + 1
+        ok = uniform_filter(v["valid"].astype(float), size) > 0.999
+        mean = np.stack([uniform_filter(p[..., k], size) for k in range(3)], -1)
+        C = np.stack([np.stack([uniform_filter(p[..., i] * p[..., j], size) - mean[..., i] * mean[..., j] for j in range(3)], -1)
+                      for i in range(3)], -2)
+        w, V = np.linalg.eigh(C)
+        new = ok & ~flat & (w[..., 0] < 0.02 * w[..., 1])
+        n[new] = V[new][..., 0]
+        moved[new] -= ((p - mean)[new] * n[new]).sum(-1, keepdims=True) * n[new]
+        flat |= new
+    v["p"], v["n"], v["valid"] = moved, n * np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1), flat
 
 
 def room_frame(views, ups):

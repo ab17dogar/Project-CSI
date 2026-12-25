@@ -265,7 +265,10 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
         "sh0": ((colors - 0.5) / C0)[:, None], "shN": np.zeros((n, (sh_degree + 1) ** 2 - 1, 3))}.items()})
     rate = {"means": 1.6e-4 * scale, "scales": 5e-3, "quats": 1e-3, "opacities": 5e-2, "sh0": 2.5e-3, "shN": 1.25e-4}
     opt = {k: torch.optim.Adam([{"params": P[k], "lr": rate[k], "name": k}], eps=1e-15) for k in P}
-    decay = torch.optim.lr_scheduler.ExponentialLR(opt["means"], 0.01 ** (1 / iterations))
+    decay = [torch.optim.lr_scheduler.ExponentialLR(opt["means"], 0.01 ** (1 / iterations))]
+    if linear:  # lamps start at white, as the first points know no more, and have far to go on the logarithmic scale; at the end small steps matter
+        opt["sh0"].param_groups[0]["lr"] *= 8
+        decay.append(torch.optim.lr_scheduler.ExponentialLR(opt["sh0"], 0.03 ** (1 / iterations)))
     strategy = DefaultStrategy(refine_stop_iter=iterations // 2)
     strategy.check_sanity(P, opt)
     state = strategy.initialize_state(scene_scale=scale)
@@ -307,7 +310,8 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
         for o in opt.values():
             o.step()
             o.zero_grad(set_to_none=True)
-        decay.step()
+        for d in decay:
+            d.step()
         if len(P["means"]) > most:
             strategy.refine_stop_iter = 0
         if not exact:
