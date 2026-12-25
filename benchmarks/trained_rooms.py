@@ -128,7 +128,8 @@ def train_all(room, args):
 def traced_light(room, name, args):
     """The capture as the path tracer sees it, against the photos it was
     trained on: light of everything darker than white (mean, median, error)
-    and of what is brighter, and opacity."""
+    and of what is brighter, opacity, and how far its surfaces are from the
+    true ones in metres (median and 90th percentile, over 16 photos)."""
     from light_report import HEIGHT, WIDTH, load_cameras, photograph, to_linear
     from train_gaussians import load_transforms, read_image
     d, hdr = OUT / room / args.folder / name, name.endswith("-hdr")
@@ -146,9 +147,16 @@ def traced_light(room, name, args):
         seen.append(v["rgb"][fine].mean(-1))
         photo.append(block[fine].mean(-1))
         bright = [bright[0] + v["rgb"][~fine].sum(), bright[1] + block[~fine].sum()]
-    seen, photo = np.concatenate(seen), np.concatenate(photo)
+    seen, photo, off = np.concatenate(seen), np.concatenate(photo), []
+    for i in np.unique(np.linspace(0, len(frames) - 1, 16).astype(int)):
+        M = frames[i]["c2w"]
+        true = render_view(common.find_renderer(None), OUT / room / "room.xml", (M[:3, 3], M[:3, 3] + M[:3, 2]), d / "report" / "true", WIDTH, FOV, 1, 5)
+        both = true["valid"] & views[i]["valid"]
+        off.append(np.linalg.norm(views[i]["p"] - true["p"], axis=-1)[both])
+    off = np.percentile(np.concatenate(off), (50, 90))
     return {"mean": float(seen.sum() / photo.sum()), "median": float(np.median(seen / np.maximum(photo, 1e-4))),
-            "error": float(np.abs(seen - photo).sum() / photo.sum()), "bright": float(bright[0] / max(bright[1], 1e-9)), "opacity": float(np.mean([v["opacity"].mean() for v in views]))}
+            "error": float(np.abs(seen - photo).sum() / photo.sum()), "bright": float(bright[0] / max(bright[1], 1e-9)), "opacity": float(np.mean([v["opacity"].mean() for v in views])),
+            "off_median_m": float(off[0]), "off_90_m": float(off[1])}
 
 
 def report_all(room, args):
@@ -171,7 +179,8 @@ def report_all(room, args):
         trained[name] = {**psnr, "traced": traced_light(room, name, args)}
         t = trained[name]["traced"]
         print(f"{room} {name}: path traced, the capture has {t['mean']:.3f} times the light of the photos ({t['bright']:.2f} times where they are "
-              f"brighter than white), opacity {t['opacity']:.3f}", flush=True)
+              f"brighter than white), opacity {t['opacity']:.3f}, surfaces off by {100 * t['off_median_m']:.1f} cm (median), "
+              f"{100 * t['off_90_m']:.1f} cm (90%)", flush=True)
         for k, (place, at) in enumerate(PLACES.items()):
             for with_paper in (False, True):
                 r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if name.endswith("-hdr") else "srgb",
