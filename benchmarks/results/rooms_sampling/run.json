@@ -1,0 +1,86 @@
+{
+  "scenes": [
+    "captures/room_lamps/hdr.xml",
+    "captures/room_panels/hdr.xml",
+    "captures/room_window/hdr.xml",
+    "captures/room_glow/hdr.xml",
+    "captures/room_lamps/ldr.xml",
+    "captures/room_panels/ldr.xml",
+    "captures/room_window/ldr.xml"
+  ],
+  "time": 2.0,
+  "seeds": 6,
+  "ref_time": 36.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "mis_power": [],
+    "mis_tree": [
+      "--field-sampler",
+      "tree"
+    ],
+    "mis_tree_cost": [
+      "--field-sampler",
+      "tree",
+      "--field-tree",
+      "cost"
+    ],
+    "emitters": [
+      "--field-nee-threshold",
+      "WHITE"
+    ],
+    "comp_power": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost"
+    ],
+    "comp_tree": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "comp_tree_single": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "single"
+    ],
+    "comp_tree_hybrid": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "hybrid"
+    ],
+    "comp_tree_sto": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "stochastic"
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "6831f8c"
+}

@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Two-way insertion into a capture, with the error attributed to its source.
+
+    python3 benchmarks/insertion_study.py captures/room_*
+
+For each synthetic capture (capture_rooms.py) renders, converged:
+
+  truth       the original room with the objects, path traced
+  room        the original room without them
+  composite   the capture with the objects, every surface of the capture
+              relit by the ratio of the light it receives with and without
+              the objects (--field-receivers): shadows and reflected light
+
+and swaps one stage at a time to find where error comes from: clipped
+instead of HDR input, an environment map / bright Gaussians only / point
+lights instead of the field, and no relighting of the capture. Errors are
+relMSE against truth, per region:
+
+  object      the inserted objects
+  influence   other pixels they change by more than --threshold in truth
+  rest        everything else
+
+Reconstruction error is removed from the last two by comparing *changes*:
+relative error of the predicted ratio with / without objects against the
+true ratio, so a blurry capture does not hide or fake a missing shadow.
+"""
+import argparse
+import csv
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+import common
+from capture_rooms import OBJECT_CENTER, read_pfm
+
+BEST = ["--field-sampler", "tree", "--field-tree", "cost", "--field-compensation", "1", "--field-eval", "single"]
+PROBE = ",".join(map(str, OBJECT_CENTER))
+LUM = np.array([0.2126, 0.7152, 0.0722])
+
+
+def models(white):
+    return {
+        "field": [],
+        "envmap": ["--field-lighting", "envmap", "--field-probe", PROBE],
+        "bright": ["--field-lighting", "bright", "--field-threshold", str(0.95 * white)],
+        "points_64": ["--field-lighting", "points", "--field-points", "64"],
+        "points_1024": ["--field-lighting", "points", "--field-points", "1024"],
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("captures", nargs="+", type=Path)
+    ap.add_argument("--time", type=float, default=8.0, help="seconds per render")
+    ap.add_argument("--receiver-spp", type=int, default=64, help="per part; 5 parts")
+    ap.add_argument("--truth-time", type=float, default=25.0)
+    ap.add_argument("--threshold", type=float, default=0.05)
+    ap.add_argument("--name", default="insertion")
+    ap.add_argument("--bin")
+    args = ap.parse_args()
+    renderer = common.find_renderer(args.bin)
+    out = common.RESULTS_DIR / args.name
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for d in args.captures:
+        info = json.loads((d / "capture.json").read_text())
+        white = 2.0 ** -info["exposure_stops"]
+        work = d / "insertion"
+        work.mkdir(exist_ok=True)
+
+        def render(scene, label, extra=(), seconds=args.time, seed=11, spp=None):
+            pfm = work / f"{label}.pfm"
+            subprocess.run([str(x) for x in (renderer, "--scene", (d / scene).resolve(), *(("--samples", spp) if spp else ("--time-budget", seconds, "--no-flip")), "--seed", seed,
+                                             "--no-denoise", "--quiet", "--exposure", info["exposure_stops"],
+                                             "--out", work / f"{label}.png", "--pfm", pfm, *extra)], check=True, capture_output=True)
+            return read_pfm(pfm)
+
+        def received(scene, extra):
+            """Light arriving at the captured surfaces: median over parts, so
+            that a rare bright path cannot leave a dot in the ratio. Same
+            samples with and without the objects: what they do not touch
+            cancels."""
+            parts = [render(scene, "e", extra, seed=100 + k, spp=args.receiver_spp) @ LUM for k in range(5)]
+            return np.median(parts, axis=0)
+
+        truth = render("truth.xml", "truth", seconds=args.truth_time)
+        room = render("room.xml", "room", seconds=args.truth_time)
+        for s in ("truth", "room"):
+            subprocess.run([str(x) for x in (renderer, "--scene", (d / f"{s}.xml").resolve(), "--samples", 1, "--quiet", "--no-denoise",
+                                             "--out", work / "g.png", "--geometry-out", work / s)], check=True, capture_output=True)
+        z1, z0 = (read_pfm(work / f"{s}_depth.pfm")[..., 0] for s in ("truth", "room"))
+        obj = z1 < z0 * (1 - 1e-6)
+        ratio_t = (truth @ LUM + 1e-3) / (room @ LUM + 1e-3)
+        influence = (np.abs(ratio_t - 1) > args.threshold) & ~obj
+        rest = ~obj & ~influence
+        cases = [("hdr", m, a) for m, a in models(white).items()] + [("ldr", "field", []), ("ldr", "envmap", models(white)["envmap"])]
+        for kind, model, extra in cases:
+            tag = f"{kind}_{model}"
+            img = render(f"{kind}.xml", tag, BEST + extra)
+            recv = BEST[:-1] + ["exact"] + extra + ["--field-receivers"]
+            e1, e0 = (received(scene, recv) for scene in (f"{kind}.xml", f"{kind}_empty.xml"))
+            floor = 0.02 * np.median(e0)
+            ratio = (e1 + floor) / (e0 + floor)
+            comp = np.where(obj[..., None], img, img * ratio[..., None])
+            np.save(work / f"{tag}_composite.npy", comp.astype(np.float32))
+            rel = lambda a, b, m: float((((a - b) ** 2) / (b ** 2 + 0.01)).mean(-1)[m].mean())
+            rows.append({"capture": d.name, "input": kind, "lighting": model,
+                         "object_relmse": rel(comp, truth, obj),
+                         "object_bias": float((comp[obj].mean() - truth[obj].mean()) / truth[obj].mean()),
+                         "influence_ratio_rmse": float(np.sqrt(((ratio - ratio_t)[influence] ** 2).mean())),
+                         "influence_no_relighting": float(np.sqrt(((1 - ratio_t)[influence] ** 2).mean())),
+                         "rest_ratio_rmse": float(np.sqrt(((ratio - ratio_t)[rest] ** 2).mean())),
+                         "influence_pixels": int(influence.sum())})
+            r = rows[-1]
+            print(f"{d.name:12s} {tag:16s} object relMSE {r['object_relmse']:.4f} bias {100 * r['object_bias']:+6.1f}%  influence: ratio "
+                  f"error {r['influence_ratio_rmse']:.3f} (ignoring the objects: {r['influence_no_relighting']:.3f})  rest {r['rest_ratio_rmse']:.3f}", flush=True)
+    with open(out / "table.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()

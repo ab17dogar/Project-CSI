@@ -43,6 +43,8 @@ METHODS = {  # WHITE is replaced by the radiance that photographs clip at
     "comp_tree_hybrid": COMP + ["--field-sampler", "tree", "--field-eval", "hybrid"],
     "comp_tree_single": COMP + ["--field-sampler", "tree", "--field-eval", "single"],
 }
+for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
+    METHODS[f"kappa_{k}"] = ["--field-compensation", k, "--field-tree", "cost", "--field-sampler", "tree"]
 REFERENCE = METHODS["comp_tree"]
 
 

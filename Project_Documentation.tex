@@ -543,4 +543,36 @@ The codebase serves as a foundation for further experimentation with advanced re
 
 \noindent\textbf{Repository:} \url{https://github.com/ab17dogar/project-csi}
 
+\newpage
+% ============================================================================
+\section*{Errata (December 2026)}
+\addcontentsline{toc}{section}{Errata (December 2026)}
+% ============================================================================
+
+This report documents the course submission of February 2026 and is kept as
+submitted. A later review of the submitted code found the following
+statements to be wrong. The renderer has since been rewritten; see
+\texttt{docs/PHASE1\_CHANGES.md} in the repository.
+
+\begin{itemize}
+    \item \textbf{Surface Area Heuristic (Section 5.3).} The submitted BVH
+    split at the object median of the longest axis. It did not evaluate the
+    SAH, so the stated 2--3x speedup of SAH over median splitting and the
+    SAH binning error described in Section 11.2 do not describe the submitted
+    code. The current renderer builds its BVH with a binned SAH.
+    \item \textbf{Multiple importance sampling and next event estimation
+    (Section 7).} The \texttt{hittable\_pdf} and \texttt{mixture\_pdf} classes
+    were not used by the integrator. The weight applied to point lights did not
+    combine two sampling strategies in a common measure, the light's
+    contribution omitted the BRDF, and indirect light was scaled by the
+    visibility of the sun. The submitted integrator was therefore biased.
+    \item \textbf{GGX (Section 6.5).} The sampling weight was not divided by
+    the sampling density.
+    \item \textbf{Triangle count (Section 10).} The Stanford Bunny file used,
+    \texttt{assets/bunny.obj}, has 144{,}046 triangles, not 69{,}451.
+    \item \textbf{Render times (Section 10.2).} The table could not be
+    reproduced from the repository, which contains no benchmark script or log
+    for it. Reproducible measurements are in \texttt{docs/BENCHMARKING.md}.
+\end{itemize}
+
 \end{document}

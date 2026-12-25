@@ -27,7 +27,7 @@ A high-performance **Monte Carlo Path Tracer** with an interactive GUI, built fr
 - Intel OIDN denoiser integration (optional)
 
 ### Verification
-- **49 correctness tests** (`ctest`): χ² goodness-of-fit for every BSDF sampler, sample/pdf consistency for every light, analytic irradiance from rectangle, triangle, sphere, point, sun, sky and environment lights under each strategy, a white furnace test, BVH vs. brute force, Gaussian fields against closed forms and brute force, determinism, and a statistical regression test against stored references
+- **54 correctness tests** (`ctest -j4`): χ² goodness-of-fit for every BSDF sampler, sample/pdf consistency for every light, analytic irradiance from rectangle, triangle, sphere, point, sun, sky and environment lights under each strategy, a white furnace test, BVH vs. brute force, Gaussian fields against closed forms and brute force, determinism, and a statistical regression test against stored references
 - Runs in CI on Linux and macOS, and under AddressSanitizer + UBSan
 
 ### Measurement
@@ -46,14 +46,15 @@ A high-performance **Monte Carlo Path Tracer** with an interactive GUI, built fr
 
 ---
 
-## � Documentation
+## 📚 Documentation
 
 For a comprehensive technical documentation covering all algorithms, mathematical foundations, and implementation details, see:
 
 📄 **[Project_Documentation.pdf](Project_Documentation.pdf)** - Complete 13-page technical report
 
-> Note: the PDF describes the original course submission. The integrator,
-> materials and BVH have since been rewritten (see Features above).
+> Note: the PDF describes the original course submission, whose BVH and light
+> sampling did not work as it states; its last page lists the errata. The
+> integrator, materials and BVH have since been rewritten (see Features above).
 
 The documentation includes:
 - Rendering equation and Monte Carlo integration theory
@@ -66,7 +67,7 @@ The documentation includes:
 ---
 
 
-## �🛠️ Tools & Technologies
+## 🛠️ Tools & Technologies
 
 | Category | Technology |
 |----------|------------|
@@ -191,7 +192,7 @@ Measurement mode (progressive, no denoising):
 ### Running the Tests
 ```bash
 cmake --build build --target raytracer_tests
-ctest --test-dir build --output-on-failure   # or ./build/raytracer_tests [filter]
+ctest --test-dir build -j4 --output-on-failure   # or ./build/raytracer_tests [filter]
 ```
 
 ---

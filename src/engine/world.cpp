@@ -145,10 +145,23 @@ void world::addFieldEnvironment() {
   fieldProxy = true;
 }
 
-// Baseline: N point lights at Gaussians drawn (stratified) by power, each
-// with the intensity that makes the expected flux right.
+// Baseline: N point lights at Gaussians drawn (stratified) by power.
+// Overlapping Gaussians hide each other, so their summed power overstates
+// the field's light; one factor matches the lights' luminous fluence at the
+// probe point to the field's. Gaussians within the inserted geometry's
+// bounding sphere are skipped (a point light there is singular).
 void world::addFieldPointLights() {
   const int n = std::max(1, pconfig->fieldPointLights);
+  point3 probe = sceneCenter;
+  double clear = 0.0;
+  aabb box;
+  if (bounding_box(box)) {
+    probe = 0.5 * (box.min() + box.max());
+    if (0.5 * (box.max() - box.min()).length() < 0.5 * sceneRadius)
+      clear = 0.5 * (box.max() - box.min()).length();
+  }
+  if (pconfig->hasFieldProbe)
+    probe = point3(pconfig->fieldProbe[0], pconfig->fieldProbe[1], pconfig->fieldProbe[2]);
   std::vector<double> cdf(field->size());
   double total = 0.0;
   for (size_t i = 0; i < field->size(); ++i) {
@@ -156,12 +169,15 @@ void world::addFieldPointLights() {
     color c;
     double area;
     field->as_point_light(static_cast<int>(i), p, c, area);
-    total += luminance(c) * area;
+    if ((p - probe).length() >= clear)
+      total += luminance(c) * area;
     cdf[i] = total;
   }
   fieldProxy = true;
   if (!(total > 0.0))
     return;
+  std::vector<std::pair<point3, color>> chosen;
+  double fluence = 0.0;
   for (int k = 0; k < n; ++k) {
     const double u = (k + 0.5) / n * total;
     const size_t i = static_cast<size_t>(std::upper_bound(cdf.begin(), cdf.end(), u) - cdf.begin());
@@ -170,8 +186,23 @@ void world::addFieldPointLights() {
     double area;
     field->as_point_light(static_cast<int>(std::min(i, field->size() - 1)), p, c, area);
     // I = L A / (n P), P = luminance(L) A / total.
-    lights.push_back(std::make_shared<point_light>(p, c * (total / (n * luminance(c)))));
+    chosen.push_back({p, c * (total / (n * luminance(c)))});
+    fluence += luminance(chosen.back().second) / std::max(1e-9, (p - probe).length_squared());
   }
+  // The field's fluence at the probe: its radiance over the sphere.
+  constexpr int NT = 128, NP = 256;
+  double field_fluence = 0.0;
+  for (int j = 0; j < NT; ++j)
+    for (int i = 0; i < NP; ++i) {
+      color L;
+      double T;
+      const double v = (j + 0.5) / NT;
+      field->trace(ray(probe, equirect_to_direction((i + 0.5) / NP, v, 0.0)), 0.0, INF, L, T);
+      field_fluence += luminance(L) * std::sin(PI * v) * (PI / NT) * (2.0 * PI / NP);
+    }
+  const double scale = fluence > 0.0 ? field_fluence / fluence : 0.0;
+  for (const auto &l : chosen)
+    lights.push_back(std::make_shared<point_light>(l.first, l.second * scale));
 }
 
 void world::prepare() {

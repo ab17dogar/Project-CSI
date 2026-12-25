@@ -1,0 +1,89 @@
+\section{Background}\label{sec:background}
+\paragraph*{The field.}
+A capture is a set of $n$ anisotropic Gaussians with means $\mu_i$, covariances
+$\Sigma_i$, opacities $o_i$ and view-dependent radiance $c_i(\omega)$ stored as
+spherical harmonics~\cite{Kerbl2023}. We render it with the particle model of
+3D Gaussian ray tracing~\cite{MoenneLoccoz2024}: Gaussian $i$ meets a ray at its
+point of maximum response $t_i$ with opacity
+$\alpha_i = o_i \exp(-d_i^2/2)$, where $d_i$ is the Mahalanobis distance of the
+ray to the mean there. Between a point $x$ and the next surface the ray collects
+\begin{equation}
+  L(x,\omega) = \sum_i T_i\,\alpha_i\,c_i(\omega), \qquad
+  T_i = \!\!\prod_{t_j < t_i}\!\! (1-\alpha_j),
+  \label{eq:model}
+\end{equation}
+and passes a fraction $T = \prod_i (1-\alpha_i)$ of what lies behind. All
+estimators below are unbiased for this model. Its gap to the splatting model that
+trained the capture is a property of the capture, not of the estimator.
+
+\paragraph*{Per-Gaussian multiple importance sampling.}
+Equation~(\ref{eq:model}) is a sum over Gaussians, so each can be treated as its
+own light. Light sampling picks Gaussian $i$ with probability $P_i(x)$, draws a
+point from $\mathcal N(\mu_i,\Sigma_i)$ and connects $x$ to it. The density of the
+resulting direction is a line integral with a closed form,
+\begin{equation}
+  p_i(\omega) = \int_0^\infty \mathcal N(x+t\omega;\mu_i,\Sigma_i)\,t^2\,dt ,
+\end{equation}
+given in the supplemental material. The sample estimates term $i$ alone, attenuated
+by the \emph{other} Gaussians in front of it. A ray drawn from the BSDF with density
+$p_b$ passes many Gaussians, and each of its terms receives its own power-heuristic
+weight~\cite{Veach1995} $w_i = p_b^2 / (p_b^2 + (P_i p_i)^2)$.
+
+\section{Light Sampling Where Everything Emits}\label{sec:method}
+
+\subsection{Which Gaussians to sample}\label{sec:coverage}
+In a synthetic scene, a few surfaces emit. In a capture \emph{every} surface does:
+its radiance has already been bounced and is stored in the Gaussians. In our rooms
+the lamps are well under one percent of the Gaussians. Selecting by power, or with a
+light hierarchy built on power, therefore spends a large part of all shadow rays on
+walls, floor and furniture. These are large and dim, and BSDF sampling already finds
+them with low variance. The shadow rays are wasted twice: they carry little
+light, and evaluating $P_i$ for every dim Gaussian a BSDF ray crosses costs time.
+
+We let light sampling cover only what BSDF sampling handles badly. MIS
+compensation~\cite{Karlik2019} sharpens the density of one technique to account for
+the presence of the other; for an environment map it subtracts the mean radiance. We
+carry the idea to a field. With $A_i$ the mean projected area of Gaussian $i$
+times its opacity, and $L_i$ the luminance of its view-independent radiance, let
+\begin{equation}
+  \bar L = \frac{\sum_i A_i L_i}{\sum_i A_i}, \qquad
+  \tilde L_i = \max(0,\, L_i - \kappa \bar L),
+  \label{eq:coverage}
+\end{equation}
+and use $\tilde L_i$ in place of $L_i$ in every selection probability. A Gaussian
+with $\tilde L_i = 0$ is never light-sampled, has $P_i = 0$, and keeps weight $1$
+on BSDF rays. The estimator stays unbiased for any $\kappa \ge 0$; $\kappa = 0$ is
+plain MIS. We use $\kappa = 1$ throughout.
+
+Compared with segmenting lamps and sampling
+those~\cite{GraftRay2026,EAGPT2026}, Eq.~(\ref{eq:coverage}) needs no emitter mask
+and no threshold, and it covers strong \emph{secondary} sources, such as a
+patch of ceiling lit by an uplighter that the object cannot see.
+
+\subsection{A light hierarchy over the covered Gaussians}
+The hierarchy holds the covered Gaussians only, which makes it small: a few hundred
+to a few thousand leaves for a field of 140k. We build it with binned splits that
+minimize power times surface area~\cite{ContyEstevez2018} and descend it with a
+node importance made of three factors: squared distance, clamped by the node's size;
+a Cauchy--Schwarz bound on the projected area of the node's Gaussians toward $x$,
+times its power-weighted spherical harmonics evaluated toward $x$; and a conservative
+bound on the receiver cosine that is zero exactly when the node's box lies below the
+horizon. MIS weights recompute $P_i$ by walking from the leaf to the root.
+
+\subsection{Cheaper evaluation, and why it does not pay}\label{sec:evaluation}
+A BSDF ray crosses many Gaussians and evaluates $P_i p_i$ for each. We tested three
+unbiased shortcuts: \emph{single}, which draws one Gaussian in proportion to its
+composited contribution and evaluates one weight; \emph{stochastic}, which
+replaces compositing by stochastic transparency~\cite{Sun2025} for bounce and shadow
+rays; and \emph{hybrid}, stochastic bounce rays with exact shadow rays.
+
+\section{Relighting the Capture}\label{sec:insertion}
+An inserted object must also change the capture. Following differential
+rendering~\cite{Debevec1998}, but without a proxy mesh or estimated materials, we
+treat the first Gaussian a camera ray stops at as a white diffuse receiver whose
+normal is the Gaussian's shortest axis, and estimate the light it receives with and
+without the objects, $E_1$ and $E_0$. A captured pixel becomes
+$L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
+meet the object cancel. For diffuse receivers the ratio needs no albedo. It includes
+shadows and light reflected by the object, and because $E_0$ and $E_1$ are gathered
+from the field itself it uses the capture's own near-field lighting.

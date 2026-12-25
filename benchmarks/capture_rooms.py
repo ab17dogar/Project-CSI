@@ -88,6 +88,14 @@ ROOMS = {
                      for x in (-1.8, 0, 1.8) for z in (-1.2, 1.2)], -0.3),
     "room_window": ([("sky", (7, 8.5, 11))],
                     [quad((X - 0.01, 0.9, -0.9), (0, 0, 1.8), (0, 1.3, 0), "sky")], -0.5),
+    # The lamp shines up from an opaque bowl: the objects never see it, only
+    # the patch it lights on the ceiling. Exposed so that the patch does not clip.
+    "room_uplight": ([("bulb", (120, 105, 80))],
+                     [quad((-1.75, 1.85, -1.75), (0, 0, 0.3), (0.3, 0, 0), "bulb"),
+                      *[box(lo, hi, "white") for lo, hi in (
+                          ((-1.80, 1.80, -1.80), (-1.40, 1.84, -1.40)), ((-1.80, 1.84, -1.80), (-1.77, 2.0, -1.40)),
+                          ((-1.43, 1.84, -1.80), (-1.40, 2.0, -1.40)), ((-1.77, 1.84, -1.80), (-1.43, 2.0, -1.77)),
+                          ((-1.77, 1.84, -1.43), (-1.43, 2.0, -1.40)), ((-1.62, 0, -1.62), (-1.58, 1.80, -1.58)))]], -1.0),
     # Control: a uniformly glowing ceiling. BSDF sampling is close to optimal.
     "room_glow": ([("glow", (1.1, 1.1, 1.1))],
                   [quad((-X + 0.02, Y - 0.01, -Z + 0.02), (2 * X - 0.04, 0, 0), (0, 0, 2 * Z - 0.04), "glow")], -0.6),
