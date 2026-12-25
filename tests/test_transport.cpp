@@ -408,3 +408,17 @@ TEST(transport_reference_receiver_matches_a_white_object) {
   CHECK(a[0] > 0.0, "some light arrives");
   CHECK_NEAR(a[0] / n, b[0] / n, 0.02 * a[0] / n, "the same light");
 }
+
+// A photo of the capture: the right wall, at the right distance, or nothing.
+TEST(transport_photographs_the_capture) {
+  partial_room room(3.0);
+  auto w = th::make_world(1);
+  w->field = room.f;
+  w->prepare();
+  color L;
+  double t = 0;
+  CHECK(photograph(*w, ray(point3(0.2, 1.0, 0.3), vec3(0, -2, 0)), L, t) > 0.9, "the floor is opaque");
+  CHECK_NEAR(t, 1.0, 0.02, "distance along the unit direction, whatever the length given");
+  CHECK(L[0] > 0.0 && L[0] < 1.0, "the floor's radiance, not the lamp's");
+  CHECK(photograph(*w, ray(point3(0, 1.0, 0), vec3(1, 0, 0)), L, t) < 0.1, "no wall was captured there");
+}

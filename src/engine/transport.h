@@ -83,6 +83,10 @@ void gather_receiver(const world &scene, const unknown_light &u, const point3 &p
 bool gather_camera(const world &scene, const unknown_light &u, const ray &r,
                    const transport_settings &s, light_row &row);
 
+// What a photo of the capture shows along a ray: radiance, and the distance at
+// which half of its opacity is reached. Returns the opacity.
+double photograph(const world &scene, const ray &r, color &radiance, double &distance);
+
 // What a perfect capture would give: the objects in `with` lit by the room
 // `without` them. Light travels between the objects, but the room does not
 // react to them, as a capture does not. Adds one sample to `sum`; false if the

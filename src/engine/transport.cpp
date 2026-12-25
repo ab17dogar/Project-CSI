@@ -295,6 +295,24 @@ bool gather_camera(const world &scene, const unknown_light &u, const ray &camera
   return true;
 }
 
+double photograph(const world &scene, const ray &camera_ray, color &radiance, double &distance) {
+  const ray r(camera_ray.origin(), unit_vector(camera_ray.direction()));
+  static thread_local std::vector<gaussian_field::term> terms;
+  const double opacity = scene.field->compose(r, 1e-4, INF, terms);
+  radiance = color(0, 0, 0);
+  distance = 0.0;
+  double before = 0.0;
+  for (const auto &t : terms) {
+    radiance += t.weight * scene.field->radiance_toward(t.index, r.direction());
+    if (before < 0.5 * opacity)
+      distance = t.t;
+    before += t.weight;
+  }
+  if (opacity > 0.0)
+    radiance /= opacity;
+  return opacity;
+}
+
 namespace {
 
 // An object, if the room alone has nothing as close.

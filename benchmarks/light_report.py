@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""What light is your capture missing, and which photo should you take next?
+
+    python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --at 0.3 1.1 -0.2
+
+For a trained 3D Gaussian capture of a room and a place in it: how bright is
+a white matte object there, how dark or bright could it be given everything
+the capture does not show, and what should be photographed to settle it?
+Positions are in the capture's own coordinates.
+
+    ... --paper 0.2 1.3 0.1 --paper-srgb 212 208 199
+
+A sheet of white paper narrows the answer more than most photos do. Lay it
+flat anywhere in the room, take one photo with the exposure of the others,
+and give its position and its color in that photo (0 to 255, away from 255).
+
+Reads the .ply every 3DGS trainer writes, and the cameras as cameras.json
+(reference implementation) or transforms.json (nerfstudio). Writes a report,
+report.json and map.png to --out. Method and limits: light_bounds.py and
+docs/LIGHT_AWARE_CAPTURE.md. It has been tested on synthetic captures only.
+"""
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from capture_rooms import fuse, scene_xml, write_ply
+from light_aware import CELL, LIMIT, TILE, VOXEL, unknown_points
+from light_bounds import (BINARY, LUM, carver, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles,
+                          variation, with_paper)
+
+WIDTH, HEIGHT = 160, 120
+CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
+
+
+def to_linear(v):
+    v = np.asarray(v, float)
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def load_cameras(path):
+    """Name, position, and unit right / up / forward with the half extents of
+    the image plane at distance 1."""
+    data = json.loads(Path(path).read_text())
+    out = []
+    if isinstance(data, list):  # reference implementation: x right, y down, z forward
+        for c in data:
+            R = np.array(c["rotation"], float)
+            out.append((c["img_name"], np.array(c["position"], float), R[:, 0], -R[:, 1], R[:, 2],
+                        0.5 * c["width"] / c["fx"], 0.5 * c["height"] / c["fy"]))
+    else:  # nerfstudio: x right, y up, z backward
+        for f in data["frames"]:
+            get = lambda k, d=None: f.get(k, data.get(k, d))
+            M = np.array(f["transform_matrix"], float)
+            tx = np.tan(get("camera_angle_x") / 2) if get("fl_x") is None else 0.5 * get("w") / get("fl_x")
+            ty = tx * get("h", 3) / get("w", 4) if get("fl_y") is None else 0.5 * get("h") / get("fl_y")
+            out.append((Path(f["file_path"]).name, M[:3, 3], M[:3, 0], M[:3, 1], -M[:3, 2], tx, ty))
+    return out
+
+
+def photograph(work, ply, transfer, cameras, threads):
+    """The capture seen from its own cameras: radiance, points, validity."""
+    (work / "field.xml").write_text(scene_xml("", f'<GaussianField file="{Path(ply).resolve()}" transfer="{transfer}"/>'))
+    cams = np.array([np.concatenate([e, f, r * tx, u * ty]) for _, e, r, u, f, tx, ty in cameras], np.float32)
+    cams.astype("<f4").tofile(work / "cams.f32")
+    subprocess.run([BINARY, "--photos", str(work / "cams.f32"), "--field", str(work / "field.xml"), "--width", str(WIDTH), "--height",
+                    str(HEIGHT), "--threads", str(threads), "--out", str(work / "view")], check=True)
+    d = np.fromfile(work / "view_photos.f32", "<f4").reshape(len(cams), HEIGHT, WIDTH, 5).astype(float)
+    x = 2 * (np.arange(WIDTH) + 0.5) / WIDTH - 1
+    y = 1 - 2 * (np.arange(HEIGHT) + 0.5) / HEIGHT
+    views = []
+    for c, v in zip(cams.astype(float), d):
+        ray = c[3:6] + x[None, :, None] * c[6:9] + y[:, None, None] * c[9:12]
+        ray /= np.linalg.norm(ray, axis=-1, keepdims=True)
+        views.append({"rgb": np.maximum(v[..., :3], 0), "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5, "eye": c[:3], "ray": ray})
+    return views
+
+
+def add_normals(v, window=2):
+    """Per pixel: normal of the plane through its neighbourhood. Pixels whose
+    neighbourhood is no plane (edges, clutter) become invalid."""
+    from scipy.ndimage import uniform_filter
+    size = 2 * window + 1
+    ok = uniform_filter(v["valid"].astype(float), size) > 0.999
+    p = np.where(v["valid"][..., None], v["p"] - v["eye"], 0)
+    mean = np.stack([uniform_filter(p[..., k], size) for k in range(3)], -1)
+    C = np.stack([np.stack([uniform_filter(p[..., i] * p[..., j], size) - mean[..., i] * mean[..., j] for j in range(3)], -1)
+                  for i in range(3)], -2)
+    w, V = np.linalg.eigh(C)
+    n = V[..., 0]
+    n *= np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1)
+    v["n"], v["valid"] = n, ok & (w[..., 0] < 0.02 * w[..., 1])
+
+
+def room_frame(views, ups):
+    """Rotation to room axes (rows): y up, x and z along the walls. Up is
+    where the cameras' tops point on average, corrected to the nearest
+    surface that many normals agree on."""
+    n = np.concatenate([v["n"][v["valid"]] for v in views])
+    up = np.mean(ups, 0)
+    up /= np.linalg.norm(up)
+    for limit in (30, 15, 8, 4, 4):
+        d = n @ up
+        near = np.abs(d) > np.cos(np.radians(limit))
+        if near.sum() < 100:
+            break
+        up = (n[near] * np.sign(d[near])[:, None]).mean(0)
+        up /= np.linalg.norm(up)
+    a = np.cross(up, (1, 0, 0) if abs(up[0]) < 0.9 else (0, 0, 1))
+    a /= np.linalg.norm(a)
+    b = np.cross(a, up)
+    side = n[np.abs(n @ up) < 0.2]
+    phi = np.angle(np.exp(4j * np.arctan2(side @ b, side @ a)).sum()) / 4 if len(side) else 0.0
+    x = np.cos(phi) * a + np.sin(phi) * b
+    return np.stack([x, up, np.cross(x, up)])
+
+
+def white_cube(p, half):
+    """Its six faces, four receivers each."""
+    r, normal = [], []
+    for axis in range(3):
+        for sign in (-1, 1):
+            d = np.zeros(3)
+            d[axis] = sign
+            u, v = np.roll(d, 1), np.roll(d, 2)
+            r += [np.concatenate([p + half * d + 0.5 * half * (i * u + j * v), d]) for i in (-1, 1) for j in (-1, 1)]
+            normal.append(d)
+    return tiles(np.array(r, np.float32), 4, np.ones((6, 3)), np.arange(6), np.zeros(6, bool), np.repeat(p[None], 6, 0), np.array(normal))
+
+
+def describe(kind, p, height):
+    if kind == "lamp":
+        return "the light source"
+    if kind == "space":
+        return "the open space"
+    if p[1] < 0.15:
+        return "the floor"
+    return "the ceiling" if p[1] > height - 0.15 else "the wall"
+
+
+def aim(target, cameras, solid, carve):
+    """The camera position that sees the target, and how to turn there."""
+    best = None
+    for name, e, r, u, f, *_ in cameras:
+        d = target - e
+        dist = np.linalg.norm(d)
+        t = np.arange(0.2, dist - 0.3, 0.5 * carve.fine)
+        q = np.floor((e + d / dist * t[:, None] - carve.lo) / carve.fine).astype(int)
+        q = np.clip(q, 0, np.array(carve.shape) - 1)
+        if solid[q[:, 0], q[:, 1], q[:, 2]].any():
+            continue
+        yaw = np.degrees(np.arctan2(d[0], d[2]) - np.arctan2(f[0], f[2]))
+        yaw = (yaw + 180) % 360 - 180
+        pitch = np.degrees(np.arcsin(d[1] / dist) - np.arcsin(np.clip(f[1], -1, 1)))
+        if best is None or abs(yaw) + abs(pitch) < best[0]:
+            best = (abs(yaw) + abs(pitch), name, yaw, pitch)
+    if best is None:
+        return "not visible from any of your camera positions; walk closer"
+    _, name, yaw, pitch = best
+    turn = [f"{abs(v):.0f} degrees {a if v > 0 else b}" for v, a, b in ((yaw, "left", "right"), (pitch, "up", "down")) if abs(v) > 5]
+    return f"stand where you took {name} and turn " + " and ".join(turn) if turn else f"repeat {name} with a wider view"
+
+
+def draw_map(path, g, cameras, at, places, height):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    ink, muted, accent = "#0b0b0b", "#6b6a66", "#b8501f"
+    fig, ax = plt.subplots(figsize=(6.4, 5.4), dpi=200)
+    wall = (g["p"][:, 1] > 0.15) & (g["p"][:, 1] < height - 0.15)
+    ax.scatter(g["p"][wall, 0], g["p"][wall, 2], s=0.6, c="#c9c7c0", linewidths=0, rasterized=True)
+    e = np.array([c[1] for c in cameras])
+    f = np.array([c[4] for c in cameras])
+    ax.quiver(e[:, 0], e[:, 2], f[:, 0], f[:, 2], color=muted, scale=26, width=0.003, headwidth=4)
+    ax.plot(*at[[0, 2]], marker="s", ms=9, color=ink, mfc="white", mew=1.6)
+    ax.annotate("object", at[[0, 2]], xytext=(8, 6), textcoords="offset points", color=ink, fontsize=9)
+    for k, q in enumerate(places, 1):
+        ax.scatter(*q["p"][[0, 2]], s=80 + 900 * q["share"], color=accent, alpha=0.35, linewidths=0)
+        ax.annotate(str(k), q["p"][[0, 2]], ha="center", va="center", color=ink, fontsize=9, fontweight="bold")
+    ax.set_aspect("equal")
+    ax.invert_yaxis()
+    ax.set_xlabel("metres (seen from above)", color=muted, fontsize=8)
+    ax.tick_params(colors=muted, labelsize=8, length=0)
+    for s in ax.spines.values():
+        s.set_visible(False)
+    ax.set_title("Where light could hide that would change the object\nnumbers: photograph these first; arrows: your photos", loc="left", fontsize=10,
+                 color=ink)
+    fig.tight_layout()
+    fig.savefig(path)
+
+
+def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
+            photos=60, rays=1024):
+    """The whole pipeline. Returns the report as a dictionary."""
+    work.mkdir(parents=True, exist_ok=True)
+    chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
+    views = photograph(work, ply, transfer, chosen, threads)
+    for v in views:
+        add_normals(v)
+    R = room_frame(views, [c[3] for c in cameras])
+    # Metres from one corner of the room. Unless told, take the room for 2.6 m high.
+    p = np.concatenate([v["p"][v["valid"]] for v in views]) @ R.T
+    lo, hi = np.percentile(p, 0.5, 0), np.percentile(p, 99.5, 0)
+    guessed = unit is None
+    unit = 2.6 / (hi[1] - lo[1]) if guessed else unit
+    move = lambda x: (np.asarray(x, float) @ R.T - lo) * unit
+    back = lambda x: (np.asarray(x) / unit + lo) @ R
+    turned = [(n, move(e), R @ r, R @ u, R @ f, tx, ty) for n, e, r, u, f, tx, ty in chosen]
+    for v in views:
+        v.update(p=move(v["p"]), eye=move(v["eye"]), n=v["n"] @ R.T)
+    g = fuse(views, VOXEL)
+    rgb = np.concatenate([v["rgb"][v["valid"]] for v in views])
+    n = len(g["p"])
+    clipped = (rgb >= CLIPPED).any(1) if transfer == "srgb" else np.zeros(len(rgb), bool)
+    share = np.bincount(g["inv"], clipped, n) / np.bincount(g["inv"], minlength=n)
+    share[share < 0.5] = 0
+    write_ply(work / "state.ply", g, VOXEL)
+    (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
+
+    eyes = np.array([v["eye"] for v in views])
+    hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
+    carve = carver(*hull)
+    seen = np.zeros(carve.shape, bool)
+    for v in views:
+        seen |= carve.photo(v["eye"], v["p"][v["valid"]])
+    refine = int(np.ceil(CELL / carve.fine))
+    grid = np.maximum(1, np.round((hull[1] - hull[0]) / CELL)).astype(int)
+    unseen = carve.unseen(seen, *hull, grid * refine)
+    T = make_tiles(g, share, VOXEL, size=TILE)
+    if paper is not None:
+        q = move(paper)
+        if paper_radiance is None:  # the sheet is part of the capture
+            on = (np.linalg.norm(g["p"] - q, axis=1) < 0.09) & (g["n"][:, 1] > 0.95)
+            if on.sum() < 5:
+                raise SystemExit("no surface facing up at --paper; give its color with --paper-srgb")
+            paper_radiance = g["c"][on].mean(0)
+        T = with_paper(T, paper_radiance, q, albedo=albedo)
+    cl = clusters(g["p"], share, 3.5 * VOXEL)
+    here = move(at)
+    options = dict(cluster=cl, share=share, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
+    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
+    (work / "cube").mkdir(exist_ok=True)
+    b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2), **options)
+
+    K, G = b.known.mean(0), b.response.mean(0)
+    limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)
+    accuracy, cap = tile_accuracy(T, a, hull, g, limit)
+    known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
+    for c in range(3):
+        m = consistent_light(T, a, c, limit, accuracy=accuracy, cap=cap)
+        x = m.simplest(variation(a, hull, g, c))
+        dark, bright, x0, x1 = m.extremes(G)
+        known[c], best[c] = K[c], K[c] + G @ x
+        low[c], high[c] = (K[c] + dark) * (1 - accuracy), (K[c] + bright) * (1 + accuracy)
+        if c == 1:
+            model, doubt = m, G * np.abs(x1 - x0)
+    # The places that matter, and what settling them would leave.
+    st = {"a": a, "hull": hull, "refine": refine, "unseen": unseen, "clusters": cl, "g": g}
+    P, owner = unknown_points(st)
+    height = hull[1][1]
+    solid = np.zeros(carve.shape, bool)
+    i = np.floor((g["p"] - carve.lo) / carve.fine).astype(int)
+    solid[i[:, 0], i[:, 1], i[:, 2]] = True
+    order = [j for j in np.argsort(-doubt)[:5] if doubt[j] > 0.03 * doubt.sum()]
+    places = []
+    for j in order:
+        kind = "surface" if j < a.patches else "space" if j < a.patches + a.voxels else "lamp"
+        q = P[owner == j].mean(0)
+        places.append({"kind": kind, "p": q, "share": float(doubt[j] / doubt.sum()), "capture_position": back(q).tolist(),
+                       "advice": f"{'take a short exposure of' if kind == 'lamp' else 'photograph'} {describe(kind, q, height)} at "
+                                 f"({', '.join(f'{v:.2f}' for v in back(q))}): {aim(q, turned, solid, carve)}"})
+    after = model.extremes(G, order) if order else (0.0, 0.0)
+    draw_map(work / "map.png", g, turned, here, places, height)
+    return {"gaussians_fused": n, "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": unit,
+            "scale_guessed": guessed, "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(cl.max(initial=-1) + 1),
+            "paper": paper is not None, "as_captured": known.tolist(), "estimate": best.tolist(), "darkest": low.tolist(),
+            "brightest": high.tolist(), "places": [{k: v for k, v in q.items() if k != "p"} for q in places],
+            "range_after": [(K[1] + after[0]) * (1 - accuracy), (K[1] + after[1]) * (1 + accuracy)]}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ply")
+    ap.add_argument("--cameras", required=True)
+    ap.add_argument("--at", type=float, nargs=3, required=True, help="where the object will be, in capture coordinates")
+    ap.add_argument("--size", type=float, default=0.2, help="its size in metres")
+    ap.add_argument("--transfer", choices=["srgb", "linear"], default="srgb", help="linear: trained on linear HDR images, nothing clips")
+    ap.add_argument("--unit", type=float, help="metres per capture unit (default: the room is taken to be 2.6 m high)")
+    ap.add_argument("--paper", type=float, nargs=3, help="center of a sheet of white paper lying flat")
+    ap.add_argument("--paper-srgb", type=float, nargs=3, help="its color in the photo, 0 to 255 (default: as captured)")
+    ap.add_argument("--paper-albedo", type=float, default=0.85)
+    ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--out", type=Path, default=Path("light_report"))
+    args = ap.parse_args()
+    if args.paper_srgb and max(args.paper_srgb) > 250:
+        raise SystemExit("the paper is overexposed; take a darker photo and scale its color to the exposure of the others")
+    color = to_linear(np.array(args.paper_srgb) / 255) if args.paper_srgb else None
+    r = analyse(args.ply, load_cameras(args.cameras), args.at, args.out, args.transfer, args.paper, color, args.paper_albedo, args.unit,
+                args.size, args.threads)
+    (args.out / "report.json").write_text(json.dumps(r, indent=2))
+    lum = lambda key: float(np.dot(r[key], LUM))
+    print(f"Room {' x '.join(f'{v:.1f}' for v in r['room_m'])} m{' (scale guessed)' if r['scale_guessed'] else ''}, "
+          f"{r['tiles']} wall tiles, {r['clipped_lamps']} overexposed light source(s).")
+    print(f"What the capture shows explains its own walls to within {100 * r['accuracy']:.0f}%.")
+    print(f"A white matte object there (1 = white in your photos): {lum('as_captured'):.3f} as captured, {lum('estimate'):.3f} estimated, "
+          f"anything from {lum('darkest'):.3f} to {lum('brightest'):.3f} is possible.")
+    if not r["paper"]:
+        print("No paper was given: a sheet of white paper in one photo would narrow this the most.")
+    if r["places"]:
+        print("To settle it:")
+        for k, q in enumerate(r["places"], 1):
+            print(f"  {k}. {q['advice']}")
+        print(f"If those hold no surprise, the range (green) shrinks from [{r['darkest'][1]:.3f}, {r['brightest'][1]:.3f}] "
+              f"to [{r['range_after'][0]:.3f}, {r['range_after'][1]:.3f}].")
+    print(f"Map: {args.out / 'map.png'}")
+
+
+if __name__ == "__main__":
+    main()

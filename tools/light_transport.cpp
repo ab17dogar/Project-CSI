@@ -7,7 +7,13 @@
 //
 //   light_transport --reference room.xml --scene room_with_objects.xml --rows rows.i32 --spp N --out P
 //
-// The last form writes what a perfect capture of the room would give for those
+//   light_transport --photos cams.f32 --field field.xml --width W --height H --out P
+//
+// This one photographs a capture. cams: 12 floats per camera, its position,
+// direction, and half extents of the image plane at distance 1 to the right
+// and up. Writes P_photos.f32: r g b, distance, opacity per pixel.
+//
+// The --reference form writes what a perfect capture of the room would give for those
 // pixels, or for --receivers (P_reference.f32, r g b per row).
 //
 // Inputs are raw little-endian arrays: receivers float32 (x y z nx ny nz),
@@ -68,12 +74,12 @@ template <class F> void parallel(size_t n, unsigned threads, F &&f) {
 } // namespace
 
 int main(int argc, char **argv) {
-  std::string reference_path, field_path, scene_path, receivers, clusters, shares, unseen, rows_path, out;
+  std::string photos, reference_path, field_path, scene_path, receivers, clusters, shares, unseen, rows_path, out;
   unknown_light u;
   transport_settings s;
   s.bsdf_samples = 4096;
   s.light_samples = 256;
-  int spp = 256;
+  int spp = 256, width = 160, height = 120;
   unsigned threads = std::thread::hardware_concurrency();
   uint64_t seed = 1;
   double boost = 100.0;
@@ -84,6 +90,9 @@ int main(int argc, char **argv) {
     if (a == "--field" && more) field_path = argv[++i];
     else if (a == "--reference" && more) reference_path = argv[++i];
     else if (a == "--scene" && more) scene_path = argv[++i];
+    else if (a == "--photos" && more) photos = argv[++i];
+    else if (a == "--width" && more) width = static_cast<int>(number(i));
+    else if (a == "--height" && more) height = static_cast<int>(number(i));
     else if (a == "--receivers" && more) receivers = argv[++i];
     else if (a == "--clusters" && more) clusters = argv[++i];
     else if (a == "--shares" && more) shares = argv[++i];
@@ -106,6 +115,34 @@ int main(int argc, char **argv) {
       std::cerr << "unknown or incomplete option " << a << "\n";
       return 1;
     }
+  }
+  if (!photos.empty() && !field_path.empty() && !out.empty()) {
+    g_quiet = true;
+    const auto w = LoadScene(field_path);
+    if (!w || !w->field)
+      return 2;
+    w->prepare();
+    const std::vector<float> cams = read_array<float>(photos);
+    const size_t W = static_cast<size_t>(width), H = static_cast<size_t>(height), n = cams.size() / 12;
+    std::vector<float> result(n * W * H * 5);
+    parallel(n * H, threads, [&](size_t line) {
+      const float *c = &cams[line / H * 12];
+      const auto v = [&](int k) { return vec3(c[k], c[k + 1], c[k + 2]); };
+      const double y = 1.0 - 2.0 * (static_cast<double>(line % H) + 0.5) / static_cast<double>(H);
+      for (size_t i = 0; i < W; ++i) {
+        const double x = 2.0 * (static_cast<double>(i) + 0.5) / static_cast<double>(W) - 1.0;
+        color L;
+        double t = 0.0;
+        const double opacity = photograph(*w, ray(v(0), v(3) + x * v(6) + y * v(9)), L, t);
+        float *o = &result[(line * W + i) * 5];
+        for (int k = 0; k < 3; ++k)
+          o[k] = static_cast<float>(L[k]);
+        o[3] = static_cast<float>(t);
+        o[4] = static_cast<float>(opacity);
+      }
+    });
+    write_array(out + "_photos.f32", result);
+    return 0;
   }
   if (!reference_path.empty() && !receivers.empty() && !out.empty()) {
     g_quiet = true;
