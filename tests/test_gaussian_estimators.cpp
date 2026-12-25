@@ -307,3 +307,46 @@ TEST(field_receivers_measure_irradiance) {
   const th::estimate shadow = th::estimate_radiance(*make(true), r, ps, 2000);
   CHECK(shadow.mean.x() == 0.0, "an inserted object shadows it, though it hides the floor");
 }
+
+// Captures trained on photographs store sRGB values: decoded, they light a
+// scene exactly like a field that stores the linear radiance.
+TEST(field_srgb_transfer_decodes_stored_colours) {
+  const color stored(0.8, 0.5, 0.03); // the last below the linear toe's end
+  const auto decode = [](double v) {
+    return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+  };
+  const color linear(decode(stored.x()), decode(stored.y()), decode(stored.z()));
+  auto make = [&](const color &c, gaussian_field::transfer t, double gain) {
+    auto f = std::make_shared<gaussian_field>();
+    f->add(vec3(0.2, 1, 0), vec3(0.3, 0.2, 0.1), kIdentity, 0.9, constant_sh(c).data(), 0);
+    f->add(vec3(-0.4, 1.4, 0), vec3(0.2, 0.2, 0.2), kIdentity, 0.7, constant_sh(c * 0.0).data(), 0);
+    f->set_radiance_transfer(t, gain);
+    f->build();
+    f->set_selection(sel::tree);
+    return f;
+  };
+  auto a = make(stored, gaussian_field::transfer::srgb, 2.0);
+  auto b = make(2.0 * linear, gaussian_field::transfer::linear, 1.0);
+  CHECK_NEAR(a->power(), b->power(), 1e-5 * b->power(), "emitted power");
+  CHECK_NEAR(a->mean_radiance(), b->mean_radiance(), 1e-5 * b->mean_radiance(), "mean radiance");
+  color la, lb;
+  double ta, tb;
+  const ray r(point3(0, 0, 0), unit_vector(vec3(0.15, 1, 0.05)));
+  a->trace(r, 0, INF, la, ta);
+  b->trace(r, 0, INF, lb, tb);
+  for (int k = 0; k < 3; ++k)
+    CHECK_NEAR(la[k], lb[k], 1e-5, "radiance along a ray, channel " << k);
+  color est[2];
+  int i = 0;
+  for (const auto &f : {a, b}) {
+    auto w = th::make_world(1);
+    w->objects.push_back(floor_quad(0.5));
+    w->field = f;
+    w->prepare();
+    path_tracer_settings ps;
+    ps.max_depth = 1;
+    est[i++] = th::estimate_radiance(*w, kDown, ps, 4000).mean;
+  }
+  for (int k = 0; k < 3; ++k)
+    CHECK_NEAR(est[0][k], est[1][k], 1e-4 * est[1][k] + 1e-7, "same samples, same light, channel " << k);
+}

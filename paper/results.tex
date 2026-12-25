@@ -1,0 +1,69 @@
+\section{Results}\label{sec:results}
+\paragraph*{Captures.}
+We path trace five furnished rooms from 60 cameras placed inside them and fuse the
+pixels on a 3\,cm grid into about 139k flat Gaussians each. The rooms are lit by two
+small lamps (\emph{Lamps}), six ceiling panels (\emph{Panels}), a window
+(\emph{Window}), a lamp in an opaque bowl that the objects cannot see
+(\emph{Uplighter}), and a uniformly glowing ceiling (\emph{Glow}), a control in which
+light sampling should not help. An HDR version keeps radiance; a clipped version
+saturates every view at 1 after exposing for the walls, as photographs do.
+\todo{Repeat on captures trained by 3DGS optimization. Until then every result
+here is on idealized captures.} Three objects (rough plastic, clay, rough metal) stand on a table.
+
+\paragraph*{Protocol.}
+All methods run in the same CPU renderer. We report relMSE~\cite{Rousselle2011} on
+the inserted objects only, because everywhere else the camera sees the field directly
+and all methods do the same work. Each number is the mean of 8 seeds at 2\,s per
+$160\times120$ render on 4 cores, against a reference whose own variance is measured
+and subtracted. Methods are interleaved within each seed, and intervals are 95\%
+bootstrap intervals over paired seeds.
+
+\begin{table*}[t]\centering\footnotesize
+\caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
+is better). Bold: the best method and those whose 95\% interval reaches it.}
+\label{tab:sampling}
+\input{tables/sampling}
+\end{table*}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{sampling}
+\caption{The HDR columns of Table~\ref{tab:sampling} with 95\% confidence intervals.}
+\label{fig:sampling}
+\end{figure*}
+
+\subsection{What to light-sample}
+@@SAMPLING@@
+
+\begin{table}[t]\centering\footnotesize
+\caption{Sensitivity to $\kappa$: relMSE relative to BSDF sampling, compensated + tree, HDR.}
+\label{tab:kappa}
+\input{tables/kappa}
+\end{table}
+
+\begin{table}[t]\centering\footnotesize
+\caption{Cheaper evaluations of compensated + tree: relMSE at equal time relative to
+exact evaluation (in brackets: samples relative to exact).}
+\label{tab:evaluation}
+\input{tables/evaluation}
+\end{table}
+
+\subsection{Cheaper evaluation}
+@@EVALUATION@@
+
+\subsection{Where insertion error comes from}
+\begin{table*}[t]\centering\footnotesize
+\caption{Insertion error against path-traced ground truth. \emph{obj.}: relMSE on the
+objects. \emph{infl.}: RMS error of the predicted change (ratio with / without the
+objects) where the true change exceeds 5\%.}
+\label{tab:insertion}
+\input{tables/insertion}
+\end{table*}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{insertion}
+\caption{Insertion into three captures. The capture lights the objects in all but the
+first column; relighting the capture by the ratio of received light adds shadows and
+reflected light. Clipped input loses the lamps' share.}
+\label{fig:insertion}
+\end{figure*}
+@@INSERTION@@

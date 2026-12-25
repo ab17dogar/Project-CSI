@@ -1,0 +1,56 @@
+\section{Introduction}\label{sec:intro}
+Radiance fields captured from photographs can light synthetic objects. A path
+tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023}
+can let the capture itself be the light: near-field, view-dependent and
+self-occluding, with no environment map in between. How rays should \emph{find} that
+light has received little attention. Particle ray tracers follow BSDF samples and
+collect whatever they pass~\cite{MoenneLoccoz2024}. Recent insertion and relighting
+systems segment lamps and windows, turn them into explicit emitters, and sample
+those~\cite{GraftRay2026,LiveRelight2026,EAGPT2026}, or replace the field by a set of
+point lights~\cite{ThreeDIS2026} or an environment map~\cite{LightHarmony3D2026}.
+
+The difficulty is specific to captures. In a modelled scene a few surfaces emit, and
+sampling them is a solved problem. In a capture every surface emits, because the
+stored radiance already contains all bounces. Treating all Gaussians as lights and
+applying the usual tools, power-based selection or a light
+hierarchy~\cite{ContyEstevez2018}, turns out to be a poor choice: most shadow rays go
+to large dim surfaces, and we measure cases where a carefully built light hierarchy
+is \emph{worse} than not sampling lights at all.
+
+We show that the question to ask first is not how to choose among the lights but
+which Gaussians to treat as lights. Our answer is a one-line change motivated by MIS
+compensation~\cite{Karlik2019}: subtract the field's mean radiance before computing
+selection probabilities, and leave everything at or below it to BSDF rays. The
+estimator remains unbiased and needs no lamp segmentation. In our HDR captures it
+light-samples between 4\% and 27\% of the Gaussians.
+
+Our contributions are:
+\begin{itemize}\itemsep0pt
+\item a compensated light-sampling scheme for radiance fields in which every
+  primitive emits, with per-Gaussian MIS weights from a closed-form direction density
+  (Sec.~\ref{sec:method});
+\item an equal-time study on five rooms, in HDR and clipped form, that compares it with
+  BSDF sampling, power selection, a light hierarchy and emitter thresholding, and that
+  reports three cheaper evaluation schemes which do \emph{not} pay off
+  (Sec.~\ref{sec:results});
+\item an attribution of insertion error to its sources (clipped input, lighting
+  model, missing shadows) with every method implemented in one renderer and compared
+  with path-traced ground truth.
+\end{itemize}
+
+\paragraph*{Related work.}
+\emph{Sampling many lights.} Light hierarchies~\cite{ContyEstevez2018} cluster explicit
+emitters; spherical-Gaussian lighting tightens their importance for glossy
+receivers~\cite{Tokuyoshi2024}. Emissive volumes can be sampled along
+lines~\cite{Simon2017}. MIS compensation~\cite{Karlik2019} sharpens one technique to
+account for the others and was demonstrated for environment maps.
+\emph{Gaussians in path tracers.} Volumetric primitives with emission and scattering
+have closed-form transmittance~\cite{Condor2025}; stochastic transparency avoids
+sorting~\cite{Sun2025}; inverse renderers trace paths through
+fields~\cite{PTIRGS2026,EAGPT2026}.
+\emph{Insertion.} The differential rendering of Debevec~\cite{Debevec1998} is the basis
+of most systems. GraftRay~\cite{GraftRay2026} is closest to our application: it traces
+paths through Gaussians and meshes jointly with fitted area emitters and estimated
+materials. We do not compete with its reconstruction; our question is how to
+sample such scenes when no emitter is given. \todo{All 2025--26 papers above were read
+as abstracts only. Read them in full and check every sentence about them.}

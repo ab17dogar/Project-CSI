@@ -1,11 +1,52 @@
-# Research direction: physically based insertion of synthetic objects into captured Gaussian scenes
+# Research direction: light sampling inside captured Gaussian scenes
+
+Revised 25 December 2026. The October plan follows below, unchanged, because the
+code and the other documents refer to its stages and to C1-C4. Where the two differ,
+this section holds.
+
+## What changed and why
+
+[GraftRay](https://arxiv.org/abs/2610.37036) (October 2026) path traces inserted meshes
+and Gaussians jointly, with interreflection, sampled emitters and differential
+compositing. That is C2 and C3 as headlines. The fallback "C2 + C3 + C4 still stand" is
+gone. What no paper found so far does is light-sample a capture *without being told
+where its lamps are*.
+
+| | October | Now |
+|---|---|---|
+| Paper 1 | physically based two-way insertion | **"Everything Emits": which Gaussians to light-sample** (C1). Insertion is the application, C4's error attribution the evaluation |
+| C1 core | light hierarchy with SH bounds | **compensated coverage**; the hierarchy is a refinement. The October hierarchy alone loses to plain BSDF sampling in evenly lit rooms |
+| C2 / C3 | contributions | implemented as a ratio (`--field-receivers`), used, not claimed |
+| Paper 2 | - | **light-aware capture**: what light a capture is missing, and which photo or exposure to take next ([NEW_DIRECTION.md](NEW_DIRECTION.md)) |
+
+## Stages from here
+
+| Stage | Content | State |
+|---|---|---|
+| 5a | Compensated coverage, cost-based tree, cheaper evaluations, baselines in one renderer, tests | **done** ([GAUSSIAN_FIELDS.md](GAUSSIAN_FIELDS.md), stage 5) |
+| 5b | Relighting the capture by the received-light ratio (C2, C3) | **done** for diffuse receivers |
+| 5c | Rooms as synthetic captures; equal-time study with confidence intervals; error attribution; clipped input | **done** |
+| 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | needs a GPU; [CAPTURES.md](CAPTURES.md) |
+| 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | needs library / arXiv access |
+| 8 | Paper 1: `paper/`, first draft written with synthetic results | after 6 and 7 |
+| 9 | Light-aware capture: tight bound, cluttered scenes, a real room captured twice | feasibility study done |
+
+Venue for paper 1: EGSR 2027 (Lugano, 5-7 July; deadline not announced, a third-party
+calendar estimates mid-April). The Eurographics short-paper deadline, 22 January 2027,
+is only realistic if stage 6 is finished by about 10 January.
+
+---
+
+# The October plan
+
+## Research direction: physically based insertion of synthetic objects into captured Gaussian scenes
 
 Status: proposal, revised 18 October 2026 after a second literature check
 ([LITERATURE_REVIEW.md](LITERATURE_REVIEW.md)). The check worked from
 abstracts and documentation, not full papers. Its "verify" list must be
 cleared before Phase 3 code is committed to.
 
-## Starting point
+### Starting point
 
 Render a captured, photorealistic scene with synthetic objects inserted, and
 reconstruct the scene well enough that the insertion is physically
@@ -16,7 +57,7 @@ harmonize with diffusion models. What remains open is doing it *physically*,
 in both directions, with the capture itself as the light, and measuring where
 the error comes from. That splits into four contributions.
 
-## Contributions
+### Contributions
 
 ### C1. The capture lights the object
 
@@ -142,7 +183,7 @@ contribution is in what is measured:
   clear figure.
 - **MIS compensation** (Karlík et al. 2019) for the field's light pdf.
 
-## Staged plan
+### Staged plan
 
 | Stage | Content | Depends on |
 |---|---|---|
@@ -158,7 +199,7 @@ Venues: EGSR 2027 (deadline usually in April), HPG 2027, CGF or JCGT. C4
 alone could be a short paper. Training 3DGS needs a CUDA GPU (university
 cluster); the renderer stays CPU.
 
-## What a reviewer will ask for
+### What a reviewer will ask for
 
 - Equal-time comparisons against all three baselines above, on synthetic
   scenes with ground truth and on real captures.
@@ -168,7 +209,7 @@ cluster); the renderer stays CPU.
 - A statement of which radiance model is rendered without bias, and the
   measured gap to the trained 3DGS.
 
-## Fallbacks
+### Fallbacks
 
 - If the verify items take C1: C2 + C3 + C4 still stand (physically based,
   proxy-free two-way insertion with an attributed error budget).
@@ -178,7 +219,7 @@ cluster); the renderer stays CPU.
   sampling (allocate samples by estimated post-denoise error; position
   against Kuznetsov et al. 2018).
 
-## How the engine already supports this
+### How the engine already supports this
 
 - `light_sampler` takes the shading point and normal. A Gaussian light
   hierarchy plugs in behind the same `sample` / `pmf` interface.

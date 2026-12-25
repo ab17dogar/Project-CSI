@@ -61,8 +61,8 @@ and no threshold, and it covers strong \emph{secondary} sources, such as a
 patch of ceiling lit by an uplighter that the object cannot see.
 
 \subsection{A light hierarchy over the covered Gaussians}
-The hierarchy holds the covered Gaussians only, which makes it small: a few hundred
-to a few thousand leaves for a field of 140k. We build it with binned splits that
+The hierarchy holds the covered Gaussians only: 6k to 37k of the roughly 139k in our
+HDR rooms. We build it with binned splits that
 minimize power times surface area~\cite{ContyEstevez2018} and descend it with a
 node importance made of three factors: squared distance, clamped by the node's size;
 a Cauchy--Schwarz bound on the projected area of the node's Gaussians toward $x$,

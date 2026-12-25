@@ -205,6 +205,8 @@ shared_ptr<world> LoadScene(string fileName) {
   // Gaussian field (optional, at most one):
   //   <GaussianField file="capture.ply" sampler="power|tree|tree-distance|tree-emitter"> <Position x y z/>
   //   <Scale value/> <Rotation x y z/> (degrees, applied as Rx Ry Rz)
+  // Optional attributes: transfer="srgb" for captures trained on ordinary
+  // photographs (colours are display values), gain (radiance factor).
   //   </GaussianField>
   if (XMLElement *fieldElem = objectsElem->FirstChildElement("GaussianField")) {
     if (fieldElem->NextSiblingElement("GaussianField"))
@@ -235,6 +237,15 @@ shared_ptr<world> LoadScene(string fileName) {
       scale = s->DoubleAttribute("value", s->DoubleAttribute("x", 1.0));
     field->set_transform(vec_of(fieldElem->FirstChildElement("Position"), 0.0), scale,
                          vec_of(fieldElem->FirstChildElement("Rotation"), 0.0));
+    const char *transfer = fieldElem->Attribute("transfer");
+    if (transfer && std::string(transfer) != "srgb" && std::string(transfer) != "linear") {
+      cerr << "LoadScene: GaussianField transfer must be linear or srgb" << endl;
+      return shared_ptr<world>();
+    }
+    field->set_radiance_transfer(transfer && std::string(transfer) == "srgb"
+                                     ? gaussian_field::transfer::srgb
+                                     : gaussian_field::transfer::linear,
+                                 fieldElem->DoubleAttribute("gain", 1.0));
     field->build();
     if (const char *sampler = fieldElem->Attribute("sampler")) {
       gaussian_field::selection sel;

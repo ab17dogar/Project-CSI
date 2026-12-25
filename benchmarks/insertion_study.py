@@ -101,7 +101,7 @@ def main():
             img = render(f"{kind}.xml", tag, BEST + extra)
             recv = BEST[:-1] + ["exact"] + extra + ["--field-receivers"]
             e1, e0 = (received(scene, recv) for scene in (f"{kind}.xml", f"{kind}_empty.xml"))
-            floor = 0.02 * np.median(e0)
+            floor = max(0.02 * np.median(e0), 1e-6)  # no light at all: ratio 1
             ratio = (e1 + floor) / (e0 + floor)
             comp = np.where(obj[..., None], img, img * ratio[..., None])
             np.save(work / f"{tag}_composite.npy", comp.astype(np.float32))

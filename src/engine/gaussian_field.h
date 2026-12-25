@@ -58,6 +58,22 @@ public:
   void set_transform(const vec3 &position, double scale,
                      const vec3 &rotation_degrees);
 
+  /**
+   * What the stored colours mean. 3DGS trained on ordinary photographs
+   * learns display values, so SH + 0.5 is sRGB-encoded; as light it must be
+   * linear. srgb decodes each Gaussian's colour (values above 1, where a
+   * photo clips, continue the curve). Trainers composite encoded colours,
+   * we composite decoded ones: the two agree where one surface dominates a
+   * ray and differ where Gaussians of different brightness blend. Captures
+   * trained on linear HDR images need no decoding (the default). gain
+   * scales the radiance, e.g. to undo an exposure. Call before build().
+   */
+  enum class transfer { linear, srgb };
+  void set_radiance_transfer(transfer t, double gain) {
+    transfer_ = t;
+    gain_ = gain;
+  }
+
   // Builds the acceleration structure and the light selection; call after
   // the last add / load.
   void build();
@@ -246,6 +262,15 @@ private:
                         const std::vector<double> *weight, bool median, int first, int count,
                         int depth);
   void build_lights();
+  double to_radiance(double stored) const; // one channel, >= 0
+  color to_radiance(const color &stored) const {
+    return color(to_radiance(stored.x()), to_radiance(stored.y()), to_radiance(stored.z()));
+  }
+  // Radiance of Gaussian g toward local direction d.
+  color radiance_of(const gaussian &g, const vec3 &d) const {
+    const color stored = eval_sh(degree_, g.sh, d);
+    return transfer_ == transfer::linear && gain_ == 1.0 ? stored : to_radiance(stored);
+  }
   double nee_radiance(double lum) const;
 
   std::vector<gaussian> g_;
@@ -254,6 +279,8 @@ private:
   std::vector<int> order_;
   int degree_ = 0;
   evaluation evaluation_ = evaluation::exact;
+  transfer transfer_ = transfer::linear;
+  double gain_ = 1.0;
   double bounce_threshold_ = 0.0;
 
   // Light selection, built with the acceleration structure.

@@ -75,9 +75,11 @@ class room:
         for i in range(24):
             phi = 2 * math.pi * (i * 0.381966)
             e = np.array([1.7 * math.cos(phi), 1.25 + 0.35 * math.sin(2.4 * i), 1.6 * math.sin(phi)])
+            if name == "room_partition":
+                e[2] = max(e[2], -0.75)
             self.poses.append((e, c - (0, 0.15, 0)))
         self.n_orbit = len(self.poses)
-        self.poses += interior_poses(60, 1)
+        self.poses += interior_poses(60, 1, name)
         cache = self.dir / "views.npz"
         keys = ("rgb", "p", "n", "valid", "eye")
         if not cache.is_file():
@@ -249,7 +251,7 @@ def plan_exposures(r, budget, rng, rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("rooms", nargs="*", default=["room_lamps", "room_panels", "room_window"])
+    ap.add_argument("rooms", nargs="*", default=["room_lamps", "room_panels", "room_window", "room_uplight", "room_partition"])
     ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--budget", type=int, default=4)
     ap.add_argument("--time", type=float, default=0.6)

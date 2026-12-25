@@ -96,6 +96,14 @@ ROOMS = {
                           ((-1.80, 1.80, -1.80), (-1.40, 1.84, -1.40)), ((-1.80, 1.84, -1.80), (-1.77, 2.0, -1.40)),
                           ((-1.43, 1.84, -1.80), (-1.40, 2.0, -1.40)), ((-1.77, 1.84, -1.80), (-1.43, 2.0, -1.77)),
                           ((-1.77, 1.84, -1.43), (-1.43, 2.0, -1.40)), ((-1.62, 0, -1.62), (-1.58, 1.80, -1.58)))]], -1.0),
+    # Not convex: a wall hides a cluttered store room with its own lamp from the
+    # table. Capturing the store room adds surface but no light on the objects.
+    "room_partition": ([("lamp_a", (90, 66, 40)), ("lamp_b", (70, 78, 90))],
+                       [box((-3.0, 0, -1.0), (2.2, Y, -0.92), "wall"), sphere((1.7, 1.45, 1.6), 0.08, "lamp_b"),
+                        sphere((-1.0, 2.3, -1.75), 0.09, "lamp_a"),
+                        *[box((x, y, -2.45), (x + 0.75, y + 0.05, -2.1), "wood") for x in (-2.9, -2.0, -1.1, -0.2) for y in (0.5, 1.0, 1.5, 2.0)],
+                        *[box((x, 0, -2.4), (x + 0.4, 0.4, -2.0), m) for x, m in ((-2.8, "sofa"), (-1.9, "accent"), (-1.0, "plant"), (0.0, "white"))],
+                        *[box((x, 0, -1.4), (x + 0.3, 0.6, -1.1), m) for x, m in ((-2.5, "white"), (-1.2, "wood"), (0.6, "sofa"))]], 0.6),
     # Control: a uniformly glowing ceiling. BSDF sampling is close to optimal.
     "room_glow": ([("glow", (1.1, 1.1, 1.1))],
                   [quad((-X + 0.02, Y - 0.01, -Z + 0.02), (2 * X - 0.04, 0, 0), (0, 0, 2 * Z - 0.04), "glow")], -0.6),
@@ -144,7 +152,7 @@ def read_pfm(path):
         return np.frombuffer(f.read(), endian + "f4").reshape(h, w, 3)[::-1].astype(np.float64)
 
 
-def interior_poses(n, seed):
+def interior_poses(n, seed, room=""):
     """Cameras at free positions inside the room, looking in every direction
     (a Fibonacci sphere), as a person scanning a room covers it."""
     rng = np.random.default_rng(seed)
@@ -156,6 +164,8 @@ def interior_poses(n, seed):
     while len(poses) < n:
         p = rng.uniform((-1.9, 0.9, -1.8), (1.9, 2.3, 1.8))
         if abs(p[0]) < 0.9 and abs(p[2]) < 0.65 and p[1] < 1.0:
+            continue
+        if room == "room_partition" and abs(p[2] + 0.96) < 0.2 and p[0] < 2.3:
             continue
         poses.append((p, p + d[len(poses)]))
     return poses
@@ -255,7 +265,7 @@ def main():
         mats, objs, stops = room_parts(name)
         (d / "room.xml").write_text(scene_xml(mats, objs))
         (d / "truth.xml").write_text(scene_xml(mats + OBJECT_MATERIALS, objs + OBJECTS))
-        poses = interior_poses(args.views, args.seed)
+        poses = interior_poses(args.views, args.seed, name)
         views = [render_view(renderer, d / "room.xml", pose, d / f"v{i}", args.view_width, args.view_fov,
                              args.spp, 7_000_000 + i) for i, pose in enumerate(poses)]
         np.savez_compressed(d / "views.npz", **{f"{k}_{i}": v[k].astype(np.float32) if k != "valid" else v[k]

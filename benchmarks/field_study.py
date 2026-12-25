@@ -11,7 +11,13 @@ measures relMSE on the inserted geometry only (elsewhere the camera sees the
 capture directly and every method does the same). The reference is the mean
 of independent long renders whose own noise is measured and subtracted.
 Reports each method's error relative to BSDF sampling with a 95% bootstrap
-confidence interval over seeds. Run on an idle machine.
+confidence interval over seeds.
+
+Methods are interleaved: every seed runs all of them back to back, in an
+order that rotates, and the interval resamples whole seeds. A machine whose
+speed drifts (shared cloud cores drift by 30%) then slows every method alike
+instead of whichever one was running. The per_sample column, the ratio at
+equal sample counts, does not depend on speed at all.
 """
 import argparse
 import csv
@@ -48,11 +54,10 @@ for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
 REFERENCE = METHODS["comp_tree"]
 
 
-def bootstrap_ratio(a, b, rng, n=4000):
-    """95% interval of mean(a) / mean(b) for two independent samples."""
-    A = rng.choice(a, (n, len(a))).mean(1)
-    B = rng.choice(b, (n, len(b))).mean(1)
-    return np.percentile(A / B, [2.5, 97.5])
+def bootstrap_ratio(a, b, rng, n=10000):
+    """95% interval of mean(a) / mean(b), resampling paired seeds."""
+    i = rng.integers(len(a), size=(n, len(a)))
+    return np.percentile(a[i].mean(1) / b[i].mean(1), [2.5, 97.5])
 
 
 def main():
@@ -96,25 +101,25 @@ def main():
             parts = np.stack([render(scene, REFERENCE, args.ref_time / args.ref_parts, 2_000_000 + k, white)[0][mask]
                               for k in range(args.ref_parts)])
             ref, ref_var = parts.mean(0), parts.var(0, ddof=1) / len(parts)
-            err = {}
-            for m in args.methods:
-                err[m], spps = [], []
-                for s in range(1, args.seeds + 1):
+            err, spps = {m: [] for m in args.methods}, {m: [] for m in args.methods}
+            for s in range(1, args.seeds + 1):
+                k = s % len(args.methods)
+                for m in args.methods[k:] + args.methods[:k]:
                     img, spp = render(scene, METHODS[m], args.time, s, white)
                     e = float((((img[mask] - ref) ** 2 - ref_var) / (ref ** 2 + 0.01)).mean())
                     err[m].append(e)
-                    spps.append(spp)
+                    spps[m].append(spp)
                     rows.append({"scene": label, "method": m, "seed": s, "spp": spp, "relmse": e})
+            for m in args.methods:
                 err[m] = np.array(err[m])
                 base = err.get("bsdf", err[m])
                 lo, hi = (1, 1) if m == "bsdf" else bootstrap_ratio(err[m], base, rng)
-                table.append({"scene": label, "method": m, "spp": np.mean(spps), "relmse": err[m].mean(),
+                table.append({"scene": label, "method": m, "spp": np.mean(spps[m]), "relmse": err[m].mean(),
                               "ratio": err[m].mean() / base.mean(), "lo": lo, "hi": hi,
-                              "per_sample": err[m].mean() / base.mean() * np.mean(spps) /
-                              np.mean([r["spp"] for r in rows if r["scene"] == label and r["method"] == args.methods[0]])})
+                              "per_sample": np.mean(err[m] * spps[m]) / np.mean(base * spps.get("bsdf", spps[m]))})
                 t = table[-1]
                 print(f"{label:18s} {m:17s} {t['spp']:6.0f} spp  relMSE {t['relmse']:.3e}  / bsdf "
-                      f"{t['ratio']:.3f} [{lo:.3f}, {hi:.3f}]", flush=True)
+                      f"{t['ratio']:.3f} [{lo:.3f}, {hi:.3f}]  per sample {t['per_sample']:.3f}", flush=True)
             print(f"{label:18s} reference noise {float((ref_var / (ref ** 2 + .01)).mean()):.2e}", flush=True)
     for fname, data in (("runs.csv", rows), ("table.csv", table)):
         with open(out / fname, "w", newline="") as f:

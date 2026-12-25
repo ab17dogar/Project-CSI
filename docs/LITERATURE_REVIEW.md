@@ -1,5 +1,52 @@
 # Literature review: captured Gaussian scenes, inserted objects, light transport
 
+## Third check, 25 December 2026: what changed
+
+Same limits as before: web searches, abstracts and search summaries, **no full
+papers** (arXiv is unreachable from the machine this was written on). The second
+check below (18 October) is kept; this section overrides it where they differ.
+
+| Work | What it does, from its summary | Effect on this project |
+|---|---|---|
+| [GraftRay](https://arxiv.org/abs/2610.37036), Ai and Nießner (Oct 2026) | Path traces meshes and 2D / 3D Gaussians together with stochastic transparency; windows and lamps as analytic area emitters whose radiance is recovered from LDR views; next event estimation toward those emitters with MIS (power heuristic); diffusion priors for materials; differential compositing. Evaluated against path-traced ground truth (FIPT, Physicl) | **Takes C2 and C3 as headlines**, and light sampling of *segmented emitters*. Our remaining difference in sampling: no segmentation, every Gaussian is a potential light, and what is sampled is decided by compensation. A `--field-nee-threshold` baseline imitates its emitter sampling |
+| [LiveRelight](https://arxiv.org/abs/2611.34226), Rothenberger, Verbin, Belongie, Kerbl (Nov 2026) | Sub-second relighting edits in Gaussian interiors: visibility-aware sampling of one-sided emitters, sparse radiosity on a triangle proxy | Another emitter-segmentation method; competitor for interactive editing, which we do not target |
+| [3DIS](https://arxiv.org/abs/2612.34372), You et al. (Dec 2026) | Approximates a 3DGS scene's illumination by optimized virtual point lights; real-time insertion with shadow maps | Closest to C1's goal, by a biased approximation. `--field-lighting points` is a rough stand-in (power-drawn lights, one energy factor; 3DIS optimizes its lights) |
+| [EAG-PT](https://dl.acm.org/doi/full/10.1145/3799902.3811054) (SIGGRAPH 2026) | Names emitter importance sampling with MIS as a way to reduce variance, apparently as future work | Clears one **verify** item in our favour, pending the full text |
+| [PTIR-GS](https://arxiv.org/abs/2606.09606) | MIS between BRDF and a spherical-Gaussian *environment* | Clears another, pending the full text |
+| [AEGIR](https://arxiv.org/abs/2606.28635) | Explicit area emitters, balance heuristic | As before |
+| [Blender 5.3](https://digitalproduction.com/2026/11/11/blender-5-3-splat-happens-and-everything-else-gets-better/) (Nov 2026) | Native splats in Cycles with an emission shader; reported to affect reflections and indirect light. Nothing found on whether the light tree samples them | A baseline reviewers can ask for |
+
+Still not found, after targeted searches: MIS compensation applied to a radiance
+field; a light hierarchy over view-dependent Gaussians.
+
+### Planning a capture for its light: no prior work found
+
+Searched for: next-best-view for lighting or relighting; exposure selection for HDR
+radiance fields; task-driven view planning for insertion; bounds on an inserted
+object's appearance under partly known light.
+
+- Next-best-view for radiance fields is an active field, and optimizes novel views,
+  geometry or semantics:
+  [FisherRF and LiTe-GS](https://arxiv.org/abs/2609.30393),
+  [POp-GS](https://openaccess.thecvf.com/content/CVPR2025/papers/Wilson_POp-GS_Next_Best_View_in_3D-Gaussian_Splatting_with_P-Optimality_CVPR_2025_paper.pdf),
+  [AGILE-GS](https://arxiv.org/abs/2609.34176),
+  [object-centric NBV](https://arxiv.org/abs/2602.08266),
+  [InfoField3D](https://arxiv.org/abs/2611.29230). The nearest in spirit is
+  [Manifold Sampling](https://dl.acm.org/doi/fullHtml/10.1145/3680528.3687655)
+  (SIGGRAPH Asia 2024), which also picks the next *illumination* to capture a
+  relightable object under. None plans for light arriving at an inserted object.
+- HDR Gaussian splatting ([HDR-GS](https://arxiv.org/abs/2405.15125),
+  [SEHDR](https://arxiv.org/abs/2509.20400)) takes the exposures as given.
+- Methods that cope with unseen light *fill it in*: LightHarmony3D fits off-camera
+  lights to their traces in shading, GaSLight lights only from what is visible.
+  None reports how much of the answer is a guess.
+
+This is the opening described in [NEW_DIRECTION.md](NEW_DIRECTION.md). "Not found"
+is not "does not exist": before writing, search Google Scholar for forward citations
+of FisherRF, GaSLight and LightHarmony3D, and the robotics venues (ICRA, IROS, RSS).
+
+---
+
 Second check, 18 October 2026. It supports
 [RESEARCH_DIRECTION.md](RESEARCH_DIRECTION.md) and replaces the first, shorter
 check made there.

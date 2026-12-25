@@ -360,6 +360,12 @@ void gaussian_field::set_tree_build(tree_build b) {
   build_lights();
 }
 
+double gaussian_field::to_radiance(double v) const {
+  if (transfer_ == transfer::srgb)
+    v = v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+  return gain_ * v;
+}
+
 // The radiance light sampling attributes to a Gaussian of luminance lum.
 double gaussian_field::nee_radiance(double lum) const {
   if (lum < threshold_)
@@ -389,7 +395,7 @@ void gaussian_field::build_lights() {
     }
     color dc;
     for (int c = 0; c < 3; ++c)
-      dc[c] = std::max(0.0, kC0 * g.sh[c] + 0.5);
+      dc[c] = to_radiance(std::max(0.0, kC0 * g.sh[c] + 0.5));
     const double area = 8.0 * PI * PI * g.opacity * prod *
                         std::sqrt((inv_s2[0] + inv_s2[1] + inv_s2[2]) / 3.0);
     power[i] = luminance(dc) * area;
@@ -401,7 +407,7 @@ void gaussian_field::build_lights() {
   for (size_t i = 0; i < g_.size(); ++i) {
     color dc;
     for (int c = 0; c < 3; ++c)
-      dc[c] = std::max(0.0, kC0 * g_[i].sh[c] + 0.5);
+      dc[c] = to_radiance(std::max(0.0, kC0 * g_[i].sh[c] + 0.5));
     const double lum = luminance(dc);
     g_keep_[i] = lum > 0.0 ? static_cast<float>(nee_radiance(lum) / lum) : 0.0f;
     power[i] *= g_keep_[i];
@@ -459,7 +465,7 @@ void gaussian_field::build_lights() {
                                 M[2] * (M[3] * M[7] - M[4] * M[6]));
     color dc;
     for (int c = 0; c < 3; ++c)
-      dc[c] = std::max(0.0, kC0 * g.sh[c] + 0.5);
+      dc[c] = to_radiance(std::max(0.0, kC0 * g.sh[c] + 0.5));
     const double lum = luminance(dc), w = g.opacity * lum * g_keep_[i];
     g_lum_dc_[i] = static_cast<float>(lum);
     g_det_[i] = static_cast<float>(det);
@@ -680,6 +686,7 @@ double gaussian_field::leaf_weight(int gi, const point3 &x, const vec3 &n) const
       lum = 0.5;
       for (int b = 0; b < nb; ++b)
         lum += Y[b] * ls[b];
+      lum = to_radiance(std::max(0.0, lum));
     }
     e = G.opacity * g_keep_[g] * area * std::max(lum, 0.1 * lum_dc);
   }
@@ -905,7 +912,7 @@ bool gaussian_field::sample_emission(const point3 &x, const vec3 &n, double u_se
   out.dist = t;
   out.p = x + t * w;
   out.n = vec3(0, 0, 0);
-  out.li = alpha * eval_sh(degree_, g.sh, d);
+  out.li = alpha * radiance_of(g, d);
   out.pdf = pdf;
   out.is_delta = false;
   out.field_index = static_cast<int>(i);
@@ -1130,7 +1137,7 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
         w = sampling::power_heuristic(mis->bsdf_pdf, light_pdf);
     }
     if (w > 0.0)
-      radiance += (w * T * h.alpha) * eval_sh(degree_, g.sh, d);
+      radiance += (w * T * h.alpha) * radiance_of(g, d);
     T *= 1.0 - h.alpha;
   }
   transmittance = T;
@@ -1309,7 +1316,7 @@ void gaussian_field::trace_bounce(const ray &r, double t_min, double t_max, colo
       weight *= sampling::power_heuristic(mis->bsdf_pdf, light_pdf);
   }
   if (weight > 0.0)
-    radiance = weight * eval_sh(degree_, g.sh, d);
+    radiance = weight * radiance_of(g, d);
 }
 
 vec3 gaussian_field::surface_normal(int i, double *thickness) const {
@@ -1347,7 +1354,7 @@ void gaussian_field::as_point_light(int i, point3 &p, color &radiance, double &a
   area = 2.0 * PI * g.opacity / g_det_[static_cast<size_t>(i)] * std::sqrt(inv_s2 / 3.0) *
          scale_ * scale_;
   for (int c = 0; c < 3; ++c)
-    radiance[c] = std::max(0.0, kC0 * g.sh[c] + 0.5);
+    radiance[c] = to_radiance(std::max(0.0, kC0 * g.sh[c] + 0.5));
 }
 
 aabb gaussian_field::world_bounds() const {

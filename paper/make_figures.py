@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Figures and tables of the paper, from the committed results.
+
+    python3 paper/make_figures.py
+
+Reads benchmarks/results/{rooms_sampling,kappa,insertion,capture_planning} and writes paper/figures/*.pdf (.png for the image grid)
+and paper/tables/*.tex. The image grid needs captures/<room>/insertion/
+(benchmarks/insertion_study.py) and is skipped without it.
+"""
+import csv
+import json
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "benchmarks"))
+from capture_rooms import read_pfm  # noqa: E402
+from plot_convergence import AXIS, GRID, INK, INK_2, MUTED  # noqa: E402
+
+RESULTS = ROOT / "benchmarks" / "results"
+FIG, TAB = HERE / "figures", HERE / "tables"
+BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
+ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
+         "room_glow": "Glowing ceiling"}
+METHODS = {"bsdf": "BSDF sampling", "mis_power": "MIS, power", "mis_tree": "MIS, light tree",
+           "emitters": "MIS, emitters by threshold", "comp_power": "MIS, compensated (ours)",
+           "comp_tree": "MIS, compensated + tree (ours)"}
+plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
+                     "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
+                     "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
+
+
+def table(name, file="table.csv"):
+    with open(RESULTS / name / file) as f:
+        return list(csv.DictReader(f))
+
+
+def sampling_rows():
+    return {(r["scene"], r["method"]): r for r in table("rooms_sampling")}
+
+
+def fig_sampling():
+    rows = sampling_rows()
+    names = list(METHODS)
+    fig, axes = plt.subplots(1, 5, figsize=(7.1, 1.75), sharey=True)
+    for ax, (room, title) in zip(axes, ROOMS.items()):
+        for i, m in enumerate(names):
+            r = rows[(f"{room}/hdr", m)]
+            v, lo, hi = (float(r[k]) for k in ("ratio", "lo", "hi"))
+            c = BLUE if m.startswith("comp") else MUTED
+            ax.plot([lo, hi], [i, i], color=c, lw=2, solid_capstyle="round", zorder=2)
+            ax.plot(v, i, "o", color=c, ms=5, mec="white", mew=0.8, zorder=3)
+            ax.annotate(f"{v:.3f}" if v < 0.1 else f"{v:.2f}", (hi, i), xytext=(4, 0), textcoords="offset points",
+                        va="center", fontsize=6.3, color=INK_2)
+        ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
+        ax.set_xscale("log")
+        ax.set_xlim(0.012, 7)
+        ax.set_xticks([0.1, 1], ["0.1", "1"])
+        ax.minorticks_off()
+        ax.set_title(title, fontsize=7.5, loc="left")
+        ax.grid(axis="x", color=GRID, lw=0.5)
+        ax.tick_params(length=0)
+        ax.set_ylim(len(names) - 0.4, -0.6)
+    axes[0].set_yticks(range(len(names)), [METHODS[m] for m in names])
+    fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2)
+    fig.tight_layout(pad=0.4, w_pad=0.8)
+    fig.savefig(FIG / "sampling.pdf")
+
+
+def fig_planning():
+    views, exposures = table("capture_planning", "views.csv"), table("capture_planning", "exposures.csv")
+    rooms = [r for r in ROOMS if any(v["room"] == r for v in views)]
+    fig, axes = plt.subplots(2, len(rooms), figsize=(7.1, 3.0))
+    styles = [
+        (axes[0], views, "photos", [("random", "Random", MUTED, "-"), ("subject", "More of the subject", ORANGE, "-"),
+                                    ("surface", "Most new surface (oracle)", GREEN, "--"), ("light", "Light-aware (ours)", BLUE, "-")]),
+        (axes[1], exposures, "short_exposures", [("random", "Random", MUTED, "-"), ("clipped pixels", "Most clipped pixels", ORANGE, "-"),
+                                                 ("light", "Light-aware (ours)", BLUE, "-")])]
+    for axs, data, xkey, series in styles:
+        for ax, room in zip(axs, rooms):
+            for key, label, color, dash in series:
+                by = defaultdict(list)
+                for r in data:
+                    if r["room"] == room and r["strategy"] == key:
+                        by[int(r[xkey])].append(100 * float(r["error"]))
+                x = sorted(by)
+                ax.plot(x, [np.mean(by[k]) for k in x], color=color, ls=dash, lw=1.6, marker="o", ms=3, mec="white",
+                        mew=0.4, label=label, zorder=3 if key == "light" else 2)
+                if key == "random":
+                    ax.fill_between(x, [min(by[k]) for k in x], [max(by[k]) for k in x], color=MUTED, alpha=0.15, lw=0)
+            ax.set_ylim(0, None)
+            ax.grid(axis="y", color=GRID, lw=0.5)
+            ax.tick_params(length=0)
+    for ax, room in zip(axes[0], rooms):
+        ax.set_title(ROOMS[room], fontsize=7.5, loc="left")
+        ax.set_xlabel("photos")
+    for ax in axes[1]:
+        ax.set_xlabel("photos repeated with a short exposure")
+        ax.set_xticks(range(6))
+    for ax, t in ((axes[0][0], "object error (%)"), (axes[1][0], "object error (%)")):
+        ax.set_ylabel(t)
+    for row, ax in enumerate((axes[0][-1], axes[1][-1])):
+        ax.legend(frameon=False, fontsize=5.8, handlelength=1.6, loc="upper right", borderpad=0, labelspacing=0.25)
+    fig.tight_layout(pad=0.4, w_pad=0.8, h_pad=1.0)
+    fig.savefig(FIG / "planning.pdf")
+
+
+def fig_insertion():
+    def display(x, stops):
+        x = np.clip(x * 2.0 ** stops, 0, 1)
+        return np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)
+    rooms = [r for r in ("room_lamps", "room_window", "room_uplight") if (ROOT / "captures" / r / "insertion" / "truth.pfm").is_file()]
+    if not rooms:
+        return print("no insertion renders; skipping the image grid")
+    cols = [("truth", "Ground truth"), ("hdr_field", "Capture + objects"), ("hdr_field_composite", "+ relit capture (ours)"),
+            ("hdr_envmap_composite", "Environment map"), ("ldr_field_composite", "Ours, clipped capture")]
+    fig, axes = plt.subplots(len(rooms), len(cols), figsize=(7.1, 1.09 * len(rooms) + 0.16), squeeze=False)
+    for i, room in enumerate(rooms):
+        d = ROOT / "captures" / room / "insertion"
+        stops = json.loads((d.parent / "capture.json").read_text())["exposure_stops"] + {"room_uplight": 2.6}.get(room, 0.6)
+        for j, (name, label) in enumerate(cols):
+            img = np.load(d / f"{name}.npy") if name.endswith("composite") else read_pfm(d / f"{name}.pfm")
+            axes[i][j].imshow(display(img, stops), interpolation="nearest")
+            axes[i][j].set_axis_off()
+            if i == 0:
+                axes[i][j].set_title(label, fontsize=7, loc="left", pad=3)
+    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (1.09 * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
+    fig.savefig(FIG / "insertion.png", dpi=450)
+
+
+def tex_tables():
+    rows = sampling_rows()
+    scenes = [f"{r}/hdr" for r in ROOMS] + [f"{r}/ldr" for r in list(ROOMS)[:4]]
+    best = {s: min(float(rows[(s, m)]["ratio"]) for m in METHODS) for s in scenes}
+    lines = [r"\begin{tabular}{l" + "r" * len(scenes) + "}", r"\toprule",
+             r" & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\",
+             r"\cmidrule(lr){2-6}\cmidrule(lr){7-10}",
+             " & " + " & ".join(ROOMS[s.split("/")[0]].replace("Glowing ceiling", "Glow") for s in scenes) + r" \\", r"\midrule"]
+    for m, label in METHODS.items():
+        cells = []
+        for s in scenes:
+            r = rows[(s, m)]
+            v = float(r["ratio"])
+            txt = f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
+            # Bold: the lowest, and those whose interval reaches it.
+            cells.append(rf"\textbf{{{txt}}}" if float(r["lo"]) <= best[s] else txt)
+        lines.append(label.replace("(ours)", r"\emph{(ours)}") + " & " + " & ".join(cells) + r" \\")
+    (TAB / "sampling.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+    shortcuts = {"comp_tree": "exact", "comp_tree_single": "single", "comp_tree_hybrid": "hybrid", "comp_tree_sto": "stochastic"}
+    s3 = [f"{r}/hdr" for r in ("room_lamps", "room_panels", "room_window", "room_glow")]
+    lines = [r"\begin{tabular}{lrrrr}", r"\toprule", " & " + " & ".join(ROOMS[s.split('/')[0]].replace("Glowing ceiling", "Glow") for s in s3) + r" \\", r"\midrule"]
+    for m, label in shortcuts.items():
+        lines.append(label + " & " + " & ".join(f"{float(rows[(s, m)]['relmse']) / float(rows[(s, 'comp_tree')]['relmse']):.2f} "
+                                                f"({float(rows[(s, m)]['spp']) / float(rows[(s, 'comp_tree')]['spp']):.2f})" for s in s3) + r" \\")
+    (TAB / "evaluation.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+    k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for r in table("kappa")}
+    order = ["kappa_0.25", "kappa_0.5", "comp_tree", "kappa_2", "kappa_4", "kappa_8"]
+    lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule", r"$\kappa$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 \\", r"\midrule"]
+    for room in dict.fromkeys(x[0] for x in k):
+        lines.append(ROOMS[room] + " & " + " & ".join(f"{k[(room, m)]:.3f}" for m in order) + r" \\")
+    (TAB / "kappa.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+    ins = {(r["capture"], r["input"], r["lighting"]): r for r in table("insertion")}
+    label = {("hdr", "field"): "Field (ours)", ("hdr", "envmap"): "Environment map", ("hdr", "bright"): "Bright Gaussians only",
+             ("hdr", "points_64"): "64 point lights", ("hdr", "points_1024"): "1024 point lights",
+             ("ldr", "field"): "Field, clipped capture", ("ldr", "envmap"): "Environment map, clipped"}
+    rooms = [r for r in ROOMS if (r, "hdr", "field") in ins]
+    lines = [r"\begin{tabular}{l" + "rr" * len(rooms) + "}", r"\toprule",
+             " & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
+             " & " + " & ".join("obj. & infl." for _ in rooms) + r" \\", r"\midrule"]
+    lines.append("Ignoring the objects & " + " & ".join(f"-- & {float(ins[(r, 'hdr', 'field')]['influence_no_relighting']):.2f}" for r in rooms) + r" \\")
+    for (kind, model), text in label.items():
+        lines.append(text + " & " + " & ".join(f"{float(ins[(r, kind, model)]['object_relmse']):.3f} & {float(ins[(r, kind, model)]['influence_ratio_rmse']):.2f}"
+                                               for r in rooms) + r" \\")
+    (TAB / "insertion.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+
+def main():
+    FIG.mkdir(exist_ok=True)
+    TAB.mkdir(exist_ok=True)
+    tex_tables()
+    fig_sampling()
+    fig_planning()
+    fig_insertion()
+    print("wrote", FIG, "and", TAB)
+
+
+if __name__ == "__main__":
+    main()
