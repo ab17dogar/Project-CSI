@@ -7,7 +7,7 @@ dependencies:
   - python=3.12
   - pytorch-gpu
   - gsplat
-  - pycolmap
+  - pycolmap=3.13  # 4.2.0 does not load: built for an older OpenImageIO than conda-forge installs with it
   - numpy
   - scipy
   - matplotlib

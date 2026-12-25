@@ -197,6 +197,8 @@ def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree
     if device == "cuda" and not torch.cuda.is_available():
         sys.exit("PyTorch sees no NVIDIA GPU. Check `nvidia-smi`, and that the environment is the one of environment-gpu.yml")
     render = rasterization if device == "cuda" else splat_on_cpu
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     out.mkdir(parents=True, exist_ok=True)
@@ -269,7 +271,9 @@ def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree
                 "rotation": f["c2w"][:3, :3].tolist(), "fx": float(v["K"][0, 0, 0]), "fy": float(v["K"][0, 1, 1])}
                for i, (f, v) in enumerate(zip(frames, views))], open(out / "cameras.json", "w"))
     result = {"photos": len(used), "held_out": len(test), "iterations": iterations, "gaussians": len(P["means"]), "psnr_held_out": psnr["held_out"],
-              "psnr_trained": psnr["trained"], "linear": linear, "seconds": round(time.time() - began), "device": device}
+              "psnr_trained": psnr["trained"], "linear": linear, "seconds": round(time.time() - began), "device": device,
+              "gpu": torch.cuda.get_device_name() if device == "cuda" else None,
+              "gpu_memory_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2) if device == "cuda" else None}
     json.dump(result, open(out / "training.json", "w"), indent=2)
     return result
 

@@ -9,7 +9,7 @@ clear what. The second is the real thing.
 ## Setup (once)
 
 Linux, or Windows inside WSL2 (`wsl --install`; NVIDIA's normal Windows driver is enough). You need
-[conda or micromamba](https://conda-forge.org/download/). The environment downloads about 4 GB and changes nothing outside itself.
+[conda or micromamba](https://conda-forge.org/download/). The environment downloads 2 to 4 GB and changes nothing outside itself.
 
 ```bash
 git clone -b claude/beautiful-hamilton-nvx670 https://github.com/ab17dogar/Project-CSI.git
@@ -22,6 +22,10 @@ cd Project-CSI && conda env create -f environment-gpu.yml && conda activate csi-
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DRAYTRACER_BUILD_GUI=OFF && cmake --build build -j
 ```
+
+**On a cluster**, the login node usually has no GPU, and conda would then install the version without one. Name the CUDA version that `nvidia-smi` shows on a GPU
+node: `CONDA_OVERRIDE_CUDA=13.1 conda env create -f environment-gpu.yml`. Run the steps below as separate jobs, with `--steps photos`, `--steps train` and
+`--steps report`: only `train` needs a GPU.
 
 A rehearsal, to see that all parts work before the long run:
 
