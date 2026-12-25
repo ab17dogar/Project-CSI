@@ -5,6 +5,7 @@
 #include "test_helpers.h"
 
 #include "engine/gaussian_field.h"
+#include "engine/emissive.h"
 #include "engine/lambertian.h"
 #include "engine/metal.h"
 #include "engine/pbr_material.h"
@@ -288,4 +289,94 @@ TEST(transport_unseen_space_predicts_a_hanging_lamp) {
     const double exact = radius * radius * L * dot(unit_vector(d), normals[k]) / d.length_squared();
     CHECK_NEAR(row.space[v][0] * epsilon, exact, 0.06 * exact, "a hanging lamp seen from receiver " << k);
   }
+}
+
+// The reference: with an object too small to change the room it equals path
+// tracing; with a large one, only the object's effect on the room is missing.
+TEST(transport_reference_is_first_order_insertion) {
+  const auto white = std::make_shared<lambertian>(color(0.7, 0.7, 0.7));
+  const auto lamp = std::make_shared<emissive>(color(12, 10, 8), 1.0);
+  const auto room = [&](std::shared_ptr<hittable> object) {
+    auto w = th::make_world(12);
+    const auto wall = [&](point3 q, vec3 a, vec3 b, std::shared_ptr<material> m) {
+      w->objects.push_back(std::make_shared<quad>(q, a, b, m));
+    };
+    wall(point3(-1, 0, -1), vec3(0, 0, 2), vec3(2, 0, 0), white);
+    wall(point3(-1, 2, -1), vec3(2, 0, 0), vec3(0, 0, 2), white);
+    wall(point3(-1, 0, -1), vec3(2, 0, 0), vec3(0, 2, 0), white);
+    wall(point3(-1, 0, -1), vec3(0, 2, 0), vec3(0, 0, 2), white);
+    wall(point3(1, 0, -1), vec3(0, 0, 2), vec3(0, 2, 0), white);
+    wall(point3(-0.3, 1.98, -0.3), vec3(0.6, 0, 0), vec3(0, 0, 0.6), lamp);
+    if (object)
+      w->objects.push_back(object);
+    w->prepare();
+    return w;
+  };
+  const auto plastic = std::make_shared<pbr_material>(color(0.6, 0.5, 0.4), 0.0f, 0.3f);
+  const auto empty = room(nullptr);
+  for (const double radius : {0.01, 0.45}) {
+    const auto with = room(std::make_shared<sphere>(point3(0, 0.5, 0), radius, plastic));
+    // The large sphere is seen low, where it faces the floor it shadows.
+    const ray r(point3(0.1 * radius, 0.5 + (radius < 0.1 ? 0.2 : -0.8) * radius, 2.5), vec3(0, 0, -1));
+    const int n = 120000;
+    double m = 0, m2 = 0;
+    for (int i = 0; i < n; ++i) {
+      seed_thread_rng(static_cast<uint64_t>(i), 3, 1);
+      color L(0, 0, 0);
+      CHECK(reference_camera(*with, *empty, r, 8, L), "the ray meets the object");
+      if (tf::current_test_failed())
+        return;
+      const double d = L[1] - m;
+      m += d / (i + 1);
+      m2 += d * (L[1] - m);
+    }
+    const double se = std::sqrt(m2 / (n - 1.0) / n);
+    path_tracer_settings ps;
+    ps.max_depth = 12;
+    const th::estimate full = th::estimate_radiance(*with, r, ps, n);
+    if (radius < 0.1)
+      CHECK_NEAR(m, full.mean[1], 4.5 * std::hypot(se, full.std_error[1]) + 0.004 * m, "a tiny object");
+    else
+      CHECK(m > full.mean[1] + 5 * std::hypot(se, full.std_error[1]),
+            "a large object darkens the floor below it (" << m << " against " << full.mean[1] << ")");
+  }
+}
+
+// Unseen space on a grid finer than the voxels: the same response if all of a
+// voxel is unseen, and only the unseen part of it otherwise.
+TEST(transport_unseen_space_on_a_finer_grid) {
+  partial_room room(1.0);
+  auto w = th::make_world(1);
+  w->field = room.f;
+  w->prepare();
+  transport_settings s;
+  s.bsdf_samples = 8192;
+  s.light_samples = 0;
+  const auto response = [&](int refine, const auto &hidden) {
+    unknown_light u = room.u;
+    u.refine = refine;
+    const int c[3] = {u.n[0] * refine, u.n[1] * refine, u.n[2] * refine};
+    for (int z = 0; z < c[2]; ++z)
+      for (int y = 0; y < c[1]; ++y)
+        for (int x = 0; x < c[0]; ++x)
+          u.unseen.push_back(hidden((y + 0.5) / refine));
+    light_row row;
+    row.resize(u);
+    seed_thread_rng(5, 5);
+    gather_receiver(*w, u, point3(0.1, 0.02, 0.2), vec3(0, 1, 0), s, row);
+    return row.space;
+  };
+  const auto whole = response(1, [](double) { return 1; });
+  const auto same = response(4, [](double) { return 1; });
+  // Upper and lower halves of each voxel.
+  const auto top = response(4, [](double y) { return y - std::floor(y) > 0.5; });
+  const auto bottom = response(4, [](double y) { return y - std::floor(y) < 0.5; });
+  double sum = 0;
+  for (size_t v = 0; v < whole.size(); ++v) {
+    CHECK_NEAR(same[v][0], whole[v][0], 1e-9 + 1e-6 * whole[v][0], "refining changes nothing by itself");
+    CHECK_NEAR(top[v][0] + bottom[v][0], whole[v][0], 1e-9 + 1e-6 * whole[v][0], "two halves make a whole");
+    CHECK(top[v][0] <= whole[v][0] + 1e-9, "a part answers less than the whole");
+    sum += whole[v][0];
+  }
+  CHECK(sum > 0.5, "the space above the floor is crossed");
 }

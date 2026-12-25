@@ -38,8 +38,11 @@ struct unknown_light {
   std::vector<int> cluster;
   std::vector<float> clipped_share;
   int clusters = 0;
-  // Per voxel (x fastest): could something be hidden there? Empty: nowhere.
+  // Could something be hidden there? In cells `refine` times finer than the
+  // voxels (x fastest); a voxel's response counts the way through its unseen
+  // cells only. Empty: nowhere.
   std::vector<unsigned char> unseen;
+  int refine = 1;
 
   // Derived by prepare().
   int n[3] = {0, 0, 0};
@@ -79,5 +82,12 @@ void gather_receiver(const world &scene, const unknown_light &u, const point3 &p
 // (nothing added) if the ray meets captured surfaces first or no geometry.
 bool gather_camera(const world &scene, const unknown_light &u, const ray &r,
                    const transport_settings &s, light_row &row);
+
+// What a perfect capture would give: the objects in `with` lit by the room
+// `without` them. Light travels between the objects, but the room does not
+// react to them, as a capture does not. Adds one sample to `sum`; false if the
+// camera ray meets no object.
+bool reference_camera(const world &with, const world &without, const ray &camera_ray, int max_depth,
+                      color &sum);
 
 #endif

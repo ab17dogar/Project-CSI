@@ -170,7 +170,7 @@ color trace_path(const ray &camera_ray, const world &scene,
     const material *mat = rec.mat_ptr;
 
     // Emission at this vertex.
-    if (mat->is_emissive()) {
+    if (mat->is_emissive() && !(depth == 0 && settings.skip_first_emission)) {
       const color le = mat->emitted(rec, wo);
       if (!is_black(le)) {
         if (specular_bounce || rec.area_light == nullptr) {

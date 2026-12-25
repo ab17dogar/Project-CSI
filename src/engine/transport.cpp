@@ -4,8 +4,10 @@
 #include <cmath>
 
 #include "gaussian_field.h"
+#include "integrator.h"
 #include "lambertian.h"
 #include "light.h"
+#include "light_sampler.h"
 #include "material.h"
 #include "onb.h"
 #include "sampling.h"
@@ -33,7 +35,7 @@ struct tracer {
           static_cast<double>(u.clipped_share[static_cast<size_t>(i)]) * beta;
   }
 
-  // Unseen space along the segment: chord length per voxel.
+  // Unseen space along the segment: length of the way through it, per voxel.
   void add_space(const ray &r, double t_end, const color &beta) {
     if (u.unseen.empty())
       return;
@@ -41,8 +43,9 @@ struct tracer {
     const double o[3] = {r.origin().x(), r.origin().y(), r.origin().z()};
     const double d[3] = {r.direction().x(), r.direction().y(), r.direction().z()};
     double size[3];
+    const int m = u.refine, cells[3] = {u.n[0] * m, u.n[1] * m, u.n[2] * m};
     for (int a = 0; a < 3; ++a) {
-      size[a] = (u.hi[a] - u.lo[a]) / u.n[a];
+      size[a] = (u.hi[a] - u.lo[a]) / cells[a];
       if (d[a] == 0.0) {
         if (o[a] < u.lo[a] || o[a] > u.hi[a])
           return;
@@ -60,7 +63,7 @@ struct tracer {
     double next[3], delta[3];
     for (int a = 0; a < 3; ++a) {
       const double x = (o[a] + d[a] * (t0 + 1e-9 * (t1 - t0)) - u.lo[a]) / size[a];
-      c[a] = std::clamp(static_cast<int>(std::floor(x)), 0, u.n[a] - 1);
+      c[a] = std::clamp(static_cast<int>(std::floor(x)), 0, cells[a] - 1);
       step[a] = d[a] > 0 ? 1 : -1;
       delta[a] = d[a] != 0.0 ? size[a] / std::abs(d[a]) : INF;
       next[a] = d[a] != 0.0 ? (u.lo[a] + (c[a] + (d[a] > 0 ? 1 : 0)) * size[a] - o[a]) / d[a] : INF;
@@ -69,13 +72,12 @@ struct tracer {
     while (t < t1) {
       const int a = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : (next[1] < next[2] ? 1 : 2);
       const double te = std::min(next[a], t1);
-      const size_t v = static_cast<size_t>((c[2] * u.n[1] + c[1]) * u.n[0] + c[0]);
-      if (te > t && u.unseen[v])
-        row.space[v] += (te - t) * beta;
+      if (te > t && u.unseen[static_cast<size_t>((c[2] * cells[1] + c[1]) * cells[0] + c[0])])
+        row.space[static_cast<size_t>((c[2] / m * u.n[1] + c[1] / m) * u.n[0] + c[0] / m)] += (te - t) * beta;
       t = te;
       c[a] += step[a];
       next[a] += delta[a];
-      if (c[a] < 0 || c[a] >= u.n[a])
+      if (c[a] < 0 || c[a] >= cells[a])
         break;
     }
   }
@@ -290,5 +292,69 @@ bool gather_camera(const world &scene, const unknown_light &u, const ray &camera
     rec = next;
   }
   row.weight += 1.0;
+  return true;
+}
+
+bool reference_camera(const world &with, const world &without, const ray &camera_ray, int max_depth,
+                      color &sum) {
+  const double eps = with.rayEpsilon(), t_min = 0.1 * eps;
+  ray r(camera_ray.origin(), unit_vector(camera_ray.direction()));
+  hit_record rec, behind;
+  // An object, if the room alone has nothing as close.
+  const auto is_object = [&](const ray &q, const hit_record &h) {
+    return !without.hit(q, t_min, INF, behind) || h.t < behind.t * (1.0 - 1e-7);
+  };
+  if (!with.hit(r, t_min, INF, rec) || !is_object(r, rec))
+    return false;
+  color beta(1, 1, 1);
+  for (int depth = 0; depth < max_depth; ++depth) {
+    const material *mat = rec.mat_ptr;
+    const vec3 wo = -r.direction();
+    if (with.lightSampler && mat->has_smooth_lobes()) {
+      double pmf = 0.0;
+      const light *l = with.lightSampler->sample(rec.p, rec.normal, random_double(), pmf);
+      const double u1 = random_double(), u2 = random_double();
+      light_sample ls;
+      if (l && pmf > 0.0 && l->sample_li(rec.p, u1, u2, ls) && !is_black(ls.li)) {
+        const color f = mat->eval(rec, wo, ls.wi) * abs_dot(ls.wi, rec.normal);
+        const point3 o = rec.p + (dot(ls.wi, rec.normal) > 0.0 ? eps : -eps) * rec.normal;
+        const ray s(o, ls.wi);
+        const double t_max = std::isinf(ls.dist) ? INF : ls.dist * (1.0 - 1e-6);
+        if (!is_black(f) && !with.hit_any(s, t_min, t_max)) {
+          const double w = ls.is_delta ? 1.0 : sampling::power_heuristic(pmf * ls.pdf, mat->pdf(rec, wo, ls.wi));
+          sum += beta * f * ls.li * (w / (pmf * ls.pdf));
+        }
+      }
+    }
+    bsdf_sample bs;
+    const double uc = random_double(), u1 = random_double(), u2 = random_double();
+    if (!mat->sample(rec, wo, uc, u1, u2, bs) || is_black(bs.weight) || !is_finite(bs.weight))
+      break;
+    beta *= bs.weight;
+    const point3 from = rec.p;
+    const vec3 n = rec.normal;
+    r = ray(rec.p + (dot(bs.wi, rec.normal) > 0.0 ? eps : -eps) * rec.normal, bs.wi);
+    hit_record next;
+    if (!with.hit(r, t_min, INF, next))
+      break;
+    if (is_object(r, next)) {
+      rec = next;
+      continue;
+    }
+    // The room, as if the objects were not there: emission, weighted against
+    // light sampling at the previous vertex, and everything it reflects.
+    if (next.mat_ptr->is_emissive()) {
+      double w = 1.0;
+      if (!bs.is_delta && next.area_light)
+        w = sampling::power_heuristic(bs.pdf, with.lightSampler->pmf(from, n, next.area_light) *
+                                                  next.area_light->pdf_li(from, r.direction(), &next));
+      sum += beta * next.mat_ptr->emitted(next, -r.direction()) * w;
+    }
+    path_tracer_settings ps;
+    ps.max_depth = 12;
+    ps.skip_first_emission = true;
+    sum += beta * trace_path(r, without, ps);
+    break;
+  }
   return true;
 }

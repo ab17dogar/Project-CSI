@@ -5,9 +5,14 @@
 //   light_transport --field capture.xml --receivers r.f32 --hull LO HI --out P
 //   light_transport --field capture.xml --scene with_objects.xml --rows rows.i32 ...
 //
+//   light_transport --reference room.xml --scene room_with_objects.xml --rows rows.i32 --spp N --out P
+//
+// The last form writes what a perfect capture of the room would give for those
+// pixels (P_reference.f32, r g b per row).
+//
 // Inputs are raw little-endian arrays: receivers float32 (x y z nx ny nz),
-// clusters int32 and shares float32 per Gaussian, unseen uint8 per voxel (x
-// fastest), rows int32 per pixel (top row first; -1: skip). Writes P_recv.f32
+// clusters int32 and shares float32 per Gaussian, unseen uint8 per cell
+// (x fastest; K cells along each side of a voxel), rows int32 per pixel (top row first; -1: skip). Writes P_recv.f32
 // (per receiver: known r g b, lost, then one response per patch, voxel, cluster)
 // and P_rows.f32 (per row: known r g b, lost, samples, then r g b per patch,
 // voxel, cluster) and prints the sizes as JSON.
@@ -63,7 +68,7 @@ template <class F> void parallel(size_t n, unsigned threads, F &&f) {
 } // namespace
 
 int main(int argc, char **argv) {
-  std::string field_path, scene_path, receivers, clusters, shares, unseen, rows_path, out;
+  std::string reference_path, field_path, scene_path, receivers, clusters, shares, unseen, rows_path, out;
   unknown_light u;
   transport_settings s;
   s.bsdf_samples = 4096;
@@ -77,11 +82,13 @@ int main(int argc, char **argv) {
     const std::string a = argv[i];
     const bool more = i + 1 < argc;
     if (a == "--field" && more) field_path = argv[++i];
+    else if (a == "--reference" && more) reference_path = argv[++i];
     else if (a == "--scene" && more) scene_path = argv[++i];
     else if (a == "--receivers" && more) receivers = argv[++i];
     else if (a == "--clusters" && more) clusters = argv[++i];
     else if (a == "--shares" && more) shares = argv[++i];
     else if (a == "--unseen" && more) unseen = argv[++i];
+    else if (a == "--refine" && more) u.refine = std::max(1, static_cast<int>(number(i)));
     else if (a == "--rows" && more) rows_path = argv[++i];
     else if (a == "--out" && more) out = argv[++i];
     else if (a == "--cell" && more) u.cell = number(i);
@@ -100,10 +107,52 @@ int main(int argc, char **argv) {
       return 1;
     }
   }
+  if (!reference_path.empty() && !scene_path.empty() && !rows_path.empty() && !out.empty()) {
+    g_quiet = true;
+    const auto with = LoadScene(scene_path), without = LoadScene(reference_path);
+    if (!with || !without)
+      return 2;
+    with->prepare();
+    without->prepare();
+    const std::vector<int> map = read_array<int>(rows_path);
+    const int W = with->GetImageWidth(), H = with->GetImageHeight();
+    if (map.size() != static_cast<size_t>(W) * H) {
+      std::cerr << "--rows needs " << W << " x " << H << " pixels\n";
+      return 2;
+    }
+    int rows = 0;
+    for (int m : map)
+      rows = std::max(rows, m + 1);
+    std::vector<color> pixel(map.size(), color(0, 0, 0));
+    std::vector<double> count(map.size(), 0.0);
+    parallel(map.size(), threads, [&](size_t i) {
+      if (map[i] < 0)
+        return;
+      for (int k = 0; k < spp; ++k) {
+        seed_thread_rng(i, static_cast<uint64_t>(k), seed);
+        const double x = (static_cast<double>(i % static_cast<size_t>(W)) + random_double()) / W;
+        const double y = 1.0 - (static_cast<double>(i / static_cast<size_t>(W)) + random_double()) / H;
+        count[i] += reference_camera(*with, *without, with->pcamera->get_ray(x, y), 8, pixel[i]);
+      }
+    });
+    std::vector<color> sum(static_cast<size_t>(rows), color(0, 0, 0));
+    std::vector<double> n(static_cast<size_t>(rows), 0.0);
+    for (size_t i = 0; i < map.size(); ++i)
+      if (map[i] >= 0) {
+        sum[static_cast<size_t>(map[i])] += pixel[i];
+        n[static_cast<size_t>(map[i])] += count[i];
+      }
+    std::vector<float> result;
+    for (int r = 0; r < rows; ++r)
+      for (int k = 0; k < 3; ++k)
+        result.push_back(static_cast<float>(sum[static_cast<size_t>(r)][k] / std::max(1.0, n[static_cast<size_t>(r)])));
+    write_array(out + "_reference.f32", result);
+    return 0;
+  }
   if (field_path.empty() || out.empty() || !(u.hi[0] > u.lo[0])) {
     std::cerr << "usage: light_transport --field F.xml --hull X0 Y0 Z0 X1 Y1 Z1 --out PREFIX\n"
                  "  [--receivers R.f32] [--scene S.xml --rows ROWS.i32] [--clusters C.i32 --shares S.f32]\n"
-                 "  [--unseen V.u8] [--cell M] [--rays N] [--light-samples N] [--spp N] [--max-depth N]\n"
+                 "  [--unseen V.u8 --refine K] [--cell M] [--rays N] [--light-samples N] [--spp N] [--max-depth N]\n"
                  "  [--boost B] [--threads N] [--seed N]\n";
     return 1;
   }
@@ -117,8 +166,9 @@ int main(int argc, char **argv) {
   }
   if (!unseen.empty()) {
     u.unseen = read_array<unsigned char>(unseen);
-    if (u.unseen.size() != static_cast<size_t>(u.voxels)) {
-      std::cerr << "--unseen needs " << u.n[0] << " x " << u.n[1] << " x " << u.n[2] << " voxels, got "
+    const int m = u.refine;
+    if (u.unseen.size() != static_cast<size_t>(u.voxels) * static_cast<size_t>(m * m * m)) {
+      std::cerr << "--unseen needs " << u.n[0] * m << " x " << u.n[1] * m << " x " << u.n[2] * m << " cells, got "
                 << u.unseen.size() << "\n";
       return 2;
     }
