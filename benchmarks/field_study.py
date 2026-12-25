@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Which way of finding a capture's light is worth it? The go/no-go study.
+
+    python3 benchmarks/capture_rooms.py
+    python3 benchmarks/field_study.py --name rooms captures/room_*/hdr.xml captures/room_*/ldr.xml
+    python3 benchmarks/field_study.py my_scene.xml --white 1.0   # any trained 3DGS .ply
+
+Takes scenes whose light is a <GaussianField> and that contain inserted
+geometry. For every scene, method and seed it renders for the same time and
+measures relMSE on the inserted geometry only (elsewhere the camera sees the
+capture directly and every method does the same). The reference is the mean
+of independent long renders whose own noise is measured and subtracted.
+Reports each method's error relative to BSDF sampling with a 95% bootstrap
+confidence interval over seeds. Run on an idle machine.
+"""
+import argparse
+import csv
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+import common
+from capture_rooms import read_pfm
+
+COMP = ["--field-compensation", 1, "--field-tree", "cost"]
+STO = ["--field-eval", "stochastic"]
+METHODS = {  # WHITE is replaced by the radiance that photographs clip at
+    "bsdf": ["--integrator", "bsdf"],
+    "mis_power": [],
+    "mis_tree": ["--field-sampler", "tree"],
+    "mis_tree_cost": ["--field-sampler", "tree", "--field-tree", "cost"],
+    "emitters": ["--field-nee-threshold", "WHITE"],
+    "comp_power": COMP,
+    "comp_tree": COMP + ["--field-sampler", "tree"],
+    "bsdf_sto": ["--integrator", "bsdf"] + STO,
+    "mis_tree_sto": ["--field-sampler", "tree"] + STO,
+    "emitters_sto": ["--field-nee-threshold", "WHITE"] + STO,
+    "comp_power_sto": COMP + STO,
+    "comp_tree_sto": COMP + ["--field-sampler", "tree"] + STO,
+    "comp_tree_hybrid": COMP + ["--field-sampler", "tree", "--field-eval", "hybrid"],
+    "comp_tree_single": COMP + ["--field-sampler", "tree", "--field-eval", "single"],
+}
+REFERENCE = METHODS["comp_tree"]
+
+
+def bootstrap_ratio(a, b, rng, n=4000):
+    """95% interval of mean(a) / mean(b) for two independent samples."""
+    A = rng.choice(a, (n, len(a))).mean(1)
+    B = rng.choice(b, (n, len(b))).mean(1)
+    return np.percentile(A / B, [2.5, 97.5])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("scenes", nargs="+", type=Path)
+    ap.add_argument("--methods", nargs="*", default=list(METHODS))
+    ap.add_argument("--time", type=float, default=2.0)
+    ap.add_argument("--seeds", type=int, default=6)
+    ap.add_argument("--ref-time", type=float, default=30.0, help="total, over --ref-parts renders")
+    ap.add_argument("--ref-parts", type=int, default=6)
+    ap.add_argument("--white", type=float, help="clipping radiance (default: from capture.json, else 1)")
+    ap.add_argument("--extra", default="", help="extra renderer arguments")
+    ap.add_argument("--name", default="study")
+    ap.add_argument("--bin")
+    args = ap.parse_args()
+    renderer = common.find_renderer(args.bin)
+    rng = np.random.default_rng(0)
+    out = common.RESULTS_DIR / args.name
+    out.mkdir(parents=True, exist_ok=True)
+    rows, table = [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+
+        def render(scene, method_args, seconds, seed, white):
+            a = [white * 0.95 if x == "WHITE" else x for x in method_args]
+            subprocess.run([str(x) for x in (renderer, "--scene", scene.resolve(), "--time-budget", seconds,
+                                             "--seed", seed, "--no-denoise", "--quiet", "--no-flip", "--out", tmp / "o.png",
+                                             "--pfm", tmp / "o.pfm", "--log", tmp / "o.csv", *a, *args.extra.split())],
+                           check=True, capture_output=True)
+            lines = [l for l in (tmp / "o.csv").read_text().splitlines() if not l.startswith("#")]
+            return read_pfm(tmp / "o.pfm"), float(list(csv.DictReader(lines))[-1]["spp"])
+
+        for scene in args.scenes:
+            cap = scene.parent / "capture.json"
+            white = args.white or (2.0 ** -json.loads(cap.read_text())["exposure_stops"] if cap.is_file() else 1.0)
+            label = f"{scene.parent.name}/{scene.stem}"
+            subprocess.run([str(x) for x in (renderer, "--scene", scene.resolve(), "--samples", 1, "--quiet",
+                                             "--no-denoise", "--out", tmp / "g.png", "--geometry-out", tmp / "g",
+                                             *args.extra.split())], check=True, capture_output=True)
+            mask = read_pfm(tmp / "g_depth.pfm")[..., 0] > 0
+            parts = np.stack([render(scene, REFERENCE, args.ref_time / args.ref_parts, 2_000_000 + k, white)[0][mask]
+                              for k in range(args.ref_parts)])
+            ref, ref_var = parts.mean(0), parts.var(0, ddof=1) / len(parts)
+            err = {}
+            for m in args.methods:
+                err[m], spps = [], []
+                for s in range(1, args.seeds + 1):
+                    img, spp = render(scene, METHODS[m], args.time, s, white)
+                    e = float((((img[mask] - ref) ** 2 - ref_var) / (ref ** 2 + 0.01)).mean())
+                    err[m].append(e)
+                    spps.append(spp)
+                    rows.append({"scene": label, "method": m, "seed": s, "spp": spp, "relmse": e})
+                err[m] = np.array(err[m])
+                base = err.get("bsdf", err[m])
+                lo, hi = (1, 1) if m == "bsdf" else bootstrap_ratio(err[m], base, rng)
+                table.append({"scene": label, "method": m, "spp": np.mean(spps), "relmse": err[m].mean(),
+                              "ratio": err[m].mean() / base.mean(), "lo": lo, "hi": hi,
+                              "per_sample": err[m].mean() / base.mean() * np.mean(spps) /
+                              np.mean([r["spp"] for r in rows if r["scene"] == label and r["method"] == args.methods[0]])})
+                t = table[-1]
+                print(f"{label:18s} {m:17s} {t['spp']:6.0f} spp  relMSE {t['relmse']:.3e}  / bsdf "
+                      f"{t['ratio']:.3f} [{lo:.3f}, {hi:.3f}]", flush=True)
+            print(f"{label:18s} reference noise {float((ref_var / (ref ** 2 + .01)).mean()):.2e}", flush=True)
+    for fname, data in (("runs.csv", rows), ("table.csv", table)):
+        with open(out / fname, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(data[0]))
+            w.writeheader()
+            w.writerows(data)
+    (out / "run.json").write_text(json.dumps({
+        "scenes": [str(s) for s in args.scenes], "time": args.time, "seeds": args.seeds, "ref_time": args.ref_time,
+        "extra": args.extra, "methods": {m: METHODS[m] for m in args.methods}, "machine": common.machine_info(),
+        "renderer_commit": common.git_commit()}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

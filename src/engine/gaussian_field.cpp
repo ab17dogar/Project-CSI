@@ -121,6 +121,7 @@ bool gaussian_field::parse_evaluation(const std::string &name, evaluation &out) 
   if (name == "exact") out = evaluation::exact;
   else if (name == "single") out = evaluation::single;
   else if (name == "stochastic") out = evaluation::stochastic;
+  else if (name == "hybrid") out = evaluation::hybrid;
   else return false;
   return true;
 }
@@ -1256,7 +1257,7 @@ void gaussian_field::trace_bounce(const ray &r, double t_min, double t_max, colo
 
   int chosen = -1;
   double weight = 1.0; // T_i alpha_i over the probability of choosing i
-  if (evaluation_ == evaluation::stochastic) {
+  if (evaluation_ == evaluation::stochastic || evaluation_ == evaluation::hybrid) {
     double t;
     chosen = sample_hit(r, t_min, t_max, t);
     transmittance = chosen < 0 ? 1.0 : 0.0;

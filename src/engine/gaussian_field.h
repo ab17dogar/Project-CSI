@@ -98,9 +98,11 @@ public:
    *               stops the ray with probability alpha, the nearest one
    *               wins. No sort, no list, and traversal is cut short; the
    *               MIS weight applies to the one Gaussian that was hit
+   *   hybrid      stochastic bounce rays, exact shadow rays (a 0 / 1
+   *               visibility is noisy where lights overlap)
    * All have the same expected value.
    */
-  enum class evaluation { exact, single, stochastic };
+  enum class evaluation { exact, single, stochastic, hybrid };
   static bool parse_evaluation(const std::string &name, evaluation &out);
   void set_evaluation(evaluation e) { evaluation_ = e; }
   evaluation evaluation_mode() const { return evaluation_; }

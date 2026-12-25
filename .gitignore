@@ -72,3 +72,6 @@ benchmarks/results/*/*/*.png
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Synthetic captures (benchmarks/capture_rooms.py), regenerable.
+/captures/

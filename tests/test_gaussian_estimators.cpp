@@ -153,6 +153,7 @@ TEST(field_estimators_are_unbiased) {
       {"single", eval::single, sel::tree, tree::median, 0, 0},
       {"stochastic", eval::stochastic, sel::tree, tree::median, 0, 0},
       {"stochastic, power", eval::stochastic, sel::power, tree::median, 0, 0},
+      {"hybrid", eval::hybrid, sel::tree, tree::cost, 1, 0},
       {"cost tree", eval::exact, sel::tree, tree::cost, 0, 0},
       {"compensated", eval::exact, sel::tree, tree::cost, 1, 0},
       {"compensated, half", eval::exact, sel::power, tree::cost, 0.5, 0},

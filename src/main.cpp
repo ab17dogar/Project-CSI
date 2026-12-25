@@ -206,7 +206,7 @@ int main(int argc, char **argv) {
       gaussian_field::evaluation unused;
       if (!gaussian_field::parse_evaluation(fieldEval, unused)) {
         cerr << "Unknown field evaluation '" << fieldEval
-             << "' (exact, single, stochastic)" << endl;
+             << "' (exact, single, stochastic, hybrid)" << endl;
         return 4;
       }
     } else if (a == "--field-tree" && i + 1 < argc) {
@@ -305,7 +305,7 @@ int main(int argc, char **argv) {
           << "  --field-nee-threshold T Light-sample only Gaussians with L >= T\n"
           << "  --field-tree B     Light tree build: median, cost\n"
           << "  --field-eval E     Bounce rays through the field: exact, single,\n"
-          << "                     stochastic (same expected value)\n"
+          << "                     stochastic, hybrid (same expected value)\n"
           << "  --field-lighting M What lights objects: field, or a baseline: envmap\n"
           << "                     (--field-probe X,Y,Z), bright (--field-threshold T),\n"
           << "                     points (--field-points N)\n"
