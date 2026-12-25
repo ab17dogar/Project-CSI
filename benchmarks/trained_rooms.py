@@ -10,13 +10,15 @@
 light_aware.py fuses captures without optimization. Real ones are trained,
 with floaters, wrong depth on bare walls and colors that change with the
 view. Here only the training is real: the photos are path traced, so the truth
-is known. Each room is captured six ways:
+is known. Each room is captured eight ways:
 
-  casual     80 photos of the table, as anyone would take them
-  complete   160 more, of everything
-  ...-hdr    the same with full dynamic range; the others clip at white
-  ...-plain  plain 3DGS, as most programs train it; the others spend the second
-             half of the training on looking right to a path tracer
+  casual       80 photos of the table, as anyone would take them
+  complete     160 more, of everything
+  ...-hdr      the same with full dynamic range; the others clip at white
+  ...-nodepth  without the distances of about 126 points per photo, 1 cm of
+               noise, which phones with a depth sensor would give
+  ...-plain    plain 3DGS, as most programs train it: no distances, and nothing
+               that prepares the capture for a path tracer
 
 The report step asks light_report.py about a white cube at three places, with
 and without a sheet of paper, and compares with the path-traced truth.
@@ -41,6 +43,25 @@ from capture_rooms import OBJECT_CENTER, OBJECT_MATERIALS, OBJECTS, OUT, interio
 
 PLACES = {"table": (0.05, 0.9, 0.05), "beside": (1.3, 0.6, 0.9), "corner": (-1.2, 1.3, 1.5)}
 FOV, SUBJECT, ROOM = 60.0, 80, 160
+
+
+def kind(name):
+    """The data set a capture is trained on, and how: HDR, for rays, with distances."""
+    base, *options = name.split("-")
+    hdr = "hdr" in options
+    return base + "-hdr" * hdr, {"linear": hdr, "rays": "plain" not in options, "depth": 0.0 if {"plain", "nodepth"} & set(options) else 0.2}
+
+
+def load_photos(room, folder, name):
+    """Each photo brought the same number of first points, in order."""
+    from train_gaussians import load_transforms
+    frames, points, colors = load_transforms(OUT / room / folder / "photos" / f"{kind(name)[0]}.json")
+    each, rest = divmod(len(points), len(frames))
+    if rest:
+        raise SystemExit("cannot tell which photo saw which point")
+    for i, f in enumerate(frames):
+        f["samples"] = slice(i * each, (i + 1) * each)
+    return frames, points, colors
 
 
 def srgb(v):
@@ -113,14 +134,13 @@ def take_photos(room, args):
 
 
 def train_all(room, args):
-    from train_gaussians import load_transforms, train
+    from train_gaussians import train
     for name in args.captures:
         out = OUT / room / args.folder / name
         if (out / "training.json").is_file():
             continue
         print(f"{room} {name}: training", flush=True)
-        r = train(*load_transforms(OUT / room / args.folder / "photos" / f"{name.removesuffix('-plain')}.json"), out, args.iterations,
-                  linear=name.endswith("-hdr"), rays=not name.endswith("-plain"), device=args.device)
+        r = train(*load_photos(room, args.folder, name), out, args.iterations, device=args.device, **kind(name)[1])
         print(f"{room} {name}: {r['gaussians']:,} Gaussians, PSNR {r['psnr_held_out'] or r['psnr_trained']:.1f} dB, "
               f"{r['light_ratio']:.3f} times the light of the photos, {r['seconds']} s", flush=True)
 
@@ -131,10 +151,10 @@ def traced_light(room, name, args):
     and of what is brighter, opacity, and how far its surfaces are from the
     true ones in metres (median and 90th percentile, over 16 photos)."""
     from light_report import HEIGHT, WIDTH, load_cameras, photograph, to_linear
-    from train_gaussians import load_transforms, read_image
-    d, hdr = OUT / room / args.folder / name, name.endswith("-hdr")
+    from train_gaussians import read_image
+    d, hdr = OUT / room / args.folder / name, kind(name)[1]["linear"]
     (d / "report").mkdir(exist_ok=True)
-    frames, _, _ = load_transforms(OUT / room / args.folder / "photos" / f"{name.removesuffix('-plain')}.json")
+    frames, _, _ = load_photos(room, args.folder, name)
     views = photograph(d / "report", d / "point_cloud.ply", "linear" if hdr else "srgb", load_cameras(d / "cameras.json"), args.threads)
     seen, photo, bright = [], [], [0.0, 0.0]
     for f, v in zip(frames, views):
@@ -183,7 +203,7 @@ def report_all(room, args):
               f"{100 * t['off_90_m']:.1f} cm (90%)", flush=True)
         for k, (place, at) in enumerate(PLACES.items()):
             for with_paper in (False, True):
-                r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if name.endswith("-hdr") else "srgb",
+                r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if kind(name)[1]["linear"] else "srgb",
                             PAPER_AT if with_paper else None, paper if with_paper else None, unit=1.0, threads=args.threads)
                 q = {"room": room, "capture": name, "place": place, "paper": int(with_paper), "truth": truth[k], "known": r["as_captured"][1] / truth[k],
                      "estimate": r["estimate"][1] / truth[k], "lo": r["darkest"][1] / truth[k], "hi": r["brightest"][1] / truth[k],
@@ -208,7 +228,7 @@ def noise_study(room, args):
     scenes = []
     for name in args.captures:
         if name.startswith("complete"):
-            transfer = "linear" if name.endswith("-hdr") else "srgb"
+            transfer = "linear" if kind(name)[1]["linear"] else "srgb"
             xml = OUT / room / args.folder / name / f"{room}_{name}.xml"
             xml.write_text(scene_xml(OBJECT_MATERIALS, f'<GaussianField file="point_cloud.ply" transfer="{transfer}"/>' + OBJECTS))
             scenes.append(str(xml))
@@ -223,7 +243,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rooms", nargs="+")
     ap.add_argument("--steps", nargs="+", choices=list(STEPS), default=["photos", "train", "report"])
-    ap.add_argument("--captures", nargs="+", default=["casual", "casual-hdr", "complete", "complete-hdr", "casual-plain", "complete-plain"])
+    ap.add_argument("--captures", nargs="+", default=[b + o for o in ("", "-hdr", "-nodepth", "-plain") for b in ("casual", "complete")])
     ap.add_argument("--folder", default="trained")
     ap.add_argument("--iterations", type=int, default=15000)
     ap.add_argument("--width", type=int, default=640)
