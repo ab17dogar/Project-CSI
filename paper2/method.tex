@@ -17,7 +17,7 @@ is a known part plus a response times $x$. One simulation, in which every ray is
 ends and credited there, yields the known part and all responses together.
 
 \subsection{Walls as light probes}
-We cut the visible surfaces into tiles ($0.45$\,m). A diffuse tile $k$ with albedo
+We cut the visible surfaces into tiles ($0.3$\,m). A diffuse tile $k$ with albedo
 $\rho_k$ shows the radiance
 \begin{equation}
   L_k = \rho_k \, t_k(x), \qquad t_k(x) = E_k + F_k x ,
@@ -72,12 +72,12 @@ The \emph{range} uses no such prior. It runs from the darkest to the brightest t
   \min / \max \;\; O + G x \quad \text{over all consistent } (s, x),
 \end{equation}
 widened by the factor $1 \mp \varepsilon$, since the known part has errors as well. If the true light meets
-Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail}, the object cannot look different from what the range says, whatever hides outside the photos.
+Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail}, the range must hold the object's true appearance, whatever hides outside the photos.
 
 \subsection{A sheet of paper}\label{sec:paper}
 Eq.~\eqref{eq:tile} leaves one direction almost free. Walls painted a tenth as bright
-under ten times the light look the same, as long as unknown light dominates the known. The worst case exploits this
-fully: with four photos it typically claims that white walls are dark gray. Any surface
+under ten times the light look the same, as long as unknown light dominates the known. The worst case exploits this:
+from four photos of the lamp room it concludes that the white walls, albedo $0.7$, could be dark gray, $0.14$, under $4.5$ times the light. Any surface
 of known albedo closes that direction. We use the cheapest one, a sheet of white
 paper: one extra photo shows it lying on the table, and it becomes one more tile
 with $\rho = 0.85 \pm 5\%$ and an error of at most $2\varepsilon$, since it is a measurement. Unlike a

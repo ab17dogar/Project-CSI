@@ -639,16 +639,19 @@ def run_tolerance(s, args):
     itself? The light that truly arrives at its tiles is path traced in the
     room; each paint gets the albedo that suits it best."""
     rows = []
+    spp = {"room_uplight": 131072}.get(s.name, 4096)  # indirect light only: noise would pass for error
+    last = None
     for n, reps in ((4, 3), (8, 1)):
         for i, photos in enumerate(subject_sets(s, n, reps)):
             for clipped in (False, True):
                 st = s.simulate(s.capture(photos, clipped), photos, spp=16)
                 r = s.light(st, ranges=False)
                 T, m = st["tiles"], r["model"]
-                recv = s.dir / "tiles.f32"
-                T.receivers.astype("<f4").tofile(recv)
-                subprocess.run([str(x) for x in (BINARY, "--reference", OUT / s.name / "room.xml", "--receivers", recv, "--spp", 4096,
-                                                 "--threads", s.threads, "--out", s.dir / "tiles")], check=True)
+                if last is None or not np.array_equal(last, T.receivers):
+                    last, recv = T.receivers, s.dir / "tiles.f32"
+                    last.astype("<f4").tofile(recv)
+                    subprocess.run([str(x) for x in (BINARY, "--reference", OUT / s.name / "room.xml", "--receivers", recv, "--spp", spp,
+                                                     "--threads", s.threads, "--out", s.dir / "tiles")], check=True)
                 t = np.fromfile(s.dir / "tiles_reference.f32", "<f4").reshape(len(T.segment), -1, 3).mean(1)[m.index, 1].astype(float)
                 usable = ~m.suspect & ~m.measured
                 scale = np.array([np.median((t / m.L)[usable & (m.seg == w)]) if (usable & (m.seg == w)).any() else 1.0 for w in range(m.S)])
@@ -680,7 +683,8 @@ def main():
     ap.add_argument("--starts", type=int, nargs="+", default=[0, 1], help="plan: which sets of 4 photos to start from")
     ap.add_argument("--strategies", nargs="+", default=["subject", "random", "surface", "response", "look ahead"])
     args = ap.parse_args()
-    out = common.RESULTS_DIR / (args.name or f"light_{args.experiment}")
+    kind = {True: "_clipped", False: "_hdr"}[args.clipped] if args.experiment == "plan" else ""
+    out = common.RESULTS_DIR / (args.name or f"light_{args.experiment}{kind}")
     out.mkdir(parents=True, exist_ok=True)
     for name in args.rooms:
         s = study(name, args.threads, f"_{args.name or args.experiment}")

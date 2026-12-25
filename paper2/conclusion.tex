@@ -4,8 +4,9 @@ and errors in places no photo constrains. The tolerance that a capture measures 
 \todo{Photograph a room twice, casually and completely, with a matte and a chrome ball as truth; the protocol is in the repository.}
 
 \textbf{What the range covers.} It bounds light that the capture is \emph{missing}, under the assumption that hidden light spreads evenly over patches of $0.6$\,m and leaves them
-diffusely. Finer patches allow worse hiding places and raise the upper limit (Table~\ref{tab:ablation}). A focused spotlight aimed at the object alone would escape. Errors in what the
-capture does show enter only through the tolerance, which is an average over the walls. In our captures small lamps come out up to $11\%$ too bright, and then a narrow range can miss the truth.
+diffusely. Finer patches allow worse hiding places and raise the upper limit (Table~\ref{tab:ablation}): against small hidden lamps the range is too optimistic. A focused spotlight aimed at the object alone would escape altogether. Errors in what the
+capture does show enter only through the tolerance, which is an average over the walls. In our captures the light sources come out slightly too large, objects up to \MissKnownHigh\% too bright, and then a narrow range can miss the truth.
+Letting captured lamps vary by a few percent would repair this at the price of a wider range.
 
 \textbf{Rooms.} The method needs visible surfaces that are mostly matte. Outdoors, or among glass and metal, few walls will testify.
 

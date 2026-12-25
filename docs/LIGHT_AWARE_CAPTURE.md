@@ -34,7 +34,42 @@ Two details make it work:
   the tolerance grows and the range widens, instead of being wrong.
 - **A sheet of white paper.** Dark paint under much light looks like bright paint under little.
   One surface of known albedo settles that. With four photos of the subject, one more that shows a sheet of A4
-  narrows the range (brightest over darkest) from 10.4 to 3.4; twenty more photos of the subject narrow it to 3.1.
+  narrows the range (brightest over darkest) from 5.9 to 2.4; twenty more photos of the subject narrow it to 2.9.
+
+## What we found
+
+Six synthetic rooms with different lights, 84 photos each, path-traced truth. Error of an inserted object's brightness, and
+the range of what the walls still allow (brightest over darkest):
+
+![Four ordinary photos; the object as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
+
+| Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
+|---|---:|---:|---:|---:|
+| 4 photos of the table, HDR | 29% | **5%** | 5.9 | **2.4** |
+| 4 photos, ordinary | 50% | **8%** | 8.0 | **3.0** |
+| 8 photos, ordinary | 45% | **6%** | 4.5 | **1.9** |
+| 24 photos, ordinary | 43% | **8%** | 3.5 | **1.8** |
+
+- **The range is honest.** Over all experiments it holds the truth in 3,240 of 3,348 cases. In each exception
+  the light the capture *already shows* was too bright; missing light never escaped the range.
+- **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
+  24 without it. It also helps objects elsewhere in the room, 0.9 to 2.5 m from where it lay: with four HDR photos the range narrows
+  from 8.6 to 4.7.
+- **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
+  11% error of its own instead of 5%, and the range grows from 2.1 to 6.2. All 168 such cases hold.
+- **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
+
+| Shots added | 0 | 1 | 2 | 4 | 6 |
+|---|---:|---:|---:|---:|---:|
+| HDR: most new surface (an oracle) | 2.55 | 2.51 | 1.87 | 1.65 | 1.37 |
+| **HDR: ours** | 2.55 | 1.79 | 1.68 | 1.39 | 1.23 |
+| Ordinary: the oracle, every photo bracketed | 3.43 | 3.78 | 3.49 | 2.32 | 2.02 |
+| **Ordinary: ours** | 3.43 | 2.63 | 2.31 | 1.81 | 1.54 |
+
+What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
+measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
+rays aimed at every unseen patch (no gain). Two limits to keep in mind: the range assumes hidden light spread over patches of at least 0.6 m,
+and with smaller patches it gets wider; and for single pixels, above all on mirrors, it is less reliable than for whole objects.
 
 ## Use it on your own capture
 
@@ -81,7 +116,9 @@ python3 benchmarks/light_aware.py subject   room_lamps ...       # photos of the
 python3 benchmarks/light_aware.py plan      room_lamps ...       # which photo next? add --clipped for ordinary photos
 python3 benchmarks/light_aware.py elsewhere room_lamps ...       # objects anywhere in the room
 python3 benchmarks/light_aware.py stress    room_lamps room_lamps-patterned room_lamps-glossy room_lamps-clutter ...
+python3 benchmarks/light_aware.py ablation  room_lamps ...       # simpler ways, parts of the method, sizes
 python3 benchmarks/light_aware.py materials room_lamps ...       # matte against mirror, per block of pixels
+python3 benchmarks/light_aware.py tolerance room_lamps ...       # would the true light pass the capture's own test?
 python3 paper2/make_figures.py teaser
 ```
 

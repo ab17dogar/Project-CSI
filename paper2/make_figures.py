@@ -129,7 +129,7 @@ def fig_plan(hdr, clipped):
     axes[1, 0].set_ylabel("error of the estimate")
     axes[1, 0].yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f}%")
     axes[0, 0].set_ylim(bottom=1)
-    axes[1, 0].set_ylim(0, 0.16)
+    axes[1, 0].set_ylim(0, 0.19)
     axes[1, 0].set_yticks([0, 0.05, 0.10, 0.15])
     for ax in axes.ravel():
         ax.grid(axis="y", color=GRID, lw=0.5)
@@ -244,6 +244,13 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
         out[f"Holds{name}"], out[f"Of{name}"] = str(a), str(b)
         miss = [r for r in rows if not r["holds"]]
         out[f"MissBy{name}"] = pct(max([max(r["lo"] - 1, 1 - r["hi"]) for r in miss], default=0))
+    everything = subject + hdr + clipped + elsewhere + stress
+    out["HoldsAll"], out["OfAll"] = (f"{v:,}".replace(",", "\\,") for v in coverage(everything))
+    miss = [r for r in everything if not r["holds"]]
+    # The text says that every exception is a capture whose own light is too bright.
+    assert all(r["known"] > 1 and r["lo"] > 1 for r in miss), "a range missed light: rewrite the text"
+    out["MissKnownLow"], out["MissKnownHigh"] = (pct(f([r["known"] - 1 for r in miss])) for f in (min, max))
+    out["ElseNear"], out["ElseFar"] = (f"{f(col(elsewhere, 'distance')):.1f}" for f in (min, max))
     for name, rows in (("Hdr", hdr), ("Clip", clipped)):
         for s in sorted({r["strategy"] for r in rows}):
             S = "".join(w.capitalize() for w in s.split())
@@ -277,8 +284,6 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
              (col(tolerance, "true_paper") <= col(tolerance, "paper"))
         out.update(TolPass=str(int(ok.sum())), TolAll=str(len(ok)), TolMean=f"{100 * col(tolerance, 'mean').mean():.1f}",
                    TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}")
-    q = pick(subject, room="room_partition", photos=84, input="hdr", paper=0)
-    out["PartitionTooBright"] = f"{100 * min(col(q, 'known') - 1):.0f}--{100 * max(col(q, 'known') - 1):.0f}"
     out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
     return out

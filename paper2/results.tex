@@ -34,10 +34,11 @@ shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%,
 
 \paragraph*{A sheet of paper.} Without a known albedo, the walls exclude only extreme answers: with four photos the brightest possible object is \RatioHdrFour{}
 times as bright as the darkest. The sheet of paper brings this down to \RatioHdrFourPaper{}, and from \RatioClipFour{} to \RatioClipFourPaper{} for ordinary photos.
-Twenty more photos of the table, without paper, reach \RatioHdrTwentyFour{} and \RatioClipTwentyFour{}. The paper changes the estimate itself only a little; what it buys is certainty.
+One photo of the sheet thus does more than twenty more photos of the table, which without paper reach \RatioHdrTwentyFour{} and \RatioClipTwentyFour{}. The estimate itself changes only a little; what the paper buys is certainty.
 
-\paragraph*{Does the range hold?} In \HoldsSubject{} of \OfSubject{} cases. The exceptions belong to the complete capture of the partition room with full dynamic range. Nothing is missing there,
-but our unoptimized capture renders the small lamp too brightly, and the objects start out \PartitionTooBright\% too bright. The range covers light that is missing, not light that is wrong.
+\paragraph*{Does the range hold?} In \HoldsSubject{} of \OfSubject{} cases here, and in \HoldsAll{} of \OfAll{} in all experiments of this section together. In every single exception the
+light that the capture \emph{already shows} is too much: our unoptimized captures enlarge their light sources a little, and the objects start out \MissKnownLow--\MissKnownHigh\% too bright. The range covers light that is missing, not light that is
+wrong. Missing light never escaped it.
 
 \subsection{Which photo next?}
 
@@ -57,16 +58,14 @@ which costs a second shot.
 With full dynamic range our planner narrows the range faster than the oracle at every step. After four shots it reaches \PlanHdrLookAheadFour{}, about as much as the oracle after six (\PlanHdrSurfaceSix{}).
 Six more photos of the table reach only \PlanHdrSubjectSix{}, and random ones \PlanHdrRandomSix{}. The response alone is a good substitute (\PlanHdrResponseFour{} after four).
 With ordinary photos the planner decides by itself when a short exposure is worth more than a new photo, and the gap widens: after six shots the range is \PlanClipLookAheadSix{},
-against \PlanClipBracketSix{} for the bracketing oracle and \PlanClipSurfaceSix{} without brackets, and the estimate is off by \PlanErrClipLookAheadSix\%, against \PlanErrClipBracketSix\% and \PlanErrClipSurfaceSix\%.
-In the first shots the bracketing oracle has the better estimate (\PlanErrClipBracketTwo\% against \PlanErrClipLookAheadTwo\% after two): the planner minimizes doubt, not error.
-The range holds in \HoldsPlanClip{} of \OfPlanClip{} cases with ordinary photos and in \HoldsPlanHdr{} of \OfPlanHdr{} with full dynamic range. Again the
-exceptions are captures whose own light is too bright; they miss by at most \MissByPlanHdr\%.
+against \PlanClipBracketSix{} for the bracketing oracle and \PlanClipSurfaceSix{} without brackets. The estimate gains less: it is off by \PlanErrClipLookAheadSix\% after six shots, against \PlanErrClipBracketSix\% and \PlanErrClipSurfaceSix\% for the two oracles. The planner minimizes doubt, not error.
+
 
 \subsection{Anywhere in the room}\label{sec:elsewhere}
-Does the paper help only where it lies? We place white matte cubes at $16$ random free places per room, up to several metres from the sheet. With four photos
+Does the paper help only where it lies? We place white matte cubes at $12$ random free places per room, \ElseNear{} to \ElseFar\,m from the sheet. With four photos
 the range is \ElseHdrFour{} without and \ElseHdrFourPaper{} with paper (ordinary photos: \ElseClipFour{} and \ElseClipFourPaper{}). The error of the
 cube's brightness falls from \ElseKnownHdrFour\% to \ElseEstHdrFourPaper\% (\ElseKnownClipFour\% to \ElseEstClipFourPaper\%).
-The range holds in \HoldsElsewhere{} of \OfElsewhere{} cases.
+With eight more photos from all over the room the ranges are \ElseHdrTwelvePaper{} and \ElseClipTwelvePaper{}.
 
 \subsection{Is the tolerance honest?}\label{sec:tolerance}
 The range is only as good as the tolerance that a capture sets itself. We path trace the light that truly arrives at the wall tiles and ask whether it would pass.
@@ -97,15 +96,18 @@ the range widens from \StressRatioBaseFour{} to \StressRatioPatternedFour{}. Mor
 \label{tab:ablation}
 \end{table}
 
-Table~\ref{tab:ablation} compares simpler ways to complete the light from four photos. Giving unseen surfaces the mean radiance of the seen ones is a fair guess when nothing clips, and leaves most of
-the error when lamps do. The light that explains the walls best is worse than the simplest light that explains them well enough. If every tile may have its own paint, the
-walls say little: sharing paint is what turns them into probes. Smaller tiles narrow the range because there are more of them. Finer patches widen it, since light can then hide in smaller places; the range is relative to the
-size of hidden sources one is willing to consider.
+Table~\ref{tab:ablation} compares simpler ways to complete the light from four photos. Giving unseen surfaces the mean radiance of the seen ones helps a little when nothing clips, and leaves most of
+the error when lamps do. The light that explains the walls best is worse than the simplest light that explains them well enough. If every tile may have its own paint, only one fact remains, that no wall reflects more than it
+receives. The estimate then is about as good, so it owes most to this fact and to the preference for simple light. But the range is five times as wide: shared paint is what lets the walls \emph{exclude} light.
+Smaller tiles narrow the range because there are more of them. Smaller patches widen it considerably, since light can then hide in smaller places. The range is relative to the
+size of hidden sources one is willing to consider; we use $0.6$\,m throughout.
 
 \subsection{Matte and mirror}
-An object's mean brightness is the easy part. For single blocks of pixels a mirror needs more: with four photos the estimate reduces the blockwise error of the clay box
-from \MatKnownClayFour\% to \MatEstClayFour\%, but that of a chrome ball only from \MatKnownChromeFour\% to \MatEstChromeFour\%, because the walls blur what the chrome shows sharply. With \emph{twelve} photos the chrome is at \MatEstChromeTwelve\%.
-Blockwise ranges are also less reliable: they hold the truth for \MatHoldsMatte\% of the clay and plastic but only \MatHoldsShiny\% of the metal and chrome.
+An object's mean brightness is the easy part. For single blocks of pixels a mirror needs more than a matte object, though the difference is smaller than we expected: with four photos the
+blockwise error falls from \MatKnownClayFour\% to \MatEstClayFour\% for the clay box and from \MatKnownChromeFour\% to \MatEstChromeFour\% for a chrome ball, because walls blur the light that chrome
+reflects sharply. With eight more photos from all over the room it is \MatEstClayTwelve\% and \MatEstChromeTwelve\%.
+Ranges of single blocks are less reliable than those of whole objects. They hold the truth for \MatHoldsMatte\% of the clay and plastic and \MatHoldsShiny\% of the metal and chrome, since errors
+of the capture no longer average out.
 
 \subsection{Cost}
 On one CPU core a capture state takes about $10$\,s to simulate and $10$--$20$\,s to solve, for three objects. The look-ahead of the planner adds
