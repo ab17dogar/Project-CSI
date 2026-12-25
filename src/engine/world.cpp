@@ -114,6 +114,66 @@ bool world::bounding_box(aabb &output_box) const {
   return !first_box;
 }
 
+// Baseline: the field as one environment map, seen from the probe point.
+// Correct at that point for distant light only; no parallax, no near field.
+void world::addFieldEnvironment() {
+  point3 probe = sceneCenter;
+  aabb box;
+  if (pconfig->hasFieldProbe)
+    probe = point3(pconfig->fieldProbe[0], pconfig->fieldProbe[1], pconfig->fieldProbe[2]);
+  else if (bounding_box(box))
+    probe = 0.5 * (box.min() + box.max());
+  constexpr int W = 512, H = 256, S = 2;
+  std::vector<float> texels(static_cast<size_t>(W) * H * 3);
+  for (int j = 0; j < H; ++j)
+    for (int i = 0; i < W; ++i) {
+      color sum(0, 0, 0);
+      for (int s = 0; s < S * S; ++s) {
+        const double u = (i + (s % S + 0.5) / S) / W, v = (j + (s / S + 0.5) / S) / H;
+        color L;
+        double T;
+        field->trace(ray(probe, equirect_to_direction(u, v, 0.0)), 0.0, INF, L, T);
+        sum += L;
+      }
+      for (int c = 0; c < 3; ++c)
+        texels[(static_cast<size_t>(j) * W + i) * 3 + c] = static_cast<float>(sum[c] / (S * S));
+    }
+  auto env = std::make_shared<hdri_environment>();
+  env->set_pixels(W, H, std::move(texels));
+  lights.push_back(std::make_shared<hdri_light>(env));
+  fieldProxyEnv = lights.back().get();
+  fieldProxy = true;
+}
+
+// Baseline: N point lights at Gaussians drawn (stratified) by power, each
+// with the intensity that makes the expected flux right.
+void world::addFieldPointLights() {
+  const int n = std::max(1, pconfig->fieldPointLights);
+  std::vector<double> cdf(field->size());
+  double total = 0.0;
+  for (size_t i = 0; i < field->size(); ++i) {
+    point3 p;
+    color c;
+    double area;
+    field->as_point_light(static_cast<int>(i), p, c, area);
+    total += luminance(c) * area;
+    cdf[i] = total;
+  }
+  fieldProxy = true;
+  if (!(total > 0.0))
+    return;
+  for (int k = 0; k < n; ++k) {
+    const double u = (k + 0.5) / n * total;
+    const size_t i = static_cast<size_t>(std::upper_bound(cdf.begin(), cdf.end(), u) - cdf.begin());
+    point3 p;
+    color c;
+    double area;
+    field->as_point_light(static_cast<int>(std::min(i, field->size() - 1)), p, c, area);
+    // I = L A / (n P), P = luminance(L) A / total.
+    lights.push_back(std::make_shared<point_light>(p, c * (total / (n * luminance(c)))));
+  }
+}
+
 void world::prepare() {
   std::lock_guard<std::mutex> lock(prepare_mutex);
   if (prepared)
@@ -166,7 +226,20 @@ void world::prepare() {
   }
 
   fieldLight = nullptr;
-  if (field && field->power() > 0.0) {
+  fieldProxy = false;
+  fieldProxyEnv = nullptr;
+  const FieldLighting model = pconfig ? pconfig->fieldLighting : FieldLighting::FIELD;
+  if (field && field->size() > 0 && model == FieldLighting::ENVMAP) {
+    addFieldEnvironment();
+  } else if (field && field->size() > 0 && model == FieldLighting::POINTS) {
+    addFieldPointLights();
+  } else if (field && field->size() > 0) {
+    if (model == FieldLighting::BRIGHT) {
+      field->set_light_coverage(0.0, pconfig->fieldThreshold);
+      field->set_bounce_emission_threshold(pconfig->fieldThreshold);
+    }
+  }
+  if (field && !fieldProxy && field->power() > 0.0) {
     lights.push_back(std::make_shared<gaussian_field_light>(field.get()));
     fieldLight = lights.back().get();
   }

@@ -140,6 +140,11 @@ int main(int argc, char **argv) {
   bool logFlip = true;
   // Camera overrides (multi-view dataset export) and geometry output
   string lookFromArg, lookAtArg, upArg, geometryPrefix, fieldSampler;
+  string fieldEval, fieldTree, fieldLighting, fieldProbe;
+  double fieldCompensation = 0.0, fieldNeeThreshold = 0.0, fieldThreshold = 1.0;
+  double receiverOffset = -1.0;
+  int fieldPoints = 0;
+  bool fieldReceivers = false;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
 
@@ -196,6 +201,42 @@ int main(int argc, char **argv) {
       fovOverride = atof(argv[++i]);
     } else if (a == "--exposure" && i + 1 < argc) {
       g_display_exposure = std::pow(2.0, atof(argv[++i]));
+    } else if (a == "--field-eval" && i + 1 < argc) {
+      fieldEval = argv[++i];
+      gaussian_field::evaluation unused;
+      if (!gaussian_field::parse_evaluation(fieldEval, unused)) {
+        cerr << "Unknown field evaluation '" << fieldEval
+             << "' (exact, single, stochastic)" << endl;
+        return 4;
+      }
+    } else if (a == "--field-tree" && i + 1 < argc) {
+      fieldTree = argv[++i];
+      if (fieldTree != "median" && fieldTree != "cost") {
+        cerr << "Unknown field tree build '" << fieldTree << "' (median, cost)" << endl;
+        return 4;
+      }
+    } else if (a == "--field-compensation" && i + 1 < argc) {
+      fieldCompensation = atof(argv[++i]);
+    } else if (a == "--field-nee-threshold" && i + 1 < argc) {
+      fieldNeeThreshold = atof(argv[++i]);
+    } else if (a == "--field-lighting" && i + 1 < argc) {
+      fieldLighting = argv[++i];
+      if (fieldLighting != "field" && fieldLighting != "envmap" &&
+          fieldLighting != "bright" && fieldLighting != "points") {
+        cerr << "Unknown field lighting '" << fieldLighting
+             << "' (field, envmap, bright, points)" << endl;
+        return 4;
+      }
+    } else if (a == "--field-probe" && i + 1 < argc) {
+      fieldProbe = argv[++i];
+    } else if (a == "--field-threshold" && i + 1 < argc) {
+      fieldThreshold = atof(argv[++i]);
+    } else if (a == "--field-points" && i + 1 < argc) {
+      fieldPoints = atoi(argv[++i]);
+    } else if (a == "--field-receivers") {
+      fieldReceivers = true;
+    } else if (a == "--receiver-offset" && i + 1 < argc) {
+      receiverOffset = atof(argv[++i]);
     } else if (a == "--field-sampler" && i + 1 < argc) {
       fieldSampler = argv[++i];
       gaussian_field::selection unused;
@@ -260,6 +301,16 @@ int main(int argc, char **argv) {
           << "  --up X,Y,Z         Override the camera up vector\n"
           << "  --fov DEG          Override the vertical field of view\n"
           << "  --exposure STOPS   Exposure of the PNG output (HDR output unchanged)\n"
+          << "  --field-compensation K  Light-sample Gaussians by max(0, L - K mean L)\n"
+          << "  --field-nee-threshold T Light-sample only Gaussians with L >= T\n"
+          << "  --field-tree B     Light tree build: median, cost\n"
+          << "  --field-eval E     Bounce rays through the field: exact, single,\n"
+          << "                     stochastic (same expected value)\n"
+          << "  --field-lighting M What lights objects: field, or a baseline: envmap\n"
+          << "                     (--field-probe X,Y,Z), bright (--field-threshold T),\n"
+          << "                     points (--field-points N)\n"
+          << "  --field-receivers  Light received by the captured surfaces (white\n"
+          << "                     diffuse), for relighting the capture by ratio\n"
           << "  --field-sampler S  Gaussian light selection: power, tree,\n"
           << "                     tree-distance or tree-emitter (ablations)\n"
           << "  --geometry-out P   Write P_depth.pfm (z-depth) and P_normal.pfm\n"
@@ -356,6 +407,45 @@ int main(int argc, char **argv) {
     gaussian_field::selection sel;
     gaussian_field::parse_selection(fieldSampler, sel);
     pworld->field->set_selection(sel);
+  }
+  if (pworld->field) {
+    gaussian_field &f = *pworld->field;
+    if (!fieldEval.empty()) {
+      gaussian_field::evaluation e;
+      gaussian_field::parse_evaluation(fieldEval, e);
+      f.set_evaluation(e);
+    }
+    if (!fieldTree.empty())
+      f.set_tree_build(fieldTree == "cost" ? gaussian_field::tree_build::cost
+                                           : gaussian_field::tree_build::median);
+    if (fieldCompensation > 0.0 || fieldNeeThreshold > 0.0)
+      f.set_light_coverage(fieldCompensation, fieldNeeThreshold);
+    if (!g_quiet.load())
+      cerr << "Field: mean radiance " << f.mean_radiance() << ", " << f.sampled_gaussians()
+           << " of " << f.size() << " Gaussians light-sampled\n";
+  }
+  {
+    config &cfg = *pworld->pconfig;
+    cfg.fieldLighting = fieldLighting == "envmap"   ? FieldLighting::ENVMAP
+                        : fieldLighting == "bright" ? FieldLighting::BRIGHT
+                        : fieldLighting == "points" ? FieldLighting::POINTS
+                                                    : FieldLighting::FIELD;
+    cfg.fieldThreshold = fieldThreshold;
+    if (fieldPoints > 0)
+      cfg.fieldPointLights = fieldPoints;
+    cfg.fieldReceivers = fieldReceivers;
+    if (receiverOffset >= 0.0)
+      cfg.receiverOffset = receiverOffset;
+    if (!fieldProbe.empty()) {
+      vec3 p;
+      if (!ParseVec3(fieldProbe, p)) {
+        cerr << "--field-probe needs X,Y,Z" << endl;
+        return 4;
+      }
+      cfg.hasFieldProbe = true;
+      for (int k = 0; k < 3; ++k)
+        cfg.fieldProbe[k] = p[k];
+    }
   }
 
   // Camera overrides keep the scene's lens (aperture, focus distance).

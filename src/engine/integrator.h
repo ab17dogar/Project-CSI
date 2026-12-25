@@ -12,6 +12,8 @@ struct path_tracer_settings {
   int max_depth = 10;   // scattering events; 0 = emission only, 1 = direct
   int rr_depth = 3;     // bounces before Russian roulette may terminate
   LightStrategy strategy = LightStrategy::MIS;
+  bool field_receivers = false; // see config::fieldReceivers
+  double receiver_offset = 6.0;
 };
 
 /**

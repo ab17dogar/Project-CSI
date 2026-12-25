@@ -58,8 +58,52 @@ public:
   void set_transform(const vec3 &position, double scale,
                      const vec3 &rotation_degrees);
 
-  // Builds the acceleration structure; call after the last add / load.
+  // Builds the acceleration structure and the light selection; call after
+  // the last add / load.
   void build();
+
+  /**
+   * What light sampling covers. In a capture every surface emits its
+   * captured radiance, so selection by power spends most shadow rays on dim
+   * walls that BSDF rays find anyway.
+   *
+   *   compensation (kappa)  MIS compensation (Karlik et al. 2019) for a
+   *     field: Gaussian i is selected as if its radiance L_i were
+   *     max(0, L_i - kappa * Lbar), Lbar the field's mean radiance weighted
+   *     by projected area. 0 disables it.
+   *   threshold  only Gaussians with L_i >= threshold are light-sampled
+   *     (explicit emitters, as methods that segment lamps do).
+   *
+   * A Gaussian that is never selected keeps MIS weight 1 on BSDF rays, so
+   * any setting is unbiased; only the variance changes.
+   */
+  void set_light_coverage(double compensation, double threshold);
+  double mean_radiance() const { return mean_radiance_; }
+  size_t sampled_gaussians() const { return light_order_.size(); }
+
+  // How the light hierarchy is built: the acceleration structure's kind of
+  // split (median of the centroids), or binned, minimizing the light-tree
+  // cost sum of power times bounding area (Conty Estevez & Kulla 2018).
+  enum class tree_build { median, cost };
+  void set_tree_build(tree_build b);
+
+  /**
+   * How rays evaluate the field's emission and transmittance after the
+   * first bounce (the integrator keeps camera rays exact).
+   *   exact       every Gaussian on the ray: sorted, each MIS-weighted
+   *   single      exact transmittance and compositing weights, but one
+   *               Gaussian, drawn in proportion to its contribution, stands
+   *               for the sum: one MIS weight per ray
+   *   stochastic  stochastic transparency: each Gaussian the traversal meets
+   *               stops the ray with probability alpha, the nearest one
+   *               wins. No sort, no list, and traversal is cut short; the
+   *               MIS weight applies to the one Gaussian that was hit
+   * All have the same expected value.
+   */
+  enum class evaluation { exact, single, stochastic };
+  static bool parse_evaluation(const std::string &name, evaluation &out);
+  void set_evaluation(evaluation e) { evaluation_ = e; }
+  evaluation evaluation_mode() const { return evaluation_; }
 
   /**
    * MIS weights for the field's emission on a BSDF-sampled ray. Light
@@ -75,10 +119,30 @@ public:
     vec3 normal{0, 0, 0};    // receiver normal used by light sampling (or zero)
   };
 
+  // Baselines: Gaussians dimmer than this emit nothing toward other
+  // surfaces (bounce rays); they still block. 0 keeps every Gaussian.
+  void set_bounce_emission_threshold(double t) { bounce_threshold_ = t; }
+
   // Emission and transmittance along r for t in (t_min, t_max). With mis,
   // each Gaussian's emission is MIS-weighted (transmittance is not).
   void trace(const ray &r, double t_min, double t_max, color &radiance,
              double &transmittance, const mis_context *mis = nullptr) const;
+  // trace() in the evaluation mode set for bounce rays. If a Gaussian stopped
+  // the ray, transmittance is 0.
+  void trace_bounce(const ray &r, double t_min, double t_max, color &radiance,
+                    double &transmittance, const mis_context *mis) const;
+  // Visibility of a light sample in the same mode: exact transmittance, or
+  // 0 / 1 with that mean.
+  double visibility(const ray &r, double t_min, double t_max, int exclude) const;
+  // Draws the Gaussian a ray stops at, with probability T_i alpha_i, or -1
+  // if it passes through. t is in units of r's direction.
+  int sample_hit(const ray &r, double t_min, double t_max, double &t, int exclude = -1) const;
+  // World-space normal of a Gaussian (its shortest axis) and that axis'
+  // standard deviation.
+  vec3 surface_normal(int i, double *thickness = nullptr) const;
+  // A Gaussian's mean in world space, its radiance (view-independent part)
+  // and its mean projected area: what a virtual point light needs.
+  void as_point_light(int i, point3 &p, color &radiance, double &area) const;
   // Transmittance, optionally leaving out one Gaussian (the one a light
   // sample was drawn from: it emits the light, it does not block it).
   double transmittance(const ray &r, double t_min, double t_max,
@@ -173,16 +237,31 @@ private:
   // (t_min, t_max) with alpha >= kMinAlpha, in no particular order.
   void collect(const point3 &o, const vec3 &d, double t_min, double t_max,
                std::vector<hit> &out) const;
-  int build_node(int first, int count, int depth);
+  // Builds a tree over `order` into `nodes`. weight: per-Gaussian cost weight
+  // of the binned build (null: every Gaussian counts 1).
+  static int build_node(std::vector<node> &nodes, std::vector<int> &order,
+                        const std::vector<float> &lo, const std::vector<float> &hi,
+                        const std::vector<double> *weight, bool median, int first, int count,
+                        int depth);
+  void build_lights();
+  double nee_radiance(double lum) const;
 
   std::vector<gaussian> g_;
   std::vector<float> box_lo_, box_hi_; // per Gaussian, local frame
   std::vector<node> nodes_;
   std::vector<int> order_;
   int degree_ = 0;
+  evaluation evaluation_ = evaluation::exact;
+  double bounce_threshold_ = 0.0;
 
   // Light selection, built with the acceleration structure.
+  // The hierarchy holds only the Gaussians light sampling covers.
   sampling::distribution1d select_;
+  std::vector<node> light_nodes_;
+  std::vector<int> light_order_;
+  tree_build tree_build_ = tree_build::median;
+  double compensation_ = 0.0, threshold_ = 0.0, mean_radiance_ = 0.0;
+  std::vector<float> g_keep_; // max(0, L - kappa Lbar) / L, 0 below the threshold
   double total_power_ = 0.0;
   selection selection_ = selection::power;
   std::vector<double> g_power_;    // per Gaussian, local units

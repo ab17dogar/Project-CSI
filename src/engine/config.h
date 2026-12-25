@@ -18,6 +18,15 @@ enum class LightStrategy {
   NEE   // light sampling only (emitters hit by BSDF rays are ignored)
 };
 
+// What a Gaussian field looks like to surfaces that it lights. Camera rays
+// always see the field itself.
+enum class FieldLighting {
+  FIELD,  // the field, exactly (the other three are baselines)
+  ENVMAP, // one environment map of the field, captured at a probe point
+  BRIGHT, // only Gaussians brighter than a threshold emit; the rest block
+  POINTS  // N point lights drawn from the Gaussians by power
+};
+
 class config {
 public:
   config() {}
@@ -37,6 +46,20 @@ public:
   int rouletteDepth = 3;
   // Seed for the per-pixel random streams; same seed -> same image.
   uint64_t seed = 0;
+
+  // Gaussian fields: lighting model and its parameters.
+  FieldLighting fieldLighting = FieldLighting::FIELD;
+  bool hasFieldProbe = false; // else the center of the ordinary geometry
+  double fieldProbe[3] = {0, 0, 0};
+  double fieldThreshold = 1.0; // BRIGHT
+  int fieldPointLights = 64;   // POINTS
+
+  // Render what the captured surfaces receive instead of what they show: the
+  // first Gaussian on the camera ray becomes a white diffuse surface, and
+  // geometry in front of it is ignored. The ratio of two such images, with
+  // and without inserted objects, relights the capture.
+  bool fieldReceivers = false;
+  double receiverOffset = 6.0; // lift off the surface, in Gaussian thicknesses
 
   // Enable OIDN AI denoiser (default true if available)
   bool enableDenoiser = true;

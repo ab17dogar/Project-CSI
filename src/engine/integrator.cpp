@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "gaussian_field.h"
+#include "lambertian.h"
 #include "light.h"
 #include "light_sampler.h"
 #include "material.h"
@@ -62,6 +63,8 @@ path_tracer_settings settings_from_config(const config &cfg) {
   s.max_depth = cfg.MAX_DEPTH;
   s.rr_depth = cfg.rouletteDepth;
   s.strategy = cfg.lightStrategy;
+  s.field_receivers = cfg.fieldReceivers;
+  s.receiver_offset = cfg.receiverOffset;
   return s;
 }
 
@@ -96,14 +99,31 @@ color trace_path(const ray &camera_ray, const world &scene,
       ++counters.camera;
     else
       ++counters.bounce;
-    const bool hit_surface = scene.hit(r, t_min, INF, rec);
+    const bool receiver = depth == 0 && settings.field_receivers;
+    bool hit_surface;
+    if (receiver) {
+      // The captured surface the camera sees, as a white diffuse receiver.
+      static const lambertian white(color(1, 1, 1));
+      double t = 0.0;
+      const int i = scene.field ? scene.field->sample_hit(r, t_min, INF, t) : -1;
+      if (i < 0)
+        break;
+      double thickness = 0.0;
+      rec.set_face_normal(r, scene.field->surface_normal(i, &thickness));
+      rec.t = t;
+      rec.p = r.at(t) + settings.receiver_offset * thickness * rec.normal;
+      rec.mat_ptr = &white;
+      hit_surface = true;
+    } else {
+      hit_surface = scene.hit(r, t_min, INF, rec);
+    }
 
     // The Gaussian field in front of the surface (or along the whole ray):
     // its emission, and attenuation of everything behind it. After a
     // non-specular bounce the field was also light-sampled at the previous
     // vertex, so each Gaussian's emission is MIS-weighted here (or, with
     // light sampling only, counted only where light sampling cannot reach).
-    if (scene.field) {
+    if (scene.field && !receiver && (depth == 0 || !scene.fieldProxy)) {
       color le;
       double transmittance;
       gaussian_field::mis_context mis;
@@ -116,7 +136,10 @@ color trace_path(const ray &camera_ray, const world &scene,
         mis.normal = prev_receiver_n;
         pmis = &mis;
       }
-      scene.field->trace(r, t_min, hit_surface ? rec.t : INF, le, transmittance, pmis);
+      if (depth == 0)
+        scene.field->trace(r, t_min, hit_surface ? rec.t : INF, le, transmittance);
+      else
+        scene.field->trace_bounce(r, t_min, hit_surface ? rec.t : INF, le, transmittance, pmis);
       L += beta * le;
       beta *= transmittance;
       if (is_black(beta))
@@ -127,7 +150,7 @@ color trace_path(const ray &camera_ray, const world &scene,
       // Escaped: collect environment emission.
       for (const light *env : scene.infiniteLights) {
         const color le = env->le(r.direction());
-        if (is_black(le))
+        if (is_black(le) || (depth == 0 && env == scene.fieldProxyEnv))
           continue;
         if (specular_bounce) {
           L += beta * le;
@@ -197,8 +220,9 @@ color trace_path(const ray &camera_ray, const world &scene,
             // Light reaching the shading point through the field.
             // A Gaussian light sample's own Gaussian emits, it does not block.
             const double visible =
-                scene.field ? scene.field->transmittance(shadow, t_min, t_max, ls.field_index)
-                            : 1.0;
+                scene.field && !scene.fieldProxy
+                    ? scene.field->visibility(shadow, t_min, t_max, ls.field_index)
+                    : 1.0;
             L += beta * f * ls.li * (w * visible / light_pdf);
           }
         }

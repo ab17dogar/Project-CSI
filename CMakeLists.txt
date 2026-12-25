@@ -189,12 +189,16 @@ if(RAYTRACER_BUILD_TESTS)
         tests/test_bvh.cpp
         tests/test_eval.cpp
         tests/test_gaussians.cpp
+        tests/test_gaussian_estimators.cpp
     )
     target_compile_definitions(raytracer_tests PRIVATE RAYTRACER_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_include_directories(raytracer_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
     target_link_libraries(raytracer_tests PRIVATE raytracer_core)
-    add_test(NAME correctness COMMAND raytracer_tests)
-    set_tests_properties(correctness PROPERTIES TIMEOUT 1800)
+    # Independent shards, so `ctest -j` runs the suite in parallel.
+    foreach(shard RANGE 0 3)
+        add_test(NAME correctness_${shard} COMMAND raytracer_tests --shard ${shard}/4)
+        set_tests_properties(correctness_${shard} PROPERTIES TIMEOUT 1800)
+    endforeach()
 endif()
 
 # Image comparison tool (MSE / relMSE / FLIP against a reference)

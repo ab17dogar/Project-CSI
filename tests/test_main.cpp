@@ -1,15 +1,28 @@
-// Correctness test runner. Usage: raytracer_tests [substring-filter]
+// Correctness test runner.
+// Usage: raytracer_tests [substring-filter] | --shard I/N (every N-th test)
 #include "test_framework.h"
 #include "util/logging.h"
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 
 int main(int argc, char **argv) {
   g_quiet = true;
   const char *filter = argc > 1 ? argv[1] : nullptr;
-  int ran = 0;
+  int shard = 0, shards = 1;
+  if (argc > 2 && std::strcmp(argv[1], "--shard") == 0) {
+    filter = nullptr;
+    if (std::sscanf(argv[2], "%d/%d", &shard, &shards) != 2 || shards < 1 || shard < 0 ||
+        shard >= shards) {
+      std::printf("--shard needs I/N with 0 <= I < N\n");
+      return 2;
+    }
+  }
+  int ran = 0, position = 0;
   for (const auto &t : tf::registry()) {
+    if (position++ % shards != shard)
+      continue;
     if (filter && t.name.find(filter) == std::string::npos)
       continue;
     const int before = tf::failures();

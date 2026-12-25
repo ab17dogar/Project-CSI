@@ -82,6 +82,10 @@ public:
   std::shared_ptr<gaussian_field> field;
   // Its light (in `lights`, set by prepare() if it emits).
   const light *fieldLight = nullptr;
+  // Set when a baseline replaces the field as a light source: bounce and
+  // shadow rays then ignore the field (config::fieldLighting).
+  bool fieldProxy = false;
+  const light *fieldProxyEnv = nullptr; // its environment map, if that is it
 
   // Dynamic sky colors (for interactive rendering)
   color skyColorTop{0.5, 0.7, 1.0};    // Sky color at zenith
@@ -96,6 +100,8 @@ public:
   double sceneRadius = 1.0;
 
 private:
+  void addFieldEnvironment();
+  void addFieldPointLights();
   bool prepared = false;
   double ray_eps = 1e-7;
   std::mutex prepare_mutex;

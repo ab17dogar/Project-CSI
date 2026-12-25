@@ -117,6 +117,14 @@ bool gaussian_field::parse_selection(const std::string &name, selection &out) {
   return true;
 }
 
+bool gaussian_field::parse_evaluation(const std::string &name, evaluation &out) {
+  if (name == "exact") out = evaluation::exact;
+  else if (name == "single") out = evaluation::single;
+  else if (name == "stochastic") out = evaluation::stochastic;
+  else return false;
+  return true;
+}
+
 color gaussian_field::eval_sh(int degree, const float *sh, const vec3 &dir_in) {
   const vec3 d = unit_vector(dir_in);
   const double x = d.x(), y = d.y(), z = d.z();
@@ -335,16 +343,40 @@ void gaussian_field::build() {
   order_.resize(g_.size());
   std::iota(order_.begin(), order_.end(), 0);
   if (!g_.empty())
-    build_node(0, static_cast<int>(g_.size()), 0);
+    build_node(nodes_, order_, box_lo_, box_hi_, nullptr, false, 0,
+               static_cast<int>(g_.size()), 0);
+  build_lights();
+}
 
+void gaussian_field::set_light_coverage(double compensation, double threshold) {
+  compensation_ = compensation;
+  threshold_ = threshold;
+  build_lights();
+}
+
+void gaussian_field::set_tree_build(tree_build b) {
+  tree_build_ = b;
+  build_lights();
+}
+
+// The radiance light sampling attributes to a Gaussian of luminance lum.
+double gaussian_field::nee_radiance(double lum) const {
+  if (lum < threshold_)
+    return 0.0;
+  return std::max(0.0, lum - compensation_ * mean_radiance_);
+}
+
+void gaussian_field::build_lights() {
   // Emitted power per Gaussian in the particle model: through a plane normal
   // to w it lets out o L times its projected area 2 pi sqrt(det Sigma_2D(w)),
   // with sqrt(det Sigma_2D(w)) = s1 s2 s3 |M w|. Integrated over w with
   // |M w| replaced by its RMS over the sphere (exact for spheres, within 15%
   // for flat discs; it only steers selection, never the estimate):
   //   Phi = 8 pi^2 o L s1 s2 s3 sqrt((s1^-2 + s2^-2 + s3^-2) / 3).
+  // Lbar = sum_i A_i L_i / sum_i A_i, A_i = o_i times the mean projected area.
   std::vector<double> power(g_.size());
   total_power_ = 0.0;
+  double flux_sum = 0.0, area_sum = 0.0;
   for (size_t i = 0; i < g_.size(); ++i) {
     const gaussian &g = g_[i];
     double inv_s2[3], prod = 1.0;
@@ -357,24 +389,45 @@ void gaussian_field::build() {
     color dc;
     for (int c = 0; c < 3; ++c)
       dc[c] = std::max(0.0, kC0 * g.sh[c] + 0.5);
-    power[i] = 8.0 * PI * PI * g.opacity * luminance(dc) * prod *
-               std::sqrt((inv_s2[0] + inv_s2[1] + inv_s2[2]) / 3.0);
+    const double area = 8.0 * PI * PI * g.opacity * prod *
+                        std::sqrt((inv_s2[0] + inv_s2[1] + inv_s2[2]) / 3.0);
+    power[i] = luminance(dc) * area;
+    flux_sum += power[i];
+    area_sum += area;
+  }
+  mean_radiance_ = area_sum > 0.0 ? flux_sum / area_sum : 0.0;
+  g_keep_.assign(g_.size(), 0.0f);
+  for (size_t i = 0; i < g_.size(); ++i) {
+    color dc;
+    for (int c = 0; c < 3; ++c)
+      dc[c] = std::max(0.0, kC0 * g_[i].sh[c] + 0.5);
+    const double lum = luminance(dc);
+    g_keep_[i] = lum > 0.0 ? static_cast<float>(nee_radiance(lum) / lum) : 0.0f;
+    power[i] *= g_keep_[i];
     total_power_ += power[i];
   }
   if (!power.empty())
     select_.build(power);
   total_power_ *= scale_ * scale_; // areas scale with the transform
 
-  // Light hierarchy on the same nodes: power sums, parents, leaves.
+  // Light hierarchy over the Gaussians light sampling covers.
+  light_order_.clear();
+  for (size_t i = 0; i < g_.size(); ++i)
+    if (power[i] > 0.0)
+      light_order_.push_back(static_cast<int>(i));
+  light_nodes_.clear();
+  if (!light_order_.empty())
+    build_node(light_nodes_, light_order_, box_lo_, box_hi_, &power,
+               tree_build_ == tree_build::median, 0, static_cast<int>(light_order_.size()), 0);
   g_power_ = power;
-  node_power_.assign(nodes_.size(), 0.0);
-  parent_.assign(nodes_.size(), -1);
+  node_power_.assign(light_nodes_.size(), 0.0);
+  parent_.assign(light_nodes_.size(), -1);
   leaf_of_.assign(g_.size(), -1);
-  for (int k = static_cast<int>(nodes_.size()) - 1; k >= 0; --k) {
-    const node &n = nodes_[static_cast<size_t>(k)];
+  for (int k = static_cast<int>(light_nodes_.size()) - 1; k >= 0; --k) {
+    const node &n = light_nodes_[static_cast<size_t>(k)];
     if (n.count > 0) {
       for (int i = n.first; i < n.first + n.count; ++i) {
-        const int g = order_[static_cast<size_t>(i)];
+        const int g = light_order_[static_cast<size_t>(i)];
         node_power_[static_cast<size_t>(k)] += power[static_cast<size_t>(g)];
         leaf_of_[static_cast<size_t>(g)] = k;
       }
@@ -388,7 +441,7 @@ void gaussian_field::build() {
   }
 
   // Orientation and SH aggregates (stage 2c), bottom-up like the power.
-  const size_t N = g_.size(), K = nodes_.size();
+  const size_t N = g_.size(), K = light_nodes_.size();
   g_lum_dc_.assign(N, 0.0f);
   g_det_.assign(N, 0.0f);
   node_w_.assign(K, 0.0f);
@@ -406,7 +459,7 @@ void gaussian_field::build() {
     color dc;
     for (int c = 0; c < 3; ++c)
       dc[c] = std::max(0.0, kC0 * g.sh[c] + 0.5);
-    const double lum = luminance(dc), w = g.opacity * lum;
+    const double lum = luminance(dc), w = g.opacity * lum * g_keep_[i];
     g_lum_dc_[i] = static_cast<float>(lum);
     g_det_[i] = static_cast<float>(det);
     const double s = (2.0 * PI / det) * (2.0 * PI / det) * w;
@@ -428,12 +481,12 @@ void gaussian_field::build() {
       }
   }
   for (int k = static_cast<int>(K) - 1; k >= 0; --k) {
-    const node &n = nodes_[static_cast<size_t>(k)];
+    const node &n = light_nodes_[static_cast<size_t>(k)];
     const size_t kk = static_cast<size_t>(k);
     auto accumulate = [&](auto &&add) {
       if (n.count > 0) {
         for (int i = n.first; i < n.first + n.count; ++i)
-          add(static_cast<size_t>(order_[static_cast<size_t>(i)]), true);
+          add(static_cast<size_t>(light_order_[static_cast<size_t>(i)]), true);
       } else {
         add(static_cast<size_t>(k + 1), false);
         add(static_cast<size_t>(n.first), false);
@@ -442,7 +495,7 @@ void gaussian_field::build() {
     double W = 0, shw = 0, q[6] = {0, 0, 0, 0, 0, 0}, sh[16] = {};
     accumulate([&](size_t j, bool gaussian_index) {
       if (gaussian_index) {
-        W += g_[j].opacity * g_lum_dc_[j];
+        W += g_[j].opacity * g_lum_dc_[j] * g_keep_[j];
         shw += gshw[j];
         for (int e = 0; e < 6; ++e) q[e] += gq[j * 6 + e];
         if (degree_ > 0) for (int c = 0; c < 16; ++c) sh[c] += gsh[j * 16 + c];
@@ -526,10 +579,10 @@ thread_local branch_memo t_memo;
 } // namespace
 
 void gaussian_field::memo_begin() const {
-  if (t_memo.owner != this || t_memo.stamp.size() != nodes_.size()) {
+  if (t_memo.owner != this || t_memo.stamp.size() != light_nodes_.size()) {
     t_memo.owner = this;
-    t_memo.stamp.assign(nodes_.size(), 0);
-    t_memo.prob.assign(nodes_.size(), 0.0);
+    t_memo.stamp.assign(light_nodes_.size(), 0);
+    t_memo.prob.assign(light_nodes_.size(), 0.0);
     t_memo.gen = 0;
   }
   if (++t_memo.gen == 0) { // wrapped: clear stamps
@@ -546,7 +599,7 @@ void gaussian_field::memo_begin() const {
 // radiance toward x over the view-independent one; near nodes by their
 // direction-averaged emission Phi / 4 pi. Receiver (tree): the cosine bound.
 double gaussian_field::node_importance(int k, const point3 &x, const vec3 &n) const {
-  const node &nd = nodes_[static_cast<size_t>(k)];
+  const node &nd = light_nodes_[static_cast<size_t>(k)];
   const size_t kk = static_cast<size_t>(k);
   point3 c;
   vec3 h;
@@ -627,7 +680,7 @@ double gaussian_field::leaf_weight(int gi, const point3 &x, const vec3 &n) const
       for (int b = 0; b < nb; ++b)
         lum += Y[b] * ls[b];
     }
-    e = G.opacity * area * std::max(lum, 0.1 * lum_dc);
+    e = G.opacity * g_keep_[g] * area * std::max(lum, 0.1 * lum_dc);
   }
   double imp = e / std::max(d2, r2);
   if (selection_ == selection::tree)
@@ -637,7 +690,7 @@ double gaussian_field::leaf_weight(int gi, const point3 &x, const vec3 &n) const
 
 int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, double &pmf) const {
   pmf = 0.0;
-  if (g_.empty() || !(total_power_ > 0.0))
+  if (light_order_.empty() || !(total_power_ > 0.0))
     return -1;
   if (selection_ == selection::power) {
     size_t i = select_.sample_discrete(u, pmf);
@@ -645,8 +698,8 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
   }
   int k = 0;
   double p = 1.0;
-  while (nodes_[static_cast<size_t>(k)].count == 0) {
-    const int left = k + 1, right = nodes_[static_cast<size_t>(k)].first;
+  while (light_nodes_[static_cast<size_t>(k)].count == 0) {
+    const int left = k + 1, right = light_nodes_[static_cast<size_t>(k)].first;
     const double il = node_importance(left, x, n), ir = node_importance(right, x, n);
     if (!(il + ir > 0.0))
       return -1;
@@ -662,13 +715,13 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
     }
     u = std::min(u, ONE_MINUS_EPSILON);
   }
-  const node &leaf = nodes_[static_cast<size_t>(k)];
+  const node &leaf = light_nodes_[static_cast<size_t>(k)];
   // Leaves hold up to 4 Gaussians unless their centroids coincide.
   double weights[16];
   const bool cached = leaf.count <= 16;
   double total = 0.0;
   for (int i = leaf.first; i < leaf.first + leaf.count; ++i) {
-    const double w = leaf_weight(order_[static_cast<size_t>(i)], x, n);
+    const double w = leaf_weight(light_order_[static_cast<size_t>(i)], x, n);
     if (cached)
       weights[i - leaf.first] = w;
     total += w;
@@ -679,7 +732,7 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
   double acc = 0.0, chosen_w = 0.0;
   int chosen = -1;
   for (int i = leaf.first; i < leaf.first + leaf.count; ++i) {
-    const int g = order_[static_cast<size_t>(i)];
+    const int g = light_order_[static_cast<size_t>(i)];
     const double w = cached ? weights[i - leaf.first] : leaf_weight(g, x, n);
     if (w <= 0.0)
       continue;
@@ -699,10 +752,12 @@ double gaussian_field::select_pmf_local(int i, const point3 &x, const vec3 &n, b
   if (selection_ == selection::power)
     return select_.discrete_pmf(static_cast<size_t>(i));
   int k = leaf_of_[static_cast<size_t>(i)];
-  const node &leaf = nodes_[static_cast<size_t>(k)];
+  if (k < 0)
+    return 0.0; // light sampling does not cover it
+  const node &leaf = light_nodes_[static_cast<size_t>(k)];
   double total = 0.0, own = 0.0;
   for (int j = leaf.first; j < leaf.first + leaf.count; ++j) {
-    const int g = order_[static_cast<size_t>(j)];
+    const int g = light_order_[static_cast<size_t>(j)];
     const double w = leaf_weight(g, x, n);
     total += w;
     if (g == i)
@@ -718,7 +773,7 @@ double gaussian_field::select_pmf_local(int i, const point3 &x, const vec3 &n, b
       branch = t_memo.prob[kk];
     } else {
       const int par = parent_[kk];
-      const int left = par + 1, right = nodes_[static_cast<size_t>(par)].first;
+      const int left = par + 1, right = light_nodes_[static_cast<size_t>(par)].first;
       const double il = node_importance(left, x, n), ir = node_importance(right, x, n);
       branch = il + ir > 0.0 ? (k == left ? il : ir) / (il + ir) : 0.0;
       if (memo) {
@@ -868,43 +923,118 @@ bool gaussian_field_light::sample_li_at(const point3 &ref, const vec3 &n, double
   return field_->sample_emission(ref, n, u1, u, out);
 }
 
-int gaussian_field::build_node(int first, int count, int depth) {
-  const int index = static_cast<int>(nodes_.size());
-  nodes_.push_back(node{});
-  float lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY};
+int gaussian_field::build_node(std::vector<node> &nodes, std::vector<int> &order,
+                               const std::vector<float> &box_lo, const std::vector<float> &box_hi,
+                               const std::vector<double> *weight, bool median, int first,
+                               int count, int depth) {
+  const int index = static_cast<int>(nodes.size());
+  nodes.push_back(node{});
+  auto centroid = [&](int g, int a) {
+    return 0.5f * (box_lo[static_cast<size_t>(g) * 3 + a] + box_hi[static_cast<size_t>(g) * 3 + a]);
+  };
+  struct bounds {
+    float lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY};
+    double w = 0.0;
+    int n = 0;
+    void add(const bounds &b) {
+      for (int a = 0; a < 3; ++a) {
+        lo[a] = std::min(lo[a], b.lo[a]);
+        hi[a] = std::max(hi[a], b.hi[a]);
+      }
+      w += b.w;
+      n += b.n;
+    }
+    double cost() const {
+      if (n == 0)
+        return 0.0;
+      const double x = hi[0] - lo[0], y = hi[1] - lo[1], z = hi[2] - lo[2];
+      return w * (x * y + y * z + z * x);
+    }
+  };
+  auto of = [&](int g) {
+    bounds b;
+    for (int a = 0; a < 3; ++a) {
+      b.lo[a] = box_lo[static_cast<size_t>(g) * 3 + a];
+      b.hi[a] = box_hi[static_cast<size_t>(g) * 3 + a];
+    }
+    b.w = weight ? (*weight)[static_cast<size_t>(g)] : 1.0;
+    b.n = 1;
+    return b;
+  };
+  bounds all;
   float clo[3] = {INFINITY, INFINITY, INFINITY}, chi[3] = {-INFINITY, -INFINITY, -INFINITY};
   for (int i = first; i < first + count; ++i) {
-    const int g = order_[static_cast<size_t>(i)];
+    const int g = order[static_cast<size_t>(i)];
+    all.add(of(g));
     for (int a = 0; a < 3; ++a) {
-      lo[a] = std::min(lo[a], box_lo_[static_cast<size_t>(g) * 3 + a]);
-      hi[a] = std::max(hi[a], box_hi_[static_cast<size_t>(g) * 3 + a]);
-      clo[a] = std::min(clo[a], g_[static_cast<size_t>(g)].mean[a]);
-      chi[a] = std::max(chi[a], g_[static_cast<size_t>(g)].mean[a]);
+      clo[a] = std::min(clo[a], centroid(g, a));
+      chi[a] = std::max(chi[a], centroid(g, a));
     }
   }
   node n{};
-  std::copy(lo, lo + 3, n.lo);
-  std::copy(hi, hi + 3, n.hi);
-  const int axis = (chi[0] - clo[0] >= chi[1] - clo[1] && chi[0] - clo[0] >= chi[2] - clo[2])
-                       ? 0 : (chi[1] - clo[1] >= chi[2] - clo[2] ? 1 : 2);
+  std::copy(all.lo, all.lo + 3, n.lo);
+  std::copy(all.hi, all.hi + 3, n.hi);
+  int axis = (chi[0] - clo[0] >= chi[1] - clo[1] && chi[0] - clo[0] >= chi[2] - clo[2])
+                 ? 0 : (chi[1] - clo[1] >= chi[2] - clo[2] ? 1 : 2);
   if (count <= 4 || depth >= 60 || chi[axis] <= clo[axis]) {
     n.first = first;
     n.count = count;
-    nodes_[static_cast<size_t>(index)] = n;
+    nodes[static_cast<size_t>(index)] = n;
     return index;
   }
-  // Median split on the centroids.
-  const int mid = first + count / 2;
-  std::nth_element(order_.begin() + first, order_.begin() + mid, order_.begin() + first + count,
-                   [&](int a, int b) {
-                     return g_[static_cast<size_t>(a)].mean[axis] < g_[static_cast<size_t>(b)].mean[axis];
-                   });
-  const int left = build_node(first, mid - first, depth + 1);
-  const int right = build_node(mid, first + count - mid, depth + 1);
-  (void)left; // the left child always follows its parent
-  n.first = right;
+  int mid = -1;
+  if (!median) {
+    // Binned split minimizing weight times surface area, summed over children.
+    constexpr int kBins = 16;
+    double best = INFINITY;
+    int best_axis = -1, best_bin = -1;
+    auto bin_of = [&](int g, int a) {
+      const float s = (centroid(g, a) - clo[a]) / (chi[a] - clo[a]);
+      return std::min(kBins - 1, std::max(0, static_cast<int>(s * kBins)));
+    };
+    for (int a = 0; a < 3; ++a) {
+      if (chi[a] <= clo[a])
+        continue;
+      bounds bins[kBins], right[kBins];
+      for (int i = first; i < first + count; ++i) {
+        const int g = order[static_cast<size_t>(i)];
+        bins[bin_of(g, a)].add(of(g));
+      }
+      for (int b = kBins - 1; b > 0; --b) {
+        right[b - 1] = bins[b];
+        if (b < kBins - 1)
+          right[b - 1].add(right[b]);
+      }
+      bounds left;
+      for (int b = 0; b + 1 < kBins; ++b) {
+        left.add(bins[b]);
+        if (left.n == 0 || right[b].n == 0)
+          continue;
+        const double c = left.cost() + right[b].cost();
+        if (c < best) {
+          best = c;
+          best_axis = a;
+          best_bin = b;
+        }
+      }
+    }
+    if (best_axis >= 0 && depth < 40)
+      mid = static_cast<int>(std::partition(order.begin() + first, order.begin() + first + count,
+                                            [&](int g) { return bin_of(g, best_axis) <= best_bin; }) -
+                             order.begin());
+  }
+  if (mid <= first || mid >= first + count) {
+    // Median split on the centroids.
+    mid = first + count / 2;
+    std::nth_element(order.begin() + first, order.begin() + mid, order.begin() + first + count,
+                     [&](int a, int b) { return centroid(a, axis) < centroid(b, axis); });
+  }
+  build_node(nodes, order, box_lo, box_hi, weight, median, first, mid - first, depth + 1);
+  // The left child always follows its parent.
+  n.first = build_node(nodes, order, box_lo, box_hi, weight, median, mid, first + count - mid,
+                       depth + 1);
   n.count = 0;
-  nodes_[static_cast<size_t>(index)] = n;
+  nodes[static_cast<size_t>(index)] = n;
   return index;
 }
 
@@ -1017,6 +1147,206 @@ double gaussian_field::transmittance(const ray &r, double t_min, double t_max,
     if (h.index != exclude)
       T *= 1.0 - h.alpha;
   return T;
+}
+
+int gaussian_field::sample_hit(const ray &r, double t_min, double t_max, double &t_out,
+                               int exclude) const {
+  if (nodes_.empty())
+    return -1;
+  point3 o;
+  vec3 d;
+  to_local(r, o, d);
+  const double inv[3] = {1.0 / d.x(), 1.0 / d.y(), 1.0 / d.z()};
+  double best = t_max;
+  int chosen = -1;
+  auto enter = [&](const node &n, double &t0) {
+    t0 = t_min;
+    double t1 = best;
+    for (int a = 0; a < 3; ++a) {
+      double ta = (n.lo[a] - o[a]) * inv[a];
+      double tb = (n.hi[a] - o[a]) * inv[a];
+      if (ta > tb)
+        std::swap(ta, tb);
+      if (std::isnan(ta) || std::isnan(tb))
+        continue;
+      t0 = std::max(t0, ta);
+      t1 = std::min(t1, tb);
+      if (t0 > t1)
+        return false;
+    }
+    return true;
+  };
+  struct entry { int node; double t; };
+  entry stack[64 * 2];
+  int top = 0;
+  double t_root;
+  if (enter(nodes_[0], t_root))
+    stack[top++] = {0, t_root};
+  while (top > 0) {
+    const entry e = stack[--top];
+    if (e.t > best)
+      continue; // a nearer Gaussian has stopped the ray since
+    const node &n = nodes_[static_cast<size_t>(e.node)];
+    if (n.count == 0) {
+      const int left = e.node + 1, right = n.first;
+      double tl, tr;
+      const bool hl = enter(nodes_[static_cast<size_t>(left)], tl);
+      const bool hr = enter(nodes_[static_cast<size_t>(right)], tr);
+      // Near child on top: the sooner the ray stops, the more is skipped.
+      if (hl && hr) {
+        const bool left_first = tl <= tr;
+        stack[top++] = left_first ? entry{right, tr} : entry{left, tl};
+        stack[top++] = left_first ? entry{left, tl} : entry{right, tr};
+      } else if (hl) {
+        stack[top++] = {left, tl};
+      } else if (hr) {
+        stack[top++] = {right, tr};
+      }
+      continue;
+    }
+    for (int i = n.first; i < n.first + n.count; ++i) {
+      const int gi = order_[static_cast<size_t>(i)];
+      if (gi == exclude)
+        continue;
+      const gaussian &g = g_[static_cast<size_t>(gi)];
+      const double rel[3] = {o.x() - g.mean[0], o.y() - g.mean[1], o.z() - g.mean[2]};
+      double ol[3], dl[3];
+      for (int k = 0; k < 3; ++k) {
+        ol[k] = g.whiten[k * 3] * rel[0] + g.whiten[k * 3 + 1] * rel[1] + g.whiten[k * 3 + 2] * rel[2];
+        dl[k] = g.whiten[k * 3] * d.x() + g.whiten[k * 3 + 1] * d.y() + g.whiten[k * 3 + 2] * d.z();
+      }
+      const double dd = dl[0] * dl[0] + dl[1] * dl[1] + dl[2] * dl[2];
+      if (!(dd > 0.0))
+        continue;
+      const double t = -(ol[0] * dl[0] + ol[1] * dl[1] + ol[2] * dl[2]) / dd;
+      if (!(t > t_min && t < best))
+        continue;
+      const double p0 = ol[0] + t * dl[0], p1 = ol[1] + t * dl[1], p2 = ol[2] + t * dl[2];
+      const double alpha = g.opacity * std::exp(-0.5 * (p0 * p0 + p1 * p1 + p2 * p2));
+      if (alpha >= kMinAlpha && random_double() < alpha) {
+        best = t;
+        chosen = gi;
+      }
+    }
+  }
+  t_out = best;
+  return chosen;
+}
+
+double gaussian_field::visibility(const ray &r, double t_min, double t_max, int exclude) const {
+  if (evaluation_ != evaluation::stochastic)
+    return transmittance(r, t_min, t_max, exclude);
+  double t;
+  return sample_hit(r, t_min, t_max, t, exclude) < 0 ? 1.0 : 0.0;
+}
+
+void gaussian_field::trace_bounce(const ray &r, double t_min, double t_max, color &radiance,
+                                  double &transmittance, const mis_context *mis) const {
+  auto emits = [&](int i) {
+    return !(g_lum_dc_[static_cast<size_t>(i)] < bounce_threshold_);
+  };
+  if (evaluation_ == evaluation::exact && !(bounce_threshold_ > 0.0)) {
+    trace(r, t_min, t_max, radiance, transmittance, mis);
+    return;
+  }
+  radiance = color(0, 0, 0);
+  point3 o;
+  vec3 d;
+  to_local(r, o, d);
+
+  int chosen = -1;
+  double weight = 1.0; // T_i alpha_i over the probability of choosing i
+  if (evaluation_ == evaluation::stochastic) {
+    double t;
+    chosen = sample_hit(r, t_min, t_max, t);
+    transmittance = chosen < 0 ? 1.0 : 0.0;
+  } else {
+    static thread_local std::vector<hit> hits;
+    static thread_local std::vector<double> mass;
+    collect(o, d, t_min, t_max, hits);
+    std::sort(hits.begin(), hits.end(), [](const hit &a, const hit &b) {
+      return a.t < b.t || (a.t == b.t && a.index < b.index);
+    });
+    mass.resize(hits.size());
+    double T = 1.0, sum = 0.0;
+    for (size_t k = 0; k < hits.size(); ++k) {
+      // The view-independent luminance stands in for the radiance; the
+      // offset keeps every Gaussian that may be bright from this side.
+      mass[k] = emits(hits[k].index)
+                    ? T * hits[k].alpha * (g_lum_dc_[static_cast<size_t>(hits[k].index)] + 0.05)
+                    : 0.0;
+      sum += mass[k];
+      T *= 1.0 - hits[k].alpha;
+    }
+    transmittance = T;
+    if (sum > 0.0) {
+      double u = random_double() * sum;
+      for (size_t k = 0; k < hits.size(); ++k) {
+        if (!(mass[k] > 0.0))
+          continue;
+        chosen = hits[k].index;
+        weight = sum / (g_lum_dc_[static_cast<size_t>(chosen)] + 0.05);
+        u -= mass[k];
+        if (u < 0.0)
+          break;
+      }
+    }
+  }
+  if (chosen < 0 || !emits(chosen))
+    return;
+  const gaussian &g = g_[static_cast<size_t>(chosen)];
+  if (mis) {
+    point3 mis_o;
+    vec3 unused;
+    to_local(ray(mis->origin, r.direction()), mis_o, unused);
+    const double light_pdf = mis->light_pmf *
+                             select_pmf_local(chosen, mis_o, normal_to_local(mis->normal)) *
+                             direction_pdf_local(g, mis_o, unit_vector(d));
+    if (mis->nee_only)
+      weight *= light_pdf > 0.0 ? 0.0 : 1.0;
+    else if (light_pdf > 0.0)
+      weight *= sampling::power_heuristic(mis->bsdf_pdf, light_pdf);
+  }
+  if (weight > 0.0)
+    radiance = weight * eval_sh(degree_, g.sh, d);
+}
+
+vec3 gaussian_field::surface_normal(int i, double *thickness) const {
+  // Rows of the whitening matrix are the principal axes over their standard
+  // deviations: the longest row is the shortest axis.
+  const float *M = g_[static_cast<size_t>(i)].whiten;
+  int best = 0;
+  double best_len = 0.0;
+  for (int k = 0; k < 3; ++k) {
+    const double l = std::sqrt(static_cast<double>(M[k * 3]) * M[k * 3] +
+                               static_cast<double>(M[k * 3 + 1]) * M[k * 3 + 1] +
+                               static_cast<double>(M[k * 3 + 2]) * M[k * 3 + 2]);
+    if (l > best_len) {
+      best_len = l;
+      best = k;
+    }
+  }
+  const double l[3] = {M[best * 3] / best_len, M[best * 3 + 1] / best_len,
+                       M[best * 3 + 2] / best_len};
+  if (thickness)
+    *thickness = scale_ / best_len;
+  return vec3(rot_[0] * l[0] + rot_[3] * l[1] + rot_[6] * l[2],
+              rot_[1] * l[0] + rot_[4] * l[1] + rot_[7] * l[2],
+              rot_[2] * l[0] + rot_[5] * l[1] + rot_[8] * l[2]);
+}
+
+void gaussian_field::as_point_light(int i, point3 &p, color &radiance, double &area) const {
+  const gaussian &g = g_[static_cast<size_t>(i)];
+  for (int r = 0; r < 3; ++r)
+    p[r] = position_[r] + scale_ * (rot_[r] * g.mean[0] + rot_[3 + r] * g.mean[1] +
+                                    rot_[6 + r] * g.mean[2]);
+  double inv_s2 = 0.0;
+  for (int k = 0; k < 9; ++k)
+    inv_s2 += static_cast<double>(g.whiten[k]) * g.whiten[k];
+  area = 2.0 * PI * g.opacity / g_det_[static_cast<size_t>(i)] * std::sqrt(inv_s2 / 3.0) *
+         scale_ * scale_;
+  for (int c = 0; c < 3; ++c)
+    radiance[c] = std::max(0.0, kC0 * g.sh[c] + 0.5);
 }
 
 aabb gaussian_field::world_bounds() const {
