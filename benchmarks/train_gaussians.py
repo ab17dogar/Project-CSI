@@ -130,12 +130,15 @@ def find_poses(photos, out, video):
 
 class curve:
     """The scale on which HDR photos are compared and colors are learned: a
-    logarithm, as differences in the dark would not count otherwise."""
+    logarithm, as differences in the dark would not count otherwise. The
+    walls get the range from 0 to 1 that 3DGS is tuned for (1 is 8 times the
+    median), and lamps go beyond."""
 
     def __init__(self, images):
         lum = np.concatenate([im[::7, ::7].mean(-1).ravel() for im in images])
         self.k = 0.5 * float(np.median(lum[lum > 0]))
-        self.top = math.log1p(max(float(im.max()) for im in images) / self.k)
+        self.top = math.log1p(16)
+        self.brightest = self.encode(np.max([im.reshape(-1, im.shape[-1]).max(0) for im in images], 0))
 
     def encode(self, x):
         return np.log1p(np.maximum(x, 0) / self.k) / self.top
@@ -222,13 +225,15 @@ def preview(pairs, path):
     Image.fromarray((255 * sheet + 0.5).astype(np.uint8)).save(path, quality=85)
 
 
-def train(frames, points, colors, out, iterations=15000, linear=False, rays=True, sh_degree=2, most=1_500_000, device="cuda", hold_out=8, seed=0):
+def train(frames, points, colors, out, iterations=15000, linear=False, rays=True, sh_degree=2, most=1_500_000, device="cuda", hold_out=8, seed=0,
+          resets=True):
     """rays: a path tracer follows rays through the Gaussians, whereas 3DGS
     draws an approximation of each on the screen, and what was trained for one
     looks different in the other. So the second half of the training, after
     the last Gaussian was added, evaluates them along rays (gsplat's 3DGUT
     mode), and random backgrounds make sure that dark walls become dark and not
-    transparent. Without: plain 3DGS, as most programs do it."""
+    transparent. Without: plain 3DGS, as most programs do it. resets: make
+    everything nearly transparent now and then, as 3DGS does against floaters."""
     import torch
     from gsplat import DefaultStrategy, export_splats, rasterization
     if device == "cuda" and not torch.cuda.is_available():
@@ -269,7 +274,8 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
     if linear:  # lamps start at white, as the first points know no more, and have far to go on the logarithmic scale; at the end small steps matter
         opt["sh0"].param_groups[0]["lr"] *= 8
         decay.append(torch.optim.lr_scheduler.ExponentialLR(opt["sh0"], 0.03 ** (1 / iterations)))
-    strategy = DefaultStrategy(refine_stop_iter=iterations // 2)
+        limit = torch.tensor((tone.brightest - 0.5) / C0, dtype=torch.float32, device=device)
+    strategy = DefaultStrategy(refine_stop_iter=iterations // 2, **({} if resets else {"reset_every": 10 * iterations}))
     strategy.check_sanity(P, opt)
     state = strategy.initialize_state(scene_scale=scale)
 
@@ -310,6 +316,9 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
         for o in opt.values():
             o.step()
             o.zero_grad(set_to_none=True)
+        if linear:  # nothing is brighter than the brightest pixel of all photos
+            with torch.no_grad():
+                P["sh0"].copy_(torch.minimum(P["sh0"], limit))
         for d in decay:
             d.step()
         if len(P["means"]) > most:
@@ -321,7 +330,7 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
             print(f"  {step + 1:6d} of {iterations}, loss {average:.4f}, {len(P['means']):,} Gaussians, {time.time() - began:.0f} s", flush=True)
 
     with torch.no_grad():
-        error = lambda i: float(((picture(views[i], sh_degree)[0][0].clamp(0, 1) - views[i]["image"].to(device)) ** 2).mean())
+        error = lambda i: float(((picture(views[i], sh_degree)[0][0].clamp(0, 1) - views[i]["image"].to(device).clamp(0, 1)) ** 2).mean())
         psnr = {k: float(np.mean([-10 * math.log10(max(error(i), 1e-12)) for i in idx])) if idx else None for k, idx in (("held_out", test), ("trained", used[::8]))}
         # The capture's light against the photos'. Ordinary captures blend sRGB values in training but light when rendered.
         ratio, solid = [], []
