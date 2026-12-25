@@ -355,6 +355,11 @@ void gaussian_field::set_light_coverage(double compensation, double threshold) {
   build_lights();
 }
 
+void gaussian_field::set_selection_boost(std::vector<float> boost) {
+  boost_ = std::move(boost);
+  build_lights();
+}
+
 void gaussian_field::set_tree_build(tree_build b) {
   tree_build_ = b;
   build_lights();
@@ -410,6 +415,8 @@ void gaussian_field::build_lights() {
       dc[c] = to_radiance(std::max(0.0, kC0 * g_[i].sh[c] + 0.5));
     const double lum = luminance(dc);
     g_keep_[i] = lum > 0.0 ? static_cast<float>(nee_radiance(lum) / lum) : 0.0f;
+    if (i < boost_.size())
+      g_keep_[i] *= boost_[i];
     power[i] *= g_keep_[i];
     total_power_ += power[i];
   }
@@ -1155,6 +1162,29 @@ double gaussian_field::transmittance(const ray &r, double t_min, double t_max,
     if (h.index != exclude)
       T *= 1.0 - h.alpha;
   return T;
+}
+
+double gaussian_field::compose(const ray &r, double t_min, double t_max,
+                               std::vector<term> &out) const {
+  static thread_local std::vector<hit> hits;
+  point3 o;
+  vec3 d;
+  to_local(r, o, d);
+  collect(o, d, t_min, t_max, hits);
+  std::sort(hits.begin(), hits.end(), [](const hit &a, const hit &b) {
+    return a.t < b.t || (a.t == b.t && a.index < b.index);
+  });
+  out.clear();
+  double T = 1.0;
+  for (const hit &h : hits) {
+    out.push_back({h.index, T * h.alpha, h.t});
+    T *= 1.0 - h.alpha;
+  }
+  return 1.0 - T;
+}
+
+color gaussian_field::radiance_toward(int i, const vec3 &d) const {
+  return radiance_of(g_[static_cast<size_t>(i)], normal_to_local(d));
 }
 
 int gaussian_field::sample_hit(const ray &r, double t_min, double t_max, double &t_out,

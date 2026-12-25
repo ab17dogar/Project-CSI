@@ -64,6 +64,7 @@ set(RAYTRACER_CORE_SOURCES
     src/3rdParty/tinyxml2/tinyxml2.cpp
     src/engine/aabb.cpp
     src/engine/gaussian_field.cpp
+    src/engine/transport.cpp
     src/engine/bvh_node.cpp
     src/engine/camera.cpp
     src/engine/config.cpp
@@ -190,6 +191,7 @@ if(RAYTRACER_BUILD_TESTS)
         tests/test_eval.cpp
         tests/test_gaussians.cpp
         tests/test_gaussian_estimators.cpp
+        tests/test_transport.cpp
     )
     target_compile_definitions(raytracer_tests PRIVATE RAYTRACER_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_include_directories(raytracer_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/tests)
@@ -204,6 +206,10 @@ endif()
 # Image comparison tool (MSE / relMSE / FLIP against a reference)
 add_executable(rt_compare tools/rt_compare.cpp)
 target_link_libraries(rt_compare PRIVATE raytracer_core)
+
+# Itemized light transport inside a capture (benchmarks/light_bounds.py)
+add_executable(light_transport tools/light_transport.cpp)
+target_link_libraries(light_transport PRIVATE raytracer_core)
 
 # Install rules: binary + assets (source assets directory)
 install(TARGETS ${PROJECT_NAME} rt_compare RUNTIME DESTINATION bin)

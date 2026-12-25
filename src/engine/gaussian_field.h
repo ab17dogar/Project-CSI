@@ -94,6 +94,10 @@ public:
    * any setting is unbiased; only the variance changes.
    */
   void set_light_coverage(double compensation, double threshold);
+  // Multiplies each Gaussian's selection weight (empty: all 1). For lights
+  // whose stored radiance understates them, such as clipped lamps. Steers
+  // sampling only.
+  void set_selection_boost(std::vector<float> boost);
   double mean_radiance() const { return mean_radiance_; }
   size_t sampled_gaussians() const { return light_order_.size(); }
 
@@ -161,6 +165,16 @@ public:
   // A Gaussian's mean in world space, its radiance (view-independent part)
   // and its mean projected area: what a virtual point light needs.
   void as_point_light(int i, point3 &p, color &radiance, double &area) const;
+  // The Gaussians a ray segment meets, near to far, with their compositing
+  // weights T_i alpha_i. Returns the segment's opacity, 1 - T.
+  struct term {
+    int index;
+    double weight;
+    double t; // maximum response along r, in units of its direction
+  };
+  double compose(const ray &r, double t_min, double t_max, std::vector<term> &out) const;
+  // Radiance of Gaussian i toward world direction d (decoded, with gain).
+  color radiance_toward(int i, const vec3 &d) const;
   // Transmittance, optionally leaving out one Gaussian (the one a light
   // sample was drawn from: it emits the light, it does not block it).
   double transmittance(const ray &r, double t_min, double t_max,
@@ -291,6 +305,7 @@ private:
   tree_build tree_build_ = tree_build::median;
   double compensation_ = 0.0, threshold_ = 0.0, mean_radiance_ = 0.0;
   std::vector<float> g_keep_; // max(0, L - kappa Lbar) / L, 0 below the threshold
+  std::vector<float> boost_;
   double total_power_ = 0.0;
   selection selection_ = selection::power;
   std::vector<double> g_power_;    // per Gaussian, local units
