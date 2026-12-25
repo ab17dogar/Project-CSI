@@ -4,7 +4,8 @@
     python3 paper2/make_figures.py            # plots, tables, numbers in the text
     python3 paper2/make_figures.py teaser     # also the teaser (renders; needs captures/)
 
-Reads benchmarks/results/light_{subject,plan_hdr,plan_clipped,elsewhere,stress,materials}/<room>.csv,
+Reads benchmarks/results/light_{subject,plan_hdr,plan_clipped,elsewhere,stress,ablation,materials}/<room>.csv
+(and plan_hdr_b, plan_clipped_b: a second set of starting photos),
 written by benchmarks/light_aware.py, and writes paper2/figures/, paper2/tables/ and paper2/numbers.tex.
 Brightness is always relative to what a perfect capture would give, green channel.
 """
@@ -199,7 +200,28 @@ def tables(subject, elsewhere):
                 r"Room & capt. & est. & -- & paper & capt. & est. & -- & paper", body, "lrrrrrrrr")
 
 
-def numbers(subject, hdr, clipped, elsewhere, stress, materials):
+ABLATION = {"ours": "ours", "ours, no paper": "without paper", "every tile its own paint": "without shared paint",
+            "best fit": "best fit instead of simplest", "unseen = mean of the seen": "holes filled with the mean",
+            "tiles 0.45 m": r"tiles of $0.45$\,m (ours $0.3$)", "patches 0.4 m": r"patches of $0.4$\,m (ours $0.6$)",
+            "patches 0.9 m": r"patches of $0.9$\,m"}
+
+
+def ablation_table(rows):
+    body = []
+    for key, label in ABLATION.items():
+        cells = []
+        for kind in ("hdr", "clipped"):
+            q = pick(rows, method=key, input=kind)
+            cells += [f"{100 * by_room(q, lambda g: off(g, 'estimate')):.0f}", "--" if q[0]["lo"] == "" else f"{by_room(q, ratio):.1f}"]
+        body.append(" & ".join([label] + cells))
+    q = pick(rows, method="ours")
+    known = [f"{100 * by_room(pick(q, input=k), lambda g: off(g, 'known')):.0f}" for k in ("hdr", "clipped")]
+    body.insert(0, f"as captured & {known[0]} & -- & {known[1]} & --")
+    write_table("ablation", r"& \multicolumn{2}{c}{full range} & \multicolumn{2}{c}{ordinary} \\" "\n"
+                r"& error (\%) & range & error (\%) & range", body, "lrrrr")
+
+
+def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation):
     """\\newcommand for every number the text quotes."""
     out = {}
     pct = lambda v: f"{100 * v:.0f}"
@@ -251,7 +273,7 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials):
     return out
 
 
-def teaser(room="room_panels", width=320, spp=256):
+def teaser(room="room_panels", width=320, spp=1024):
     """The objects as captured, estimated, at both ends of the range, and in truth."""
     from capture_rooms import CAMERA, OUT, OBJECTS, OBJECT_MATERIALS, read_pfm, scene_xml
     from light_aware import CELL, LIMIT, study, subject_sets
@@ -285,14 +307,14 @@ def teaser(room="room_panels", width=320, spp=256):
         out[k] = np.zeros_like(out["known"])
     a, T = st["a"], st["tiles"]
     limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
-    accuracy, cap = tile_accuracy(T, a, st["hull"], st["g"], limit)
+    tol = tile_accuracy(T, a, st["hull"], st["g"], limit)
     for c in range(3):
-        m = consistent_light(T, a, c, limit, accuracy=accuracy, cap=cap)
+        m = consistent_light(T, a, c, limit, tol)
         x = m.simplest(variation(a, st["hull"], st["g"], c))
         _, _, x0, x1 = m.extremes(b.response[:, c].mean(0))
         for k, v in (("estimate", x), ("darkest", x0), ("brightest", x1)):
             out[k][:, c] = b.known[:, c] + b.response[:, c] @ v
-    np.savez_compressed(d / "teaser.npz", mask=mask, room=read_pfm(d / "room.pfm"), white=s.white, accuracy=accuracy,
+    np.savez_compressed(d / "teaser.npz", mask=mask, room=read_pfm(d / "room.pfm"), white=s.white, accuracy=tol.mean,
                         photos=np.stack([np.minimum(s.views[i]["rgb"], s.white) for i in photos]), **out)
 
 
@@ -308,13 +330,15 @@ def draw_teaser(room="room_panels"):
     y, x = np.nonzero(z["mask"])
     cy = slice(max(0, y.min() - 28), min(h, y.max() + 22))
     span = cy.stop - cy.start
-    cx = slice(max(0, (x.min() + x.max()) // 2 - 2 * span // 3), min(w, (x.min() + x.max()) // 2 + 2 * span // 3))
+    cx = slice(max(0, x.min() - 6), min(w, x.max() + 7))
     for key, title in (("known", "as captured"), ("estimate", "our estimate"), ("darkest", "darkest possible"), ("brightest", "brightest possible"),
                        ("truth", "truth")):
         img = z["room"].copy()
         img[z["mask"]] = z[key]
         panels.append((title if key == "truth" else f"{title}: {mean(key):.2f}", show(img)[cy, cx]))
-    fig, axes = plt.subplots(1, 6, figsize=(7.1, 1.12))
+    # Every panel at its own aspect ratio, all of one height.
+    aspect = [img.shape[1] / img.shape[0] for _, img in panels]
+    fig, axes = plt.subplots(1, 6, figsize=(7.1, 7.1 / sum(aspect) / 0.84), width_ratios=aspect)
     for ax, (t, img) in zip(axes, panels):
         ax.imshow(img, interpolation="lanczos", aspect="auto")
         ax.set_title(t, fontsize=6.8, pad=3)
@@ -328,12 +352,16 @@ def main():
     FIG.mkdir(exist_ok=True)
     if "teaser" in sys.argv[1:]:
         teaser()
-    data = {k: load(f"light_{k}") for k in ("subject", "plan_hdr", "plan_clipped", "elsewhere", "stress", "materials")}
+    data = {k: load(f"light_{k}") for k in ("subject", "plan_hdr", "plan_clipped", "elsewhere", "stress", "materials", "ablation")}
+    for k in ("plan_hdr", "plan_clipped"):
+        data[k] += load(f"light_{k}_b")
     fig_subject(data["subject"])
     if data["plan_hdr"] and data["plan_clipped"]:
         fig_plan(data["plan_hdr"], data["plan_clipped"])
     fig_stress(data["stress"])
     tables(data["subject"], data["elsewhere"])
+    if data["ablation"]:
+        ablation_table(data["ablation"])
     numbers(*data.values())
     try:
         print(draw_teaser())

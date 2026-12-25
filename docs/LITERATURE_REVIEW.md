@@ -1,5 +1,26 @@
 # Literature review: captured Gaussian scenes, inserted objects, light transport
 
+## Fourth check, 25 December 2026: bounding and planning the light of a capture
+
+For the light-aware capture paper ([../paper2](../paper2)). Seven targeted searches, again
+**search summaries only, no full papers**. Not found: bounds on an inserted object's appearance from visible
+surfaces, a guaranteed range of consistent illumination for a room, planning of photos or exposures for the light at a place,
+a reference sheet used to settle the paint / light scale of a captured room. Closest:
+
+| Work | What it does, from its summary | Relation |
+|---|---|---|
+| [Inverse Global Illumination](https://www.pauldebevec.com/Research/IGI/igi-siggraph99-proc.pdf), Yu, Debevec et al. (1999) | recovers reflectance of a room whose light sources are photographed | same equation, lights known and paint unknown; we have both unknown and ask for all solutions |
+| [Inverse Light Design for High-Occlusion Environments](https://graphics.cs.aueb.gr/graphics/docs/papers/LightDesign.pdf) | places lights to reach a desired illumination, by optimization over radiosity | linear programs over light transport, for design |
+| [Illumination cone](https://www.cs.columbia.edu/%7Ebelhumeur/journal/illuminationcone-ijcv.pdf), Belhumeur and Kriegman (1998); [guaranteed models](https://ar5iv.labs.arxiv.org/html/1307.1437), Zhang et al. (2013) | the images of an object under all possible lights form a convex cone; approximations with worst-case guarantees | the nearest theory: same convexity, for recognition of one object under distant light |
+| [Accidental Light Probes](https://arxiv.org/abs/2301.05211), Yu et al. (CVPR 2023); [A Planar Light Probe](https://vision.ucsd.edu/sites/default/files/publications/pdfs/A%20Planar%20Light%20Probe.pdf), Alldrin and Kriegman (2006) | light from shiny objects that happen to be in a photo; from a printed flat pattern | probes; ours are the walls and a blank sheet |
+| [Diffusion Posterior Illumination](https://arxiv.org/abs/2310.00362), Lyu et al. (2023) | samples many plausible environment maps for an object of unknown material | shows the ambiguity, with a learned prior and without a guarantee |
+| [Manifold Sampling](https://dl.acm.org/doi/fullHtml/10.1145/3680528.3687655), Lyu et al. (2024) | uncertainty of radiance fields; next best view and next best illumination | plans for the image of the captured object, not for light arriving somewhere |
+| [IRIS](https://arxiv.org/abs/2401.12977), [RoomLight](https://arxiv.org/abs/2609.28300), [AIR](https://arxiv.org/abs/2612.08726) (December 2026) | materials and lights of rooms from photos | each returns one answer. AIR is weeks old and, from fragments, discusses ambiguities that remain when lights are known: **read first** |
+| [Physically-Based Editing of Indoor Scene Lighting](https://cseweb.ucsd.edu/~mkchandraker/pdf/eccv22_indoorlights.pdf), Li et al. (2022) | predicts visible lamps and one invisible lamp and window from an image | the same unknowns, learned |
+
+**To verify in full text before submission:** AIR; Manifold Sampling; Zhang et al. 2013; and forward citations of
+Inverse Global Illumination with "bound", "interval" or "ambiguity".
+
 ## Third check, 25 December 2026: what changed
 
 Same limits as before: web searches, abstracts and search summaries, **no full

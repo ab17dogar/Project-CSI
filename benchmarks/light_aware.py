@@ -209,7 +209,8 @@ class study:
         g["c"] = g["c"] * lamp_scale(g, vs, [self.poses[i] for i in photos], VOXEL, 3.5 * VOXEL, 75.0)[:, None]
         return g
 
-    def simulate(self, g, photos, rays=512, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0):
+    def simulate(self, g, photos, rays=512, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0,
+                 tiles_at_most=900):
         write_ply(self.dir / f"{label}.ply", g, VOXEL)
         field = f'<GaussianField file="{label}.ply"/>'
         (self.dir / f"{label}.xml").write_text(scene_xml("", field))
@@ -219,7 +220,7 @@ class study:
         n = np.maximum(1, np.round((hull[1] - hull[0]) / cell)).astype(int)
         refine = int(np.ceil(cell / FINE))
         unseen = unseen_cells([self.views[i] for i in photos], *hull, n * refine)
-        T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile), self.paper * paper, PAPER_AT)
+        T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile, most=tiles_at_most), self.paper * paper, PAPER_AT)
         cl = clusters(g["p"], g["share"], 3.5 * VOXEL)
         work = self.dir / label
         work.mkdir(exist_ok=True)
@@ -230,19 +231,20 @@ class study:
 
     def light(self, st, paper=True, channel=1, certify=True, **kw):
         """The objects under the light consistent with the tiles, per object,
-        relative to what a perfect capture gives. The certificate [lo, hi] is
+        relative to what a perfect capture gives. The range [lo, hi] is
         widened by the capture's own accuracy: known light has errors too."""
         a, b, T, c = st["a"], st["b"], st["tiles"], channel
         t = self.per_object(self.truth[:, c])
         K, G = self.per_object(b.known[:, c]), self.per_object(b.response[:, c])
         limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
-        if ("accuracy", c) not in st:
-            st["accuracy", c] = tile_accuracy(T, a, st["hull"], st["g"], limit, c)
-        accuracy, cap = st["accuracy", c]
-        m = consistent_light(T, a, c, limit, accuracy=accuracy, cap=cap, use=None if paper else ~T.known, **kw)
+        if ("tolerance", c) not in st:
+            st["tolerance", c] = tile_accuracy(T, a, st["hull"], st["g"], limit, c)
+        tol = st["tolerance", c]
+        accuracy = tol.mean
+        m = consistent_light(T, a, c, limit, tol, use=None if paper else ~T.known, **kw)
         m.simplest(variation(a, st["hull"], st["g"], c))
         w = self.weight
-        out = {"model": m, "accuracy": accuracy, "cap": cap, "known": K / t, "estimate": (K + G @ m.x) / t, "K": K, "G": G, "truth": t}
+        out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ m.x) / t, "K": K, "G": G, "truth": t}
         for key, x in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ m.x)):
             out[key] = self.per_object(np.abs(x - self.truth[:, c])) / t
         if certify:
@@ -282,7 +284,7 @@ def show(rows, head):
 def run_subject(s, args):
     """E1: what do the walls add to a few photos of the subject?"""
     rows = []
-    cases = [(n, i, p) for n, reps in ((2, 2), (4, 3), (8, 2), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))]
+    cases = [(n, i, p) for n, reps in ((2, 1), (4, 3), (8, 1), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))]
     cases.append((len(s.views), 0, list(range(len(s.views)))))
     for n, i, photos in cases:
         for clipped in (False, True):
@@ -399,13 +401,13 @@ def cluster_share(st):
     return out
 
 
-def looseness(r, revealed=None):
-    """Mean log(hi / lo) over the objects, if those unknowns were known."""
-    total = 0.0
-    for K, g in zip(r["K"], r["G"]):
-        lo, hi = r["model"].extremes(g, revealed)[:2]
-        total += np.log((K + hi) / (K + lo))
-    return total / len(r["K"])
+def looseness(r, revealed):
+    """How far the average object could still vary, hi / lo, if those
+    unknowns were known."""
+    base = r["K"] + r["G"] @ r["model"].x
+    lo, hi = r["model"].extremes((r["G"] / base[:, None]).mean(0), revealed)[:2]
+    known = (r["K"] / base).mean()
+    return (known + hi) / (known + lo)
 
 
 def next_action(s, st, r, strategy, rng, order, clipped):
@@ -441,7 +443,7 @@ def run_plan(s, args):
     rows = []
     for start in args.starts:
         first = subject_sets(s, 4, start + 1)[start]
-        st0 = s.simulate(s.capture(first, args.clipped), first)
+        st0 = s.simulate(s.capture(first, args.clipped), first, tiles_at_most=400)
         r0 = s.light(st0)
         for strategy in args.strategies:
             rng = np.random.default_rng([start, 5])
@@ -453,7 +455,7 @@ def run_plan(s, args):
                 if step:
                     kind, v = next_action(s, st, r, strategy, rng, order, args.clipped)
                     photos, short = st["photos"] + [v] * (kind == "photo"), st["short"] + [v] * (kind == "short")
-                    st = s.simulate(s.capture(photos, args.clipped, short), photos, short=short)
+                    st = s.simulate(s.capture(photos, args.clipped, short), photos, short=short, tiles_at_most=400)
                     r = s.light(st)
                 q = table(s, r, start=start, strategy=strategy, added=step, action=kind, pose=v, input="clipped" if args.clipped else "hdr")
                 rows += q
@@ -557,7 +559,7 @@ def run_materials(s, args):
     for chrome in (False, True):
         s = study(s.name, args.threads, "_materials", chrome)
         for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8), mixed_set(s, 26)):
-            st = s.simulate(s.capture(photos), photos, spp=256)
+            st = s.simulate(s.capture(photos), photos, spp=256, tiles_at_most=400)
             r = s.light(st, certify=False)
             m, acc, b, w = r["model"], r["accuracy"], st["b"], s.weight
             for k in ([1] if chrome else range(3)):
@@ -624,7 +626,7 @@ def run_ablation(s, args):
             fill = np.zeros(a.response.shape[1])
             fill[:a.patches] = np.average(g["c"][:, 1])
             add("unseen = mean of the seen", without_range(plain(fill)))
-            m = consistent_light(T, a, 1, full["model"].limit, accuracy=full["accuracy"], cap=full["cap"])
+            m = consistent_light(T, a, 1, full["model"].limit, full["tolerance"])
             add("best fit", without_range(plain(best_fit(m))))
             add("every tile its own paint", s.light(st, uniform_paint=False))
             for name, kw in (("patches 0.4 m", {"cell": 0.4}), ("patches 0.9 m", {"cell": 0.9}), ("tiles 0.45 m", {"tile": 0.45})):
@@ -632,7 +634,37 @@ def run_ablation(s, args):
     return rows
 
 
-EXPERIMENTS = {"ablation": run_ablation, "subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress,
+def run_tolerance(s, args):
+    """E7: does the true light meet the tolerance a partial capture sets
+    itself? The light that truly arrives at its tiles is path traced in the
+    room; each paint gets the albedo that suits it best."""
+    rows = []
+    for n, reps in ((4, 3), (8, 1)):
+        for i, photos in enumerate(subject_sets(s, n, reps)):
+            for clipped in (False, True):
+                st = s.simulate(s.capture(photos, clipped), photos, spp=16)
+                r = s.light(st, certify=False)
+                T, m = st["tiles"], r["model"]
+                recv = s.dir / "tiles.f32"
+                T.receivers.astype("<f4").tofile(recv)
+                subprocess.run([str(x) for x in (BINARY, "--reference", OUT / s.name / "room.xml", "--receivers", recv, "--spp", 4096,
+                                                 "--threads", s.threads, "--out", s.dir / "tiles")], check=True)
+                t = np.fromfile(s.dir / "tiles_reference.f32", "<f4").reshape(len(T.segment), -1, 3).mean(1)[m.index, 1].astype(float)
+                usable = ~m.suspect & ~m.measured
+                scale = np.array([np.median((t / m.L)[usable & (m.seg == w)]) if (usable & (m.seg == w)).any() else 1.0 for w in range(m.S)])
+                e = np.abs(scale[m.seg] * m.L / t - 1)[usable]
+                tol = r["tolerance"]
+                rows.append({"room": s.name, "photos": n, "set": i, "input": "clipped" if clipped else "hdr", "tiles": len(e),
+                             "mean": tol.mean, "true_mean": e.mean(), "knee": tol.knee, "tail": tol.tail,
+                             "true_tail": np.maximum(e - tol.knee, 0).mean(), "paper": tol.measured,
+                             "true_paper": abs(0.85 * t[m.measured][0] / m.L[m.measured][0] - 1)})
+                q = rows[-1]
+                print(f"{s.name:14s} {n} photos #{i} {q['input']:8s} allowed / true light: mean {q['mean']:.3f} / {q['true_mean']:.3f}, tail "
+                      f"{q['tail']:.4f} / {q['true_tail']:.4f}, paper {q['paper']:.3f} / {q['true_paper']:.3f}", flush=True)
+    return rows
+
+
+EXPERIMENTS = {"tolerance": run_tolerance, "ablation": run_ablation, "subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress,
                "materials": run_materials}
 
 
@@ -643,7 +675,7 @@ def main():
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--name", default=None)
     ap.add_argument("--clipped", action="store_true", help="plan: ordinary photos, whose lamps clip")
-    ap.add_argument("--cubes", type=int, default=16, help="elsewhere: number of places")
+    ap.add_argument("--cubes", type=int, default=12, help="elsewhere: number of places")
     ap.add_argument("--steps", type=int, default=6)
     ap.add_argument("--starts", type=int, nargs="+", default=[0, 1], help="plan: which sets of 4 photos to start from")
     ap.add_argument("--strategies", nargs="+", default=["subject", "random", "surface", "response", "look ahead"])

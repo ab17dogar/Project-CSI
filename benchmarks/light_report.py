@@ -241,10 +241,11 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
 
     K, G = b.known.mean(0), b.response.mean(0)
     limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)
-    accuracy, cap = tile_accuracy(T, a, hull, g, limit)
+    tol = tile_accuracy(T, a, hull, g, limit)
+    accuracy = tol.mean
     known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
     for c in range(3):
-        m = consistent_light(T, a, c, limit, accuracy=accuracy, cap=cap)
+        m = consistent_light(T, a, c, limit, tol)
         x = m.simplest(variation(a, hull, g, c))
         dark, bright, x0, x1 = m.extremes(G)
         known[c], best[c] = K[c], K[c] + G @ x
