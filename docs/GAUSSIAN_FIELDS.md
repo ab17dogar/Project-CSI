@@ -293,7 +293,8 @@ relMSE on the inserted objects relative to BSDF sampling, 2 s per render, 8 pair
   does (`uplight`).
 - Clipped captures lose most of the benefit: their lamps are no longer much brighter than
   the walls.
-- K is uncritical from 1 to 8 (`benchmarks/results/kappa`, `kappa_uplight`).
+- K is not critical: from 1 to 8 the error changes by about a third at most, mostly
+  downward (`benchmarks/results/kappa`, `kappa_uplight`).
 
 `benchmarks/field_study.py` produces these numbers. It interleaves the methods within
 each seed because a shared machine's speed drifts: a first version ran each method's

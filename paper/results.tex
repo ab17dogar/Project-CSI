@@ -71,9 +71,9 @@ exposure of the walls, the error of compensated MIS relative to BSDF sampling ri
 a geometric mean of $0.10$ to $0.52$ over the four rooms that we clip. Light sampling
 and high dynamic range capture belong together.
 
-The method is insensitive to $\kappa$ from 1 upward (Table~\ref{tab:kappa}). Larger values are slightly
-better in these rooms; we keep $\kappa=1$, the value that MIS compensation suggests, to
-avoid tuning on our own test scenes.
+The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): between $1$ and $8$ the error changes
+by about a third at most, mostly downward. We keep $\kappa=1$, the value that MIS compensation
+suggests, to avoid tuning on our own test scenes.
 
 \begin{table}[t]\centering\footnotesize
 \caption{Sensitivity to $\kappa$: relMSE relative to BSDF sampling, compensated + tree, HDR, $1.5$\,s per render.}
@@ -126,9 +126,10 @@ the walls (objects at least $45\%$ too dark). Point lights leave spots on glossy
 surfaces that more lights only partly remove. What remains with the field is mostly a brightness bias
 of up to $+10\%$: fusing on a 3\,cm grid enlarges small emitters.
 
-\emph{Clipped input} costs more than the choice between field and environment map: in
+\emph{Clipped input} cancels the advantage of the better lighting model: in
 \emph{Lamps}, \emph{Panels} and \emph{Window} the objects become $24$--$39\%$ too
-dark, whichever model is used.
+dark, whether the field or an environment map lights them, and the two have practically the same error. In
+\emph{Panels} and \emph{Window} that error is larger than what an environment map costs in HDR.
 
 \emph{Relighting the capture} matters for every method. Ignoring the objects' effect leaves
 an RMS error of $0.27$--$0.45$ in the ratio where that effect is visible; the received-light

@@ -18,7 +18,7 @@ its error was $11$ to $44$ times lower where the light sources are small.
 It applies to any representation that stores outgoing radiance on every surface, such as
 neural fields, surfels, or baked radiance caches.
 
-The study also points to a question that better sampling cannot answer. Clipped lamps cost
-more accuracy than any choice of algorithm here, and nothing in a finished render reveals it.
+The study also points to a question that better sampling cannot answer. Clipped lamps leave
+objects up to $39\%$ too dark under every lighting model we tried, and nothing in a finished render reveals it.
 Determining which light a capture is missing, and which photograph would supply it, is a
 problem we intend to address next.
