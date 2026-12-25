@@ -39,7 +39,7 @@ Studies on capture-like rooms (not committed; `capture_rooms.py` regenerates the
 
 | Script | Question | Time on 4 cores |
 |---|---|---|
-| `benchmarks/capture_rooms.py` | path traces furnished rooms from inside and fuses them into Gaussian captures, HDR and clipped, with ground truth for inserted objects | 0.5 min per room; `room_uplight` needs `--spp 1024` (10 min) |
+| `benchmarks/capture_rooms.py` | path traces furnished rooms from inside and fuses them into Gaussian captures, HDR and clipped, with ground truth for inserted objects | 0.5 min per room, 10 min for `room_uplight` |
 | `benchmarks/field_study.py` | which way of finding the capture's light has the least error at equal time, with confidence intervals; takes any scene lit by a `<GaussianField>` | 5 min per scene |
 | `benchmarks/insertion_study.py` | how much of an insertion's error comes from clipping, the lighting model and missing shadows | 5 min per room |
 | `benchmarks/capture_planning.py` | what light a capture is missing, and which photo or exposure to take next | 6 min per room |

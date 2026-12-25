@@ -42,13 +42,15 @@ in \emph{Glow} and in clipped \emph{Lamps}. The light hierarchy is the clearest 
 It has a lower error \emph{per sample} than power selection in every case, but
 evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the number of
 samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($1.75\times$)
-and in two clipped rooms ($1.89\times$, $1.44\times$).
+and in two clipped rooms ($1.89\times$, $1.44\times$). The table shows it with median splits;
+building it with the cost-based splits of Sec.~\ref{sec:method} did not help (geometric mean over the
+nine captures $0.63$, against $0.60$).
 
 \emph{Compensation} improves on standard MIS with power selection in all nine cases, by
 $0.44$--$0.86\times$, each with its interval below $1$, and is the only light-sampling
 method in the table that never loses to BSDF sampling. It improves the light hierarchy even more
 ($0.31$--$0.60\times$), since most selection probabilities no longer need
-evaluating. On top of compensation the hierarchy helps where many small sources are at
+evaluating. On top of compensation the hierarchy helps where small sources are at
 different distances (\emph{Lamps} $0.73\times$, \emph{Panels} $0.87\times$, HDR), and
 costs more than it gains in three of the four clipped captures (up to $1.29\times$).
 Compensated power selection is therefore our recommendation. It is also the simplest
@@ -60,7 +62,8 @@ lamps are the light, it is as good as compensated power selection in three HDR r
 (ratios $1.03$--$1.10$, intervals containing $1$) and better in clipped \emph{Panels}
 ($1.31\times$ in its favour). When the objects see only a bright patch of ceiling
 (\emph{Uplighter}), compensation has half its error ($0.49\times$, $0.44\times$),
-because the patch is not a lamp. Compensation decides from the radiance alone and
+because the patch is not a lamp. It is also lower in clipped \emph{Lamps} and \emph{Window}
+($0.77\times$, $0.90\times$). Compensation decides from the radiance alone and
 needs neither a mask nor a threshold.
 
 \emph{Clipping} removes most of the benefit. With lamps saturated at the
@@ -73,7 +76,7 @@ better in these rooms; we keep $\kappa=1$, the value that MIS compensation sugge
 avoid tuning on our own test scenes.
 
 \begin{table}[t]\centering\footnotesize
-\caption{Sensitivity to $\kappa$: relMSE relative to BSDF sampling, compensated + tree, HDR.}
+\caption{Sensitivity to $\kappa$: relMSE relative to BSDF sampling, compensated + tree, HDR, $1.5$\,s per render.}
 \label{tab:kappa}
 \input{tables/kappa}
 \end{table}

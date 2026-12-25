@@ -1,0 +1,28 @@
+# Paper draft: "Everything Emits"
+
+`main.pdf` is built from these sources:
+
+```bash
+python3 paper/make_figures.py     # tables and figures from benchmarks/results/
+cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
+```
+
+Every number in the tables is generated from committed result files; numbers in the
+text were copied from them. The insertion figure also needs the renders in `captures/`,
+which are not committed (`benchmarks/capture_rooms.py`, then
+`benchmarks/insertion_study.py`).
+
+## Before submission
+
+- [ ] **Trained captures.** All results are on synthetic, unoptimized captures. This decides
+      whether the paper stands ([../docs/CAPTURES.md](../docs/CAPTURES.md)).
+- [ ] **Read the 2025-26 papers in full.** Entries marked "abstract only" in
+      `references.bib` were read through search summaries. Complete their author lists,
+      check every sentence about them, drop the notes.
+- [ ] Authors and their order, agreed with everyone who contributed, and the supervisor's
+      approval.
+- [ ] Move the text into the venue's template and page limit (Eurographics short papers:
+      4 pages).
+- [ ] Rerun the study on a dedicated machine (longer renders, 10 or more seeds).
+- [ ] Disclose the use of AI tools as the venue and the university require.
+- [ ] Archive code and data with a DOI.

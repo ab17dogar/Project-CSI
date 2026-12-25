@@ -43,7 +43,10 @@ Our contributions are:
 emitters; spherical-Gaussian lighting tightens their importance for glossy
 receivers~\cite{Tokuyoshi2024}. Emissive volumes can be sampled along
 lines~\cite{Simon2017}. MIS compensation~\cite{Karlik2019} sharpens one technique to
-account for the others and was demonstrated for environment maps.
+account for the others, in its simplest form by subtracting a constant from a tabulated
+density, and was applied to environment maps and path guiding. We transfer it to a field of
+discrete, overlapping, view-dependent emitters, where it decides which of them are lights at
+all.
 \emph{Gaussians in path tracers.} Volumetric primitives with emission and scattering
 have closed-form transmittance~\cite{Condor2025}; stochastic transparency avoids
 sorting~\cite{Sun2025}; inverse renderers trace paths through

@@ -84,6 +84,7 @@ treat the first Gaussian a camera ray stops at as a white diffuse receiver whose
 normal is the Gaussian's shortest axis, and estimate the light it receives with and
 without the objects, $E_1$ and $E_0$. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
-meet the object cancel. For diffuse receivers the ratio needs no albedo. It includes
+meet the object cancel, and each is the median over five independent renders, which
+suppresses outliers at the price of a small bias. For diffuse receivers the ratio needs no albedo. It includes
 shadows and light reflected by the object, and because $E_0$ and $E_1$ are gathered
 from the field itself it uses the capture's own near-field lighting.

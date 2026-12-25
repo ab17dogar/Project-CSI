@@ -35,6 +35,21 @@ Venue for paper 1: EGSR 2027 (Lugano, 5-7 July; deadline not announced, a third-
 calendar estimates mid-April). The Eurographics short-paper deadline, 22 January 2027,
 is only realistic if stage 6 is finished by about 10 January.
 
+## After paper 1, ranked
+
+1. **Light-aware capture** ([NEW_DIRECTION.md](NEW_DIRECTION.md)). A question nobody seems
+   to have asked, with a feasibility study that works: two well-chosen short exposures cut
+   the error of inserted objects from 31% to 7%, and the bound on the error holds without
+   ground truth. Best chance of a paper with its own identity.
+2. **Compensated sampling beyond Gaussians.** The argument holds wherever every surface
+   stores outgoing radiance: neural fields, surfels, baked radiance caches, lightmaps. Also
+   a mean per region instead of one global mean, for captures that span bright and dark
+   rooms. Natural journal extension of paper 1 (CGF, JCGT).
+3. **How well does a casual capture determine an object's lighting?** The two linear
+   programs in NEW_DIRECTION.md. Theory first, and useful to 1 whatever the answer.
+4. **GPU version.** Stochastic transparency lost on the CPU and may win on a GPU, where
+   sorting is expensive. HPG is co-located with EGSR in 2027.
+
 ---
 
 # The October plan

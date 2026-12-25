@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic rooms, captured as Gaussians, with ground truth for insertion.
 
-    python3 benchmarks/capture_rooms.py                 # all rooms
+    python3 benchmarks/capture_rooms.py                 # all rooms, as in the paper draft
     python3 benchmarks/capture_rooms.py room_lamps --views 60 --voxel 0.03
 
 Small object scenes do not behave like captures: in a capture *every*
@@ -253,7 +253,8 @@ def main():
     ap.add_argument("--views", type=int, default=60)
     ap.add_argument("--view-width", type=int, default=160)
     ap.add_argument("--view-fov", type=float, default=75.0)
-    ap.add_argument("--spp", type=int, default=48, help="per view pixel; voxels average many pixels")
+    ap.add_argument("--spp", type=int, help="per view pixel (default 32, room_uplight 1024: indirect "
+                    "light only, and its noise would pass for bright Gaussians)")
     ap.add_argument("--voxel", type=float, default=0.03, help="Gaussian spacing in metres")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--bin")
@@ -263,11 +264,12 @@ def main():
         d = OUT / name
         d.mkdir(parents=True, exist_ok=True)
         mats, objs, stops = room_parts(name)
+        spp = args.spp or {"room_uplight": 1024}.get(name, 32)
         (d / "room.xml").write_text(scene_xml(mats, objs))
         (d / "truth.xml").write_text(scene_xml(mats + OBJECT_MATERIALS, objs + OBJECTS))
         poses = interior_poses(args.views, args.seed, name)
         views = [render_view(renderer, d / "room.xml", pose, d / f"v{i}", args.view_width, args.view_fov,
-                             args.spp, 7_000_000 + i) for i, pose in enumerate(poses)]
+                             spp, 7_000_000 + i) for i, pose in enumerate(poses)]
         np.savez_compressed(d / "views.npz", **{f"{k}_{i}": v[k].astype(np.float32) if k != "valid" else v[k]
                                                 for i, v in enumerate(views) for k in v})
         info = {}
@@ -279,7 +281,7 @@ def main():
             (d / f"{kind}_empty.xml").write_text(scene_xml("", field))
             lum = g["c"] @ (0.2126, 0.7152, 0.0722)
             info[kind] = {"gaussians": len(lum), "median_radiance": float(np.median(lum)), "max_radiance": float(lum.max())}
-        (d / "capture.json").write_text(json.dumps({**vars(args), "room": name, "exposure_stops": stops, **info,
+        (d / "capture.json").write_text(json.dumps({**vars(args), "spp": spp, "room": name, "exposure_stops": stops, **info,
                                                     "renderer_commit": common.git_commit()}, indent=2, default=str))
         print(name, info, flush=True)
 

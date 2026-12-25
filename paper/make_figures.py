@@ -77,41 +77,48 @@ def fig_sampling():
 
 
 def fig_planning():
+    """For docs/NEW_DIRECTION.md; not part of the paper."""
     views, exposures = table("capture_planning", "views.csv"), table("capture_planning", "exposures.csv")
-    rooms = [r for r in ROOMS if any(v["room"] == r for v in views)]
-    fig, axes = plt.subplots(2, len(rooms), figsize=(7.1, 3.0))
-    styles = [
-        (axes[0], views, "photos", [("random", "Random", MUTED, "-"), ("subject", "More of the subject", ORANGE, "-"),
-                                    ("surface", "Most new surface (oracle)", GREEN, "--"), ("light", "Light-aware (ours)", BLUE, "-")]),
-        (axes[1], exposures, "short_exposures", [("random", "Random", MUTED, "-"), ("clipped pixels", "Most clipped pixels", ORANGE, "-"),
-                                                 ("light", "Light-aware (ours)", BLUE, "-")])]
-    for axs, data, xkey, series in styles:
-        for ax, room in zip(axs, rooms):
+    titles = {**ROOMS, "room_partition": "Partition"}
+    rooms = [r for r in titles if any(v["room"] == r for v in views)]
+    fig = plt.figure(figsize=(7.1, 3.7))
+    rows = [
+        (views, "photos", "number of photos",
+         [("random", "Random (mean and range of 3)", MUTED, "-"), ("subject", "More photos of the subject", ORANGE, "-"),
+          ("surface", "Most new surface (oracle)", GREEN, "--"), ("light", "Light-aware", BLUE, "-")], 0.60, 55),
+        (exposures, "short_exposures", "photos repeated with a short exposure",
+         [("random", "Random (mean and range of 3)", MUTED, "-"), ("clipped pixels", "Most clipped pixels", ORANGE, "-"),
+          ("light", "Light-aware", BLUE, "-")], 0.09, 48)]
+    for data, xkey, xlabel, series, bottom, top in rows:
+        handles = []
+        for c, room in enumerate(rooms):
+            ax = fig.add_axes([0.065 + c * 0.189, bottom, 0.17, 0.29])
             for key, label, color, dash in series:
                 by = defaultdict(list)
                 for r in data:
                     if r["room"] == room and r["strategy"] == key:
                         by[int(r[xkey])].append(100 * float(r["error"]))
                 x = sorted(by)
-                ax.plot(x, [np.mean(by[k]) for k in x], color=color, ls=dash, lw=1.6, marker="o", ms=3, mec="white",
-                        mew=0.4, label=label, zorder=3 if key == "light" else 2)
+                line, = ax.plot(x, [np.mean(by[k]) for k in x], color=color, ls=dash, lw=1.6, label=label,
+                                zorder=3 if key == "light" else 2)
+                if c == 0:
+                    handles.append(line)
                 if key == "random":
                     ax.fill_between(x, [min(by[k]) for k in x], [max(by[k]) for k in x], color=MUTED, alpha=0.15, lw=0)
-            ax.set_ylim(0, None)
+            ax.set_ylim(0, top)
+            ax.set_yticks(range(0, top, 20))
+            ax.set_xticks([4, 8, 12] if xkey == "photos" else range(6))
             ax.grid(axis="y", color=GRID, lw=0.5)
             ax.tick_params(length=0)
-    for ax, room in zip(axes[0], rooms):
-        ax.set_title(ROOMS[room], fontsize=7.5, loc="left")
-        ax.set_xlabel("photos")
-    for ax in axes[1]:
-        ax.set_xlabel("photos repeated with a short exposure")
-        ax.set_xticks(range(6))
-    for ax, t in ((axes[0][0], "object error (%)"), (axes[1][0], "object error (%)")):
-        ax.set_ylabel(t)
-    for row, ax in enumerate((axes[0][-1], axes[1][-1])):
-        ax.legend(frameon=False, fontsize=5.8, handlelength=1.6, loc="upper right", borderpad=0, labelspacing=0.25)
-    fig.tight_layout(pad=0.4, w_pad=0.8, h_pad=1.0)
-    fig.savefig(FIG / "planning.pdf")
+            ax.set_title(titles[room], fontsize=7.5, loc="left", pad=3)
+            if c:
+                ax.set_yticklabels([])
+            else:
+                ax.set_ylabel("error of the objects (%)")
+        fig.text(0.53, bottom - 0.085, xlabel, ha="center", fontsize=7, color=INK_2)
+        fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.055, bottom + 0.325), ncols=len(handles),
+                   frameon=False, fontsize=6.8, handlelength=2.2, columnspacing=1.6, borderpad=0)
+    fig.savefig(FIG / "planning.png", dpi=220)
 
 
 def fig_insertion():

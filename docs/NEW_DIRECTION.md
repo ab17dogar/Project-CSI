@@ -51,7 +51,58 @@ For planning, the same quantity is split by direction: a candidate photo is
 worth the response-weighted unknown light it would look at, and a candidate short
 exposure is worth the response-weighted clipped surface it would resolve.
 
-@@RESULTS@@
+## Feasibility experiment
+
+`benchmarks/capture_planning.py`, five synthetic rooms, numbers in
+`benchmarks/results/capture_planning/`. Error is the mean absolute error of the inserted
+objects' appearance relative to a capture made from all 84 photos.
+
+![Error of the inserted objects against photos taken](../paper/figures/planning.png)
+
+**Which photo next.** Start: 4 photos of the table. Mean error over the five rooms:
+
+| Photos added | 0 | 1 | 2 | 4 | 6 | 10 |
+|---|---:|---:|---:|---:|---:|---:|
+| more photos of the subject | 38% | 36% | 30% | 28% | 26% | 25% |
+| random (3 runs) | 38% | 34% | 27% | 16% | 13% | 7% |
+| most new surface, an *oracle* that knows what each photo will show | 38% | 20% | 17% | 13% | 6% | 3% |
+| **light-aware** | 38% | 20% | **12%** | **8%** | **5%** | 4% |
+
+- Photographing the subject more, which is what people do, barely helps.
+- Light-aware choice needs no knowledge of unseen geometry and matches or beats the oracle that has
+  it, most clearly for 2 to 4 photos. It is not better at every step: in `room_uplight`
+  the oracle's first photo is the better one, and after ten photos it is slightly ahead
+  (2% against 4%).
+- `room_partition` hides a cluttered store room from the objects. The oracle spends
+  photos there; light-aware choice does not (8 photos to reach 10% error, against 9). The
+  difference is smaller than hoped.
+
+**Which photos to repeat with a short exposure.** All photos taken, exposed for the walls:
+
+| Short exposures added | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|---:|
+| random (3 runs) | 31% | 23% | 21% | 20% | 19% | 16% |
+| photos with the most clipped pixels | 31% | 22% | 15% | 13% | 11% | 10% |
+| **light-aware** | 31% | 15% | **7%** | **5%** | **3%** | **3%** |
+
+Two short exposures chosen for their effect on the object do more than five chosen by how
+much they clip. The gain comes from the rooms with several sources (`room_lamps`,
+`room_panels`); with one window, or one bright patch, counting clipped pixels finds the
+same photo. This is the stronger half of the idea, and nobody seems to have asked the
+question.
+
+**Does the bound hold?** Yes: the interval holds the true appearance for 99% of
+object regions on average over every room, strategy and step, 93% in the worst case (with 5%
+tolerance for render noise). U correlates with the true error at 0.91-0.97 within each
+room, without ground truth.
+
+**Is it tight?** For clipping it is 1.6 times the light really missing (median over the
+steps with more than 5% error). For unseen directions it is about 120 times: anything could be out there,
+including the brightest lamp in the building. U says *how much* of the
+light is unknown and not how bright it is, so its scale differs between rooms.
+
+These rooms are Lambertian, noise is low, and photos are fused with exact depth. It
+shows that the idea works in principle, nothing more.
 
 ## The open theory question: a dark room cannot hide a bright lamp
 
