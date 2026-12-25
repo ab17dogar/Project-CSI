@@ -32,6 +32,8 @@ import csv
 import json
 import math
 import subprocess
+import tempfile
+from pathlib import Path
 
 import numpy as np
 
@@ -89,15 +91,16 @@ class room:
             np.savez(cache, **{f"{k}_{i}": v[k] for i, v in enumerate(views) for k in v})
         z = np.load(cache)
         self.views = [{k: z[f"{k}_{i}"] for k in keys} for i in range(len(self.poses))]
-        write_unit_hdr(self.dir / "unit.hdr")
+        if not (self.dir / "unit.hdr").is_file():
+            write_unit_hdr(self.dir / "unit.hdr")
         # Which pixels show the objects, and their response to each direction:
         # a cosine lobe around the normal plus a glossy lobe around the mirror
         # direction. Rough, and all the planner needs.
-        g = self.dir / "g"
-        (self.dir / "bare.xml").write_text(scene_xml(OBJECT_MATERIALS, OBJECTS))
-        subprocess.run([str(x) for x in (renderer, "--scene", self.dir / "bare.xml", "--samples", 1, "--quiet", "--no-denoise",
-                                         "--out", f"{g}.png", "--geometry-out", g)], check=True, capture_output=True)
-        depth, normal = read_pfm(f"{g}_depth.pfm")[..., 0], read_pfm(f"{g}_normal.pfm")
+        with tempfile.TemporaryDirectory(dir=self.dir) as tmp:  # several experiments may share a room
+            (Path(tmp) / "bare.xml").write_text(scene_xml(OBJECT_MATERIALS, OBJECTS))
+            subprocess.run([str(x) for x in (renderer, "--scene", f"{tmp}/bare.xml", "--samples", 1, "--quiet", "--no-denoise",
+                                             "--out", f"{tmp}/g.png", "--geometry-out", f"{tmp}/g")], check=True, capture_output=True)
+            depth, normal = read_pfm(f"{tmp}/g_depth.pfm")[..., 0], read_pfm(f"{tmp}/g_normal.pfm")
         self.mask = depth > 0
         N = normal[self.mask]
         view = np.array(CAMERA[1]) - np.array(CAMERA[0])

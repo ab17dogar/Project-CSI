@@ -90,4 +90,8 @@ bool gather_camera(const world &scene, const unknown_light &u, const ray &r,
 bool reference_camera(const world &with, const world &without, const ray &camera_ray, int max_depth,
                       color &sum);
 
+// The same for a white diffuse surface at p (normal n) in the room: adds one
+// sample of its radiance, irradiance / pi.
+void reference_receiver(const world &room, const point3 &p, const vec3 &n, color &sum);
+
 #endif

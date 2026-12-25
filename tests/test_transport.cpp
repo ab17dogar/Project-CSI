@@ -380,3 +380,31 @@ TEST(transport_unseen_space_on_a_finer_grid) {
   }
   CHECK(sum > 0.5, "the space above the floor is crossed");
 }
+
+// The reference for a receiver: a white diffuse sphere, tiny, seen from above.
+TEST(transport_reference_receiver_matches_a_white_object) {
+  const auto room = [&](std::shared_ptr<hittable> object) {
+    auto w = th::make_world(12);
+    const auto grey = std::make_shared<lambertian>(color(0.6, 0.6, 0.6));
+    w->objects.push_back(std::make_shared<quad>(point3(-2, 0, -2), vec3(0, 0, 4), vec3(4, 0, 0), grey));
+    w->objects.push_back(std::make_shared<quad>(point3(-2, 0, -2), vec3(4, 0, 0), vec3(0, 3, 0), grey));
+    w->objects.push_back(std::make_shared<quad>(point3(0.4, 2.0, 0.4), vec3(0.5, 0, 0), vec3(0, 0, 0.5),
+                                                std::make_shared<emissive>(color(9, 9, 9), 1.0)));
+    if (object)
+      w->objects.push_back(object);
+    w->prepare();
+    return w;
+  };
+  const point3 c(0.1, 0.6, -0.2);
+  const auto empty = room(nullptr);
+  const auto with = room(std::make_shared<sphere>(c, 1e-3, std::make_shared<lambertian>(color(1, 1, 1))));
+  const int n = 60000;
+  color a(0, 0, 0), b(0, 0, 0);
+  for (int i = 0; i < n; ++i) {
+    seed_thread_rng(static_cast<uint64_t>(i), 4, 1);
+    reference_receiver(*empty, c + vec3(0, 1e-3, 0), vec3(0, 1, 0), a);
+    CHECK(reference_camera(*with, *empty, ray(c + vec3(0, 1, 0), vec3(0, -1, 0)), 8, b), "the ray meets the sphere");
+  }
+  CHECK(a[0] > 0.0, "some light arrives");
+  CHECK_NEAR(a[0] / n, b[0] / n, 0.02 * a[0] / n, "the same light");
+}

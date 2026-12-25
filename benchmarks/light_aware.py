@@ -22,8 +22,9 @@ import numpy as np
 
 import common
 from capture_planning import room as photo_room
-from capture_rooms import CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, read_pfm, scene_xml, write_ply
-from light_bounds import LUM, carver, clusters, consistent_light, make_tiles, run_transport
+from capture_rooms import CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply, write_room
+from light_bounds import (BINARY, LUM, carver, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, variation,
+                          with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.45
 LIMIT = 200.0  # radiance no unknown source exceeds; only matters where no captured surface looks
@@ -127,27 +128,56 @@ def lamp_scale(g, views, poses, spacing, reach, fov, bright=3.0, sigma=0.62, opa
     return factor
 
 
+PAPER_AT = (0.0, 0.7505, 0.05)  # on the table, where the objects will stand
+
+
+def paper_radiance(name, spp):
+    """One extra photo: the room with a sheet of A4 on the table."""
+    cache = OUT / name / "planning" / "paper.npy"
+    if not cache.is_file():
+        (x, y, z), w, h = PAPER_AT, 0.21, 0.297
+        text = (OUT / name / "room.xml").read_text()
+        text = text.replace("</Materials>", '<Lambertian name="paper"><Color r="0.85" g="0.85" b="0.85"/></Lambertian>\n</Materials>')
+        text = text.replace("</Objects>", quad((x - w / 2, y, z - h / 2), (0, 0, h), (w, 0, 0), "paper") + "\n</Objects>")
+        xml = OUT / name / "paper.xml"
+        xml.write_text(text)
+        v = render_view(common.find_renderer(None), xml, ((0.35, 1.4, 0.9), PAPER_AT), OUT / name / "planning" / "paper", 160, 40, spp, 77)
+        on = v["valid"] & (np.abs(v["p"] - PAPER_AT) < (0.45 * w, 2e-3, 0.45 * h)).all(-1)
+        np.save(cache, v["rgb"][on].mean(0))
+    return np.load(cache)
+
+
 class study:
-    def __init__(self, name, threads=1, tag=""):
+    """A room, photos of it, and the objects to insert."""
+
+    def __init__(self, name, threads=1, tag="", chrome=False):
         self.name, self.threads = name, threads
+        if not (OUT / name / "capture.json").is_file():
+            write_room(name)
         self.dir = OUT / name / f"light{tag}"
         self.dir.mkdir(parents=True, exist_ok=True)
         r = photo_room(name, common.find_renderer(None), 0.1)
         self.views, self.poses, self.white, self.sees, self.n_subject = r.views, r.poses, r.white, r.sees, r.n_orbit
+        self.paper = paper_radiance(name, {"room_uplight": 4096}.get(name, 512))
+        # chrome: the metal ball polished to a mirror.
+        self.materials = OBJECT_MATERIALS.replace('<Roughness value="0.25"/>', '<Roughness value="0.04"/>') if chrome else OBJECT_MATERIALS
+        truth_xml = OUT / name / ("truth_chrome.xml" if chrome else "truth.xml")
+        if chrome:
+            truth_xml.write_text((OUT / name / "truth.xml").read_text().replace(OBJECT_MATERIALS, self.materials))
         self.rows, self.owner = object_rows(self.dir)
         self.names = list(OBJECTS_AT)
         # What a perfect capture would give.
-        ref = self.dir / "truth_reference.f32"
+        ref = OUT / name / "planning" / f"{truth_xml.stem}_reference.f32"
         if not ref.is_file():
             self.rows.astype("<i4").tofile(self.dir / "rows.i32")
-            subprocess.run([str(x) for x in (common.ROOT / "build" / "light_transport", "--reference", OUT / name / "room.xml", "--scene",
-                                             OUT / name / "truth.xml", "--rows", self.dir / "rows.i32", "--spp", 512, "--threads", 4,
-                                             "--out", self.dir / "truth")], check=True)
+            subprocess.run([str(x) for x in (BINARY, "--reference", OUT / name / "room.xml", "--scene",
+                                             truth_xml, "--rows", self.dir / "rows.i32", "--spp", 1024, "--threads", 4,
+                                             "--out", str(ref)[:-len("_reference.f32")])], check=True)
         self.truth = np.fromfile(ref, "<f4").reshape(-1, 3).astype(float)
         self.weight = np.bincount(self.rows[self.rows >= 0]).astype(float)
         p = np.concatenate([v["p"][v["valid"]] for v in self.views])
         self.carver = carver(p.min(0), p.max(0))
-        cache = self.dir / "carved.npz"
+        cache = OUT / name / "planning" / "carved.npz"
         if not cache.is_file():
             np.savez_compressed(cache, seen=np.stack([self.carver.photo(v["eye"], v["p"][v["valid"]]) for v in self.views]))
         self.carved = np.load(cache)["seen"]
@@ -157,11 +187,16 @@ class study:
         return np.stack([np.average(x[self.owner == k], axis=0, weights=self.weight[self.owner == k])
                          for k in range(len(self.names))])
 
-    def capture(self, photos, clipped=False, short=()):
+    def capture(self, photos, clipped=False, short=(), error=0.0):
         """The photos fused into Gaussians. clipped: ordinary photos, whose
         radiance saturates; those in `short` were repeated with a short
-        exposure."""
+        exposure. error: standard deviation of each photo's exposure, and
+        half of it per pixel."""
         vs = [self.views[i] for i in photos]
+        if error:
+            rng = np.random.default_rng(11)
+            vs = [{**v, "rgb": v["rgb"] * np.exp(rng.normal(0, error)) * np.maximum(1 + rng.normal(0, error / 2, v["rgb"].shape), 0)}
+                  for v in vs]
         g = fuse(vs, VOXEL)
         rgb = np.concatenate([v["rgb"][v["valid"]] for v in vs])
         n, inv = len(g["p"]), g["inv"]
@@ -179,43 +214,47 @@ class study:
         g["c"] = g["c"] * lamp_scale(g, vs, [self.poses[i] for i in photos], VOXEL, 3.5 * VOXEL, 75.0)[:, None]
         return g
 
-    def simulate(self, g, photos, rays=1024, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1):
+    def simulate(self, g, photos, rays=1024, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0):
         write_ply(self.dir / f"{label}.ply", g, VOXEL)
         field = f'<GaussianField file="{label}.ply"/>'
         (self.dir / f"{label}.xml").write_text(scene_xml("", field))
-        (self.dir / f"{label}_objects.xml").write_text(scene_xml(OBJECT_MATERIALS, field + OBJECTS))
+        (self.dir / f"{label}_objects.xml").write_text(scene_xml(self.materials, field + OBJECTS))
         eyes = np.array([self.views[i]["eye"] for i in photos])
         hull = (np.minimum(g["p"].min(0), eyes.min(0)) - hull_margin, np.maximum(g["p"].max(0), eyes.max(0)) + hull_margin)
         n = np.maximum(1, np.round((hull[1] - hull[0]) / cell)).astype(int)
         refine = int(np.ceil(cell / self.carver.fine))
         unseen = self.carver.unseen(self.carved[list(photos)].any(0), *hull, n * refine)
-        T = make_tiles(g, g["share"], VOXEL, size=tile)
+        T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile), self.paper * paper, PAPER_AT)
         cl = clusters(g["p"], g["share"], 3.5 * VOXEL)
         work = self.dir / label
         work.mkdir(exist_ok=True)
         a, b = run_transport(self.dir / f"{label}.xml", work, hull, cell, T, self.dir / f"{label}_objects.xml", self.rows, cl,
                              g["share"], unseen, refine, rays=rays, light_samples=64, spp=spp, threads=self.threads, seed=seed)
-        return {"tiles": T, "a": a, "b": b, "hull": hull, "photos": list(photos), "g": g}
+        return {"tiles": T, "a": a, "b": b, "hull": hull, "photos": list(photos), "g": g, "clusters": cl, "unseen": unseen,
+                "refine": refine, "short": list(short), "pixels": [int(self.views[i]["valid"].sum()) for i in photos]}
 
-    def fit(self, st, channels=(0, 1, 2), slack=0.1, intervals="objects", **kw):
-        """Known light only, best fit and intervals, relative numbers left to
-        the caller. intervals: None, "objects" (mean over each object) or
-        "rows" (every block of pixels)."""
-        b = st["b"]
-        out = {"known": b.known.copy(), "best": b.known.copy(), "models": {}}
-        groups = {"objects": len(self.names), "rows": len(self.owner), None: 0}[intervals]
-        lo, hi = np.zeros((groups, 3)), np.zeros((groups, 3))
-        for c in channels:
-            m = consistent_light(st["tiles"], st["a"], c, LIMIT, slack=slack, **kw)
-            out["models"][c] = m
-            out["best"][:, c] = b.known[:, c] + b.response[:, c] @ m.x
-            G = self.per_object(b.response[:, c]) if intervals == "objects" else b.response[:, c]
-            K = self.per_object(b.known[:, c]) if intervals == "objects" else b.known[:, c]
-            for k in range(groups):
-                l, h, xl, xh = m.extremes(G[k])
-                lo[k, c], hi[k, c] = K[k] + l, K[k] + h
-                out.setdefault("adversary", {})[(k, c)] = (xl, xh)
-        out["lo"], out["hi"] = lo, hi
+    def light(self, st, paper=True, channel=1, certify=True, **kw):
+        """The objects under the light consistent with the tiles, per object,
+        relative to what a perfect capture gives. The certificate [lo, hi] is
+        widened by the capture's own accuracy: known light has errors too."""
+        a, b, T, c = st["a"], st["b"], st["tiles"], channel
+        t = self.per_object(self.truth[:, c])
+        K, G = self.per_object(b.known[:, c]), self.per_object(b.response[:, c])
+        limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
+        if ("accuracy", c) not in st:
+            st["accuracy", c] = tile_accuracy(T, a, st["hull"], st["g"], limit, c)
+        accuracy, cap = st["accuracy", c]
+        m = consistent_light(T, a, c, limit, accuracy=accuracy, cap=cap, use=None if paper else ~T.known, **kw)
+        m.simplest(variation(a, st["hull"], st["g"], c))
+        w = self.weight
+        out = {"model": m, "accuracy": accuracy, "cap": cap, "known": K / t, "estimate": (K + G @ m.x) / t, "K": K, "G": G, "truth": t}
+        for key, x in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ m.x)):
+            out[key] = self.per_object(np.abs(x - self.truth[:, c])) / t
+        if certify:
+            e = [m.extremes(g) for g in G]
+            out["lo"] = np.array([K[k] + v[0] for k, v in enumerate(e)]) / t * (1 - accuracy)
+            out["hi"] = np.array([K[k] + v[1] for k, v in enumerate(e)]) / t * (1 + accuracy)
+            out["worst"] = [(v[2], v[3]) for v in e]
         return out
 
 
@@ -223,70 +262,340 @@ class study:
 # Experiments
 # --------------------------------------------------------------------------
 
-def score(s, f, truth=None):
-    """Per object: brightness relative to a perfect capture's, and the error
-    of the blocks of pixels, for known light only and for the best fit; and
-    the certified interval, widened by the capture's own error (the mean
-    misfit of the tiles), which missing light does not include."""
-    t, w = (s.truth if truth is None else truth) @ LUM, s.weight
-    mis = float(np.mean([m.misfit / m.n for m in f["models"].values()]))
-    out = []
-    for k, name in enumerate(s.names):
-        m = s.owner == k
-        total = np.sum((t * w)[m])
-        r = {"object": name, "misfit": mis}
-        for key in ("known", "best"):
-            x = f[key] @ LUM
-            r[key] = np.sum((x * w)[m]) / total
-            r[f"{key}_blocks"] = np.sum((np.abs(x - t) * w)[m]) / total
-        if len(f["lo"]) == len(s.names):
-            lo, hi = f["lo"][k] @ LUM * (1 - mis), f["hi"][k] @ LUM * (1 + mis)
-            mean = total / w[m].sum()
-            r.update(lo=lo / mean, hi=hi / mean, holds=int(lo <= mean <= hi))
-        elif len(f["lo"]) == len(s.owner):
-            lo, hi = f["lo"][m] @ LUM * (1 - mis), f["hi"][m] @ LUM * (1 + mis)
-            r.update(width=np.sum((hi - lo) * w[m]) / total, holds=float(np.mean((lo <= t[m]) & (t[m] <= hi))))
-        out.append(r)
-    return out
-
-
 def subject_sets(s, n, repeats, seed=0):
     """Photos of the subject: n of them, evenly spread around it."""
     k = s.n_subject
     order = np.argsort([np.arctan2(p[0][2], p[0][0]) for p in s.poses[:k]])
-    rng = np.random.default_rng(seed)
-    return [sorted(order[(np.arange(n) * k / n + rng.uniform(0, k)).astype(int) % k].tolist()) for _ in range(repeats)]
+    out = []
+    for i in range(repeats):
+        start = (i * 7 + seed) % k
+        out.append(sorted(order[(np.round(np.arange(n) * k / n).astype(int) + start) % k].tolist()))
+    return out
+
+
+def table(s, r, **key):
+    return [{"room": s.name, **key, "object": name, "accuracy": r["accuracy"],
+             **{q: r[q][k] for q in ("known", "estimate", "known_blocks", "estimate_blocks", "lo", "hi") if q in r},
+             **({"holds": int(r["lo"][k] <= 1 <= r["hi"][k])} if "lo" in r else {})} for k, name in enumerate(s.names)]
+
+
+def show(rows, head):
+    print(head + " | ".join(f"{r['object']} {r['known']:.2f} -> {r['estimate']:.2f}" +
+                            (f" [{r['lo']:.2f}, {r['hi']:.2f}]{'' if r['holds'] else ' MISSES'}" if "lo" in r else "") for r in rows), flush=True)
 
 
 def run_subject(s, args):
+    """E1: what do the walls add to a few photos of the subject?"""
     rows = []
     cases = [(n, i, p) for n, reps in ((2, 3), (4, 3), (8, 2), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))]
-    cases.append(("all", 0, list(range(len(s.views)))))
+    cases.append((len(s.views), 0, list(range(len(s.views)))))
     for n, i, photos in cases:
         for clipped in (False, True):
             st = s.simulate(s.capture(photos, clipped), photos)
-            f = s.fit(st, slack=args.slack)
-            for r in score(s, f):
-                rows.append({"room": s.name, "photos": n, "set": i, "input": "clipped" if clipped else "hdr", "slack": args.slack, **r})
-            g = [r for r in rows[-3:]]
-            print(f"{s.name:14s} {str(n):>3s} photos #{i} {'clipped' if clipped else 'hdr':8s}" + " | ".join(
-                f"{r['object']} {r['known']:.2f} -> {r['best']:.2f} [{r['lo']:.2f}, {r['hi']:.2f}]{'' if r['holds'] else ' MISSES'}" for r in g), flush=True)
+            for paper in (False, True):
+                r = table(s, s.light(st, paper), photos=n, set=i, input="clipped" if clipped else "hdr", paper=int(paper))
+                rows += r
+                show(r, f"{s.name:14s} {n:3d} photos #{i} {'clipped' if clipped else 'hdr':8s}{'paper' if paper else '':6s}{r[0]['accuracy']:.3f}  ")
     return rows
+
+
+# --------------------------------------------------------------------------
+# Which photo next?
+# --------------------------------------------------------------------------
+
+def unknown_points(st, seed=0):
+    """Points standing for each unknown: on its hull patch, in the unseen
+    cells of its voxel, on its clipped surface. Returns points and owners."""
+    a, (lo, hi), rng = st["a"], st["hull"], np.random.default_rng(seed)
+    n = np.array(a.grid)
+    size = (hi - lo) / n
+    P, owner = [], []
+    offset = 0
+    for f in range(6):
+        ax = f // 2
+        b, c = (ax + 1) % 3, (ax + 2) % 3
+        v, u = np.meshgrid(np.arange(n[c]), np.arange(n[b]), indexing="ij")
+        for du in (0.25, 0.75):
+            for dv in (0.25, 0.75):
+                q = np.empty((u.size, 3))
+                q[:, ax] = (hi if f % 2 else lo)[ax]
+                q[:, b] = lo[b] + (u.ravel() + du) * size[b]
+                q[:, c] = lo[c] + (v.ravel() + dv) * size[c]
+                P.append(q)
+                owner.append(offset + np.arange(u.size))
+        offset += u.size
+    m = n * st["refine"]
+    cell = np.nonzero(st["unseen"])[0]
+    i = np.stack([cell % m[0], cell // m[0] % m[1], cell // (m[0] * m[1])], 1)
+    v = i // st["refine"]
+    P.append(lo + (i + 0.5) * (hi - lo) / m)
+    owner.append(offset + (v[:, 2] * n[1] + v[:, 1]) * n[0] + v[:, 0])
+    offset += a.voxels
+    k = np.nonzero(st["clusters"] >= 0)[0]
+    P.append(st["g"]["p"][k])
+    owner.append(offset + st["clusters"][k])
+    P, owner = np.concatenate(P), np.concatenate(owner)
+    # At most 12 points each.
+    order = np.lexsort((rng.random(len(P)), owner))
+    rank = np.arange(len(P)) - np.searchsorted(owner[order], owner[order])
+    keep = order[rank < 12]
+    return P[keep], owner[keep]
+
+
+def seen_share(s, st, poses):
+    """(poses, unknowns): share of each unknown that a photo from the pose
+    would show, as far as the current capture can tell: inside the picture
+    and not behind a captured surface."""
+    P, owner = unknown_points(st)
+    X = st["a"].response.shape[1]
+    total = np.maximum(np.bincount(owner, minlength=X), 1)
+    c = s.carver
+    solid = np.zeros(c.shape, bool)
+    i = np.floor((st["g"]["p"] - c.lo) / c.fine).astype(int)
+    i = i[((i >= 0) & (i < c.shape)).all(1)]
+    solid[i[:, 0], i[:, 1], i[:, 2]] = True
+    out = np.zeros((len(poses), X))
+    for v, pose in enumerate(poses):
+        ok = np.nonzero(s.sees(pose, P))[0]
+        e = np.asarray(pose[0], float)
+        d = P[ok] - e
+        r = np.linalg.norm(d, axis=1)
+        t = np.arange(0.2, r.max(initial=0.0), 0.5 * c.fine)
+        q = np.floor((e + d[:, None] / r[:, None, None] * t[None, :, None] - c.lo) / c.fine).astype(int)
+        q = np.clip(q, 0, np.array(c.shape) - 1)
+        blocked = (solid[q[..., 0], q[..., 1], q[..., 2]] & (t[None] < r[:, None] - 0.3)).any(1)
+        out[v] = np.bincount(owner[ok[~blocked]], minlength=X) / total
+    return out
+
+
+def new_surface(s, photos, v):
+    """Oracle for the reconstruction baseline: how much surface not in the
+    photos yet does photo v show?"""
+    key = lambda i: np.unique(np.floor(s.views[i]["p"][s.views[i]["valid"]] / 0.1).astype(np.int64) @ np.array([1, 1000, 1000000]))
+    have = np.unique(np.concatenate([key(i) for i in photos]))
+    return len(np.setdiff1d(key(v), have))
+
+
+def worst_case(r):
+    """Per unknown: how far the darkest and the brightest consistent light
+    differ there, in what they do to the objects (relative to their estimate)."""
+    base = r["K"] + r["G"] @ r["model"].x
+    return sum(r["G"][k] * np.abs(hi - lo) / base[k] for k, (lo, hi) in enumerate(r["worst"]))
+
+
+def cluster_share(st):
+    """(photos, unknowns): share of each clipped surface that a photo shows."""
+    a, g, cl = st["a"], st["g"], st["clusters"]
+    out = np.zeros((len(st["photos"]), a.response.shape[1]))
+    total = np.maximum(np.bincount(cl[cl >= 0], minlength=a.clusters), 1)
+    start = 0
+    for i, n in enumerate(st["pixels"]):
+        k = np.unique(g["inv"][start:start + n])
+        start += n
+        k = k[cl[k] >= 0]
+        out[i, a.patches + a.voxels:] = np.bincount(cl[k], minlength=a.clusters) / total
+    return out
+
+
+def looseness(r, revealed=None):
+    """Mean log(hi / lo) over the objects, if those unknowns were known."""
+    total = 0.0
+    for K, g in zip(r["K"], r["G"]):
+        lo, hi = r["model"].extremes(g, revealed)[:2]
+        total += np.log((K + hi) / (K + lo))
+    return total / len(r["K"])
+
+
+def next_action(s, st, r, strategy, rng, order, clipped):
+    """("photo", pose) or ("short", photo already taken): what to do next."""
+    rest = [v for v in range(len(s.poses)) if v not in st["photos"]]
+    if strategy == "random":
+        return "photo", int(rng.choice(rest))
+    if strategy == "subject":
+        return "photo", next(v for v in order if v not in st["photos"])
+    if strategy == "bracket" and st["photos"][-1] not in st["short"] and len(st["photos"]) > 4:
+        return "short", st["photos"][-1]  # every new photo in two exposures
+    if strategy in ("surface", "bracket"):
+        return "photo", max(rest, key=lambda v: new_surface(s, st["photos"], v))
+    actions, share = [("photo", v) for v in rest], seen_share(s, st, [s.poses[v] for v in rest])
+    share[:, st["a"].patches + st["a"].voxels:] = 0  # a normal photo does not resolve what clipped
+    if clipped:
+        again = [k for k, v in enumerate(st["photos"]) if v not in st["short"]]
+        actions += [("short", st["photos"][k]) for k in again]
+        share = np.concatenate([share, cluster_share(st)[again]])
+    if strategy == "response":  # where light would matter, whatever the walls say
+        return actions[int(np.argmax(share @ (r["G"] / r["K"][:, None]).sum(0)))]
+    score = share @ worst_case(r)
+    if strategy == "worst case":
+        return actions[int(np.argmax(score))]
+    best = np.argsort(-score)[:10]  # look ahead: the worst case moves elsewhere
+    return actions[min(best, key=lambda k: looseness(r, np.nonzero((share[k] > 0.5) & (r["model"].limit > 0))[0]))]
+
+
+def run_plan(s, args):
+    """E2: start from 4 photos of the subject and a sheet of paper, add one
+    photo at a time. With --clipped, repeating a photo with a short exposure
+    is an alternative to a new photo."""
+    rows = []
+    for start in range(args.starts):
+        first = subject_sets(s, 4, start + 1)[start]
+        st0 = s.simulate(s.capture(first, args.clipped), first)
+        r0 = s.light(st0)
+        for strategy in args.strategies:
+            rng = np.random.default_rng([start, 5])
+            order = subject_sets(s, 24, 1)[0]
+            order = [order[(k * 7 + 3 * start) % 24] for k in range(24)]
+            st, r = st0, r0
+            for step in range(args.steps + 1):
+                kind, v = "start", -1
+                if step:
+                    kind, v = next_action(s, st, r, strategy, rng, order, args.clipped)
+                    photos, short = st["photos"] + [v] * (kind == "photo"), st["short"] + [v] * (kind == "short")
+                    st = s.simulate(s.capture(photos, args.clipped, short), photos, short=short)
+                    r = s.light(st)
+                q = table(s, r, start=start, strategy=strategy, added=step, action=kind, pose=v, input="clipped" if args.clipped else "hdr")
+                rows += q
+                show(q, f"{s.name[5:]:9s} #{start} {strategy:10s} +{step} {kind:5s} {v:2d} {r['accuracy']:.3f}  ")
+    return rows
+
+
+# --------------------------------------------------------------------------
+# Elsewhere, and when the assumptions break
+# --------------------------------------------------------------------------
+
+def mixed_set(s, extra):
+    """4 photos of the subject and `extra` from all over the room."""
+    n = len(s.poses) - s.n_subject
+    return subject_sets(s, 4, 1)[0] + [s.n_subject + (7 * k + 3) % n for k in range(extra)]
+
+
+def cubes(s, photos, n, seed=2, half=0.1):
+    """Places for a white matte cube in space the photos looked through: its
+    faces as tiles of 4 receivers, 6 per cube."""
+    rng, c = np.random.default_rng(seed), s.carver
+    seen = s.carved[list(photos)].any(0)
+    lo, hi = np.array((-2.6, 0.2, -2.1)), np.array((2.6, 2.3, 2.1))
+    places = []
+    while len(places) < n:
+        p = rng.uniform(lo, hi)
+        a, b = (np.floor((p + d - c.lo) / c.fine).astype(int) for d in (-1.3 * half, 1.3 * half))
+        if seen[a[0]:b[0] + 1, a[1]:b[1] + 1, a[2]:b[2] + 1].all() and all(np.linalg.norm(p - q) > 0.5 for q in places):
+            places.append(p)
+    r, normal = [], []
+    for p in places:
+        for axis in range(3):
+            for sign in (-1, 1):
+                d = np.zeros(3)
+                d[axis] = sign
+                u, v = np.roll(d, 1), np.roll(d, 2)
+                r += [np.concatenate([p + half * d + 0.5 * half * (i * u + j * v), d]) for i in (-1, 1) for j in (-1, 1)]
+                normal.append(d)
+    k = len(normal)
+    return np.array(places), tiles(np.array(r, np.float32), 4, np.ones((k, 3)), np.arange(k), np.zeros(k, bool), np.repeat(places, 6, 0),
+                                   np.array(normal))
+
+
+def run_elsewhere(s, args):
+    """E3: objects anywhere in the room, the sheet of paper on the table."""
+    rows = []
+    for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8)):
+        places, C = cubes(s, photos, args.cubes)
+        recv = s.dir / "cubes.f32"
+        C.receivers.astype("<f4").tofile(recv)
+        subprocess.run([str(x) for x in (BINARY, "--reference", OUT / s.name / "room.xml", "--receivers", recv, "--spp", 8192,
+                                         "--threads", s.threads, "--out", s.dir / "cubes")], check=True)
+        truth = np.fromfile(s.dir / "cubes_reference.f32", "<f4").reshape(args.cubes, -1, 3).mean(1)[:, 1]
+        for clipped in (False, True):
+            st = s.simulate(s.capture(photos, clipped), photos, spp=16)
+            work = s.dir / "cubes_state"
+            work.mkdir(exist_ok=True)
+            b, _ = run_transport(s.dir / "state.xml", work, st["hull"], CELL, C, cluster=st["clusters"], share=st["g"]["share"],
+                                 unseen=st["unseen"], refine=st["refine"], rays=1024, light_samples=64, threads=s.threads)
+            K, G = b.known[:, 1].reshape(args.cubes, 6).mean(1), b.response.reshape(args.cubes, 6, -1).mean(1)
+            for paper in (False, True):
+                r = s.light(st, paper, certify=False)
+                m, acc = r["model"], r["accuracy"]
+                for k in range(args.cubes):
+                    lo, hi = m.extremes(G[k])[:2]
+                    q = {"room": s.name, "photos": len(photos), "input": "clipped" if clipped else "hdr", "paper": int(paper), "cube": k,
+                         "distance": np.linalg.norm(places[k] - PAPER_AT), "accuracy": acc, "known": K[k] / truth[k],
+                         "estimate": (K[k] + G[k] @ m.x) / truth[k], "lo": (K[k] + lo) / truth[k] * (1 - acc), "hi": (K[k] + hi) / truth[k] * (1 + acc)}
+                    rows.append({**q, "holds": int(q["lo"] <= 1 <= q["hi"])})
+                e = rows[-args.cubes:]
+                med = lambda key: np.median([v[key] for v in e])
+                print(f"{s.name:14s} {len(photos):2d} photos {'clipped' if clipped else 'hdr':8s}{'paper' if paper else '':6s} median known {med('known'):.2f} "
+                      f"estimate {med('estimate'):.2f} [{med('lo'):.2f}, {med('hi'):.2f}], holds {sum(v['holds'] for v in e)}/{args.cubes}", flush=True)
+    return rows
+
+
+def run_stress(s, args):
+    """E4: one assumption broken at a time. Rooms with a suffix (-patterned,
+    -glossy, -clutter) break one by themselves."""
+    rows = []
+    cases = {"as assumed" if "-" not in s.name else s.name.split("-")[1]: ({}, {})}
+    if "-" not in s.name:
+        cases.update({"photo exposures 10% off": ({"error": 0.1}, {}), "room 0.5 m larger than assumed": ({}, {"hull_margin": 0.5}),
+                      "paper 10% darker than assumed": ({}, {"paper": 0.9})})
+    for case, (a, b) in cases.items():
+        for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8)):
+            for clipped in (False, True):
+                st = s.simulate(s.capture(photos, clipped, **a), photos, **b)
+                r = table(s, s.light(st), case=case, photos=len(photos), input="clipped" if clipped else "hdr")
+                rows += r
+                show(r, f"{s.name[5:]:16s} {case:32s} {len(photos):2d} {'clipped' if clipped else 'hdr':8s}{r[0]['accuracy']:.3f}  ")
+    return rows
+
+
+def run_materials(s, args):
+    """E5: does a mirror need more photos than a matte object? The range of
+    every block of pixels instead of the object's mean."""
+    rows = []
+    for chrome in (False, True):
+        s = study(s.name, args.threads, "_materials", chrome)
+        for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8), mixed_set(s, 26), list(range(len(s.views)))):
+            st = s.simulate(s.capture(photos), photos, spp=256)
+            r = s.light(st, certify=False)
+            m, acc, b, w = r["model"], r["accuracy"], st["b"], s.weight
+            for k in ([1] if chrome else range(3)):
+                rng, est = [], []
+                for i in np.nonzero(s.owner == k)[0]:
+                    lo, hi = m.extremes(b.response[i, 1])[:2]
+                    rng.append(((b.known[i, 1] + lo) * (1 - acc), (b.known[i, 1] + hi) * (1 + acc)))
+                    est.append(b.known[i, 1] + b.response[i, 1] @ m.x)
+                lo, hi = np.array(rng).T
+                t, v, est = s.truth[s.owner == k, 1], w[s.owner == k], np.array(est)
+                rows.append({"room": s.name, "photos": len(photos), "object": "chrome" if chrome else s.names[k], "blocks": len(t), "accuracy": acc,
+                             "known_error": np.sum(np.abs(b.known[s.owner == k, 1] - t) * v) / np.sum(t * v),
+                             "estimate_error": np.sum(np.abs(est - t) * v) / np.sum(t * v),
+                             "median_ratio": np.median(hi / lo), "within_1.5": np.average(hi < 1.5 * lo, weights=v),
+                             "holds": np.average((lo <= t) & (t <= hi), weights=v)})
+                q = rows[-1]
+                print(f"{s.name:14s} {len(photos):2d} photos {q['object']:8s} error {q['known_error']:.2f} -> {q['estimate_error']:.2f}, median hi/lo "
+                      f"{q['median_ratio']:.2f}, certified within 1.5: {q['within_1.5']:.2f}, holds {q['holds']:.2f}", flush=True)
+    return rows
+
+
+EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress,
+               "materials": run_materials}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("experiment", choices=["subject"])
+    ap.add_argument("experiment", choices=list(EXPERIMENTS))
     ap.add_argument("rooms", nargs="+")
-    ap.add_argument("--slack", type=float, default=0.05)
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--name", default=None)
+    ap.add_argument("--clipped", action="store_true", help="plan: ordinary photos, whose lamps clip")
+    ap.add_argument("--cubes", type=int, default=16, help="elsewhere: number of places")
+    ap.add_argument("--steps", type=int, default=6)
+    ap.add_argument("--starts", type=int, default=2)
+    ap.add_argument("--strategies", nargs="+", default=["subject", "random", "surface", "response", "look ahead"])
     args = ap.parse_args()
     out = common.RESULTS_DIR / (args.name or f"light_{args.experiment}")
     out.mkdir(parents=True, exist_ok=True)
     for name in args.rooms:
-        s = study(name, args.threads, f"_{args.experiment}")
-        rows = {"subject": run_subject}[args.experiment](s, args)
+        s = study(name, args.threads, f"_{args.name or args.experiment}")
+        rows = EXPERIMENTS[args.experiment](s, args)
         with open(out / f"{name}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()

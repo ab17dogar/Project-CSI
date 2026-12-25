@@ -108,6 +108,44 @@ ROOMS = {
     "room_glow": ([("glow", (1.1, 1.1, 1.1))],
                   [quad((-X + 0.02, Y - 0.01, -Z + 0.02), (2 * X - 0.04, 0, 0), (0, 0, 2 * Z - 0.04), "glow")], -0.6),
 }
+
+
+def _patterned():
+    """Floor of planks, striped wallpaper, posters and a rug: paint that is
+    not uniform. Extra materials and the quads that replace or cover SHELL."""
+    rng = np.random.default_rng(3)
+    mats, quads = {}, []
+    for i in range(6):
+        mats[f"plank{i}"] = tuple(np.round(np.array(MATERIALS["floor"]) * (0.65 + 0.14 * i), 3))
+    mats["stripe"] = (0.50, 0.42, 0.36)
+    for i, c in enumerate(((0.65, 0.60, 0.15), (0.10, 0.15, 0.45), (0.75, 0.30, 0.25), (0.08, 0.08, 0.08))):
+        mats[f"poster{i}"] = c
+    mats["rug"] = (0.40, 0.08, 0.10)
+    for i in range(30):
+        quads.append(quad((-X + 0.2 * i, 0.001, -Z), (0, 0, 2 * Z), (0.2, 0, 0), f"plank{rng.integers(6)}"))
+    for i in range(10):
+        quads.append(quad((-X + 0.6 * i, 0, -Z + 0.001), (0.3, 0, 0), (0, Y, 0), "stripe"))
+        quads.append(quad((-X + 0.6 * i, 0, Z - 0.001), (0, Y, 0), (0.3, 0, 0), "stripe"))
+    for i, (x, y) in enumerate(((-1.9, 1.1), (-0.4, 1.2), (1.0, 1.0))):
+        quads.append(quad((x, y, -Z + 0.004), (0.7, 0, 0), (0, 0.95, 0), f"poster{i}"))
+    quads.append(quad((X - 0.004, 1.1, 1.1), (0, 0, 0.7), (0, 0.95, 0), "poster3"))
+    quads.append(quad((-1.0, 0.004, -0.9), (0, 0, 1.8), (2.0, 0, 0), "rug"))
+    return mats, quads
+
+
+def _clutter():
+    """Chairs, shelves, boxes and a pendant shade, most of them outside the
+    photos of the subject: unseen things that block light and reflect it."""
+    chair = lambda x, z, m: [box((x - 0.2, 0.42, z - 0.2), (x + 0.2, 0.46, z + 0.2), m), box((x - 0.2, 0.46, z + 0.17), (x + 0.2, 0.88, z + 0.2), m)]
+    return {}, [*chair(-0.4, 1.0, "wood"), *chair(0.45, 1.05, "sofa"), *chair(1.25, 0.1, "wood"),
+                box((-1.3, 0, 2.1), (-0.3, 2.0, 2.45), "wood"), box((0.6, 0, 2.15), (1.7, 1.2, 2.45), "white"),
+                box((2.45, 0, -0.9), (2.95, 1.5, 0.2), "wood"), box((-2.2, 0, -2.4), (-1.5, 0.7, -1.9), "accent"),
+                box((-0.8, 0, -2.4), (0.3, 1.8, -2.1), "sofa"), box((-0.15, 2.2, -0.15), (0.15, 2.45, 0.15), "white")]
+
+
+# Satin walls and a polished floor and table: surfaces that are not diffuse.
+GLOSS = {"wall": 0.45, "ceiling": 0.5, "accent": 0.45, "white": 0.4, "floor": 0.25, "wood": 0.25}
+VARIANTS = {"patterned": _patterned, "clutter": _clutter, "glossy": lambda: ({}, [])}
 CAMERA = ((0.35, 1.35, 1.9), (0.0, 0.88, 0.0), 32)
 OBJECT_MATERIALS = """<PBR name="ins_plastic"><Color r="0.75" g="0.75" b="0.72"/><Metallic value="0"/><Roughness value="0.35"/></PBR>
 <Lambertian name="ins_clay"><Color r="0.65" g="0.35" b="0.2"/></Lambertian>
@@ -136,9 +174,15 @@ def scene_xml(materials, objects, width=160, depth=8):
 
 
 def room_parts(name):
-    emitters, geometry, stops = ROOMS[name]
-    mats = "\n".join([f'<Lambertian name="{k}"><Color r="{c[0]}" g="{c[1]}" b="{c[2]}"/></Lambertian>'
-                      for k, c in MATERIALS.items()] +
+    """name: a room, or a room and one of VARIANTS, as in room_lamps-glossy."""
+    base, _, variant = name.partition("-")
+    emitters, geometry, stops = ROOMS[base]
+    extra, quads = VARIANTS[variant]() if variant else ({}, [])
+    geometry = geometry + quads
+    gloss = GLOSS if variant == "glossy" else {}
+    color = lambda c: f'<Color r="{c[0]}" g="{c[1]}" b="{c[2]}"/>'
+    mats = "\n".join([f'<PBR name="{k}">{color(c)}<Metallic value="0"/><Roughness value="{gloss[k]}"/></PBR>' if k in gloss else
+                      f'<Lambertian name="{k}">{color(c)}</Lambertian>' for k, c in {**MATERIALS, **extra}.items()] +
                      [f'<Emissive name="{k}"><Color r="{c[0]}" g="{c[1]}" b="{c[2]}"/><Strength value="1"/></Emissive>'
                       for k, c in emitters])
     return mats, "\n".join(SHELL + geometry), stops
@@ -245,6 +289,17 @@ def write_ply(path, g, voxel, opacity=0.95, overlap=0.62):
         f.write((f"ply\nformat binary_little_endian 1.0\nelement vertex {len(n)}\n" +
                  "".join(f"property float {x}\n" for x in names) + "end_header\n").encode())
         f.write(data.tobytes())
+
+
+def write_room(name):
+    """The scene files and exposure of a room, without capturing it."""
+    d = OUT / name
+    d.mkdir(parents=True, exist_ok=True)
+    mats, objs, stops = room_parts(name)
+    (d / "room.xml").write_text(scene_xml(mats, objs))
+    (d / "truth.xml").write_text(scene_xml(mats + OBJECT_MATERIALS, objs + OBJECTS))
+    if not (d / "capture.json").is_file():
+        (d / "capture.json").write_text(json.dumps({"room": name, "exposure_stops": stops}))
 
 
 def main():

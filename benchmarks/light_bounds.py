@@ -14,10 +14,15 @@ albedo this is linear. An inserted object's appearance O + G x is linear too, so
 the darkest and the brightest it can look are two linear programs. E, F, O
 and G come from one simulation (tools/light_transport.cpp).
 
+Paint and light trade off: walls ten times darker under ten times the light
+look the same. One surface of known albedo settles that, and a sheet of white
+paper is enough (with_paper).
+
 This module holds the pieces; light_aware.py runs the experiments and
 light_report.py applies them to a capture of your own.
 """
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 
@@ -28,6 +33,7 @@ import common
 
 LUM = np.array([0.2126, 0.7152, 0.0722])
 RHO_MIN, RHO_MAX = 0.03, 0.95
+BINARY = os.environ.get("LIGHT_TRANSPORT", str(common.ROOT / "build" / "light_transport"))
 
 
 # --------------------------------------------------------------------------
@@ -43,51 +49,58 @@ class tiles:
     suspect: np.ndarray    # may emit: only an inequality holds
     center: np.ndarray
     normal: np.ndarray
+    rho: np.ndarray = None  # (tiles, 2): albedo range; None: any paint
+
+    def __post_init__(self):
+        if self.rho is None:
+            self.rho = np.tile([RHO_MIN, RHO_MAX], (len(self.segment), 1))
+        self.known = self.rho[:, 1] < 1.5 * self.rho[:, 0]
 
 
-def axis_segments(p, n, spacing):
-    """Connected patches of equal facing and offset, for rooms whose surfaces
-    are axis-aligned. -1: neither flat nor large enough."""
-    from scipy import ndimage
-    axis = np.argmax(np.abs(n), 1)
-    facing = axis * 2 + (n[np.arange(len(n)), axis] > 0)
-    flat = np.abs(n[np.arange(len(n)), axis]) > 0.98
-    label = np.full(len(p), -1)
-    count = 0
-    for f in range(6):
-        idx = np.nonzero(flat & (facing == f))[0]
-        if not len(idx):
-            continue
-        a = f // 2
-        off = p[idx, a]
-        order = np.argsort(off)
-        group = np.empty(len(idx), int)
-        group[order] = np.concatenate([[0], np.cumsum(np.diff(off[order]) > 0.75 * spacing)])
-        b, c = [k for k in range(3) if k != a]
-        for g in range(group.max() + 1):
-            sel = idx[group == g]
-            if len(sel) < 30:
-                continue
-            u = np.floor(p[sel][:, [b, c]] / (1.5 * spacing)).astype(int)
-            u -= u.min(0) - 1
-            grid = np.zeros(u.max(0) + 2, bool)
-            grid[u[:, 0], u[:, 1]] = True
-            comp, k = ndimage.label(grid, np.ones((3, 3)))
-            lab = comp[u[:, 0], u[:, 1]]
-            for j in range(1, k + 1):
-                part = sel[lab == j]
-                if len(part) >= 30:
-                    label[part] = count
-                    count += 1
-    return label
+def with_paper(T, radiance, center, size=(0.21, 0.297), albedo=0.85, tolerance=0.05):
+    """T and one more tile: a sheet of white paper lying at `center`, whose
+    radiance one extra photo shows."""
+    u, v = np.meshgrid((np.arange(2) - 0.5) * 0.5, (np.arange(T.per_tile // 2) + 0.5) / (T.per_tile // 2) - 0.5)
+    p = np.array(center) + np.stack([u.ravel() * size[0], np.full(u.size, 0.012), v.ravel() * size[1]], 1)
+    up = np.array([0.0, 1.0, 0.0])
+    r = np.concatenate([p, np.tile(up, (len(p), 1))], 1).astype(np.float32)
+    add = lambda a, b: np.concatenate([a, np.asarray(b)[None]])
+    return tiles(np.concatenate([T.receivers, r]), T.per_tile, add(T.radiance, radiance), add(T.segment, T.segment.max() + 1),
+                 add(T.suspect, False), add(T.center, center), add(T.normal, up),
+                 add(T.rho, (albedo * (1 - tolerance), albedo * (1 + tolerance))))
 
 
-def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3.0, segments=None):
+def paint_segments(p, n, c, spacing, step=0.10, smooth=4, sigma=0.15, smallest=30):
+    """Connected surfaces of one paint: neighbouring Gaussians that lie in one
+    plane and whose radiance is alike. Light changes gradually along a wall,
+    paint does not; where a shadow has a sharp edge a segment is cut without
+    need, which costs information but no correctness. Noise is smoothed
+    first, across nothing that looks like an edge. -1: too small."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    i, j = cKDTree(p).query_pairs(1.6 * spacing, output_type="ndarray").T
+    flat = ((n[i] * n[j]).sum(1) > 0.97) & (np.abs(((p[j] - p[i]) * n[i]).sum(1)) < 0.35 * spacing)
+    i, j = i[flat], j[flat]
+    v = np.log(c + 0.02 * np.median(c @ LUM) + 1e-9)
+    size = len(p)
+    for _ in range(smooth):
+        w = np.exp(-0.5 * (np.abs(v[i] - v[j]).max(1) / sigma) ** 2)
+        total = 1 + np.bincount(i, w, size) + np.bincount(j, w, size)
+        v = np.stack([(v[:, k] + np.bincount(i, w * v[j, k], size) + np.bincount(j, w * v[i, k], size)) / total for k in range(3)], 1)
+    alike = np.abs(v[i] - v[j]).max(1) < step
+    label = connected_components(coo_matrix((np.ones(alike.sum()), (i[alike], j[alike])), shape=(size, size)), directed=False)[1]
+    count = np.bincount(label)
+    new = np.where(count >= smallest, np.cumsum(count >= smallest) - 1, -1)
+    return new[label]
+
+
+def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3.0):
     """Tiles of roughly size x size on every segment. share: per Gaussian, the
     part of its pixels that clipped."""
     rng = np.random.default_rng(seed)
     p, n, c = g["p"], g["n"], g["c"]
-    seg = axis_segments(p, n, spacing) if segments is None else segments
+    seg = paint_segments(p, n, c, spacing)
     lum = c @ LUM
     limit = suspect_factor * np.median(lum)
     out = {k: [] for k in ("r", "L", "s", "sus", "c", "n")}
@@ -100,8 +113,10 @@ def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3
     for t, m in enumerate(members):
         if len(m) < need:
             continue
-        pick = rng.choice(m, per_tile, replace=len(m) < per_tile)
         normal = n[m].mean(0)
+        if np.linalg.norm(normal) < 0.98:  # curved
+            continue
+        pick = rng.choice(m, per_tile, replace=len(m) < per_tile)
         normal /= np.linalg.norm(normal)
         out["r"].append(np.concatenate([p[pick] + 0.012 * normal, np.tile(normal, (per_tile, 1))], 1))
         out["L"].append(c[m].mean(0))
@@ -168,10 +183,9 @@ class transport:
 
 
 def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows=None, cluster=None, share=None,
-                  unseen=None, refine=1, rays=1024, light_samples=64, spp=128, threads=4, seed=1, binary=None):
+                  unseen=None, refine=1, rays=1024, light_samples=64, spp=128, threads=4, seed=1):
     """light_transport for tiles, for object pixels, or both."""
-    binary = binary or str(common.ROOT / "build" / "light_transport")
-    cmd = [binary, "--field", field_xml, "--hull", *hull[0], *hull[1], "--cell", cell, "--out", work / "lt", "--rays", rays,
+    cmd = [BINARY, "--field", field_xml, "--hull", *hull[0], *hull[1], "--cell", cell, "--out", work / "lt", "--rays", rays,
            "--light-samples", light_samples, "--spp", spp, "--threads", threads, "--seed", seed]
     if tiles_ is not None:
         tiles_.receivers.astype("<f4").tofile(work / "recv_in.f32")
@@ -207,108 +221,87 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
 class consistent_light:
     """The light (s, x) that explains the tiles, for one color channel.
 
-    A tile's misfit is r_k = log(s_w L_k) - log(E_k + F_k x). Real tiles never
-    fit exactly, and a few not at all (contact shadows, edges, a leak), so
-    light counts as consistent if the *mean absolute* misfit is at most
-    `accuracy` and no tile's exceeds `cap`; tiles that the simplest light
-    misses by more are outliers and keep that misfit as their own cap. Both
-    numbers come from the capture itself (tile_accuracy). For tiles that may
-    emit, only r_k < 0 counts. There are more unknowns than tiles, so the
-    light that fits best fits noise; two other questions have answers:
+    Under a hypothesis tile k receives t_k = E_k + F_k x and should reflect
+    t_k / s_w; e_k = |s_w L_k - t_k| is its error. Real tiles never fit
+    exactly, and a few not at all (contact shadows, edges, a leak). Light
+    counts as consistent if
 
-    simplest()    the light of least total variation that is consistent:
-                  unseen walls continue the seen ones, lamps are few. The
-                  estimate.
+        sum_k e_k / m_k  <=  accuracy * sum_k t_k / m_k    and    e_k <= cap_k t_k,
+
+    a mean relative error, with m_k the light that tile k shows: its radiance
+    over the estimated albedo of its segment. Dividing by the light of the hypothesis itself matters: errors
+    relative to a fixed level favor little light. `accuracy` and `cap` come
+    from the capture itself (tile_accuracy). A tile of known albedo is a
+    measurement: its cap is twice the accuracy. Tiles that may emit count
+    only if they are darker than they should be. All of this is linear in
+    (s, x), so both questions have exact answers:
+
+    simplest()    the consistent light of least total variation: unseen walls
+                  continue the seen ones, lamps are few. The estimate. (The
+                  best fit would not do: there are more unknowns than tiles.)
     extremes(g)   the least and the greatest g . x over all consistent light.
                   The certificate: no prior on what is hidden.
 
-    Both are linear programs with r_k linearized around the current
-    solution, and repeated a few times. rho: albedo range, one pair or one
-    per tile (the tightest pair of a segment's tiles counts). limit: the
-    largest unknown radiance considered at all; it matters only for light
-    that no captured surface faces.
+    limit: the largest unknown radiance considered at all; it matters only
+    for light that no captured surface faces.
     """
 
-    def __init__(self, T, a, channel, limit, accuracy=0.05, cap=np.inf, uniform_paint=True,
-                 rho=(RHO_MIN, RHO_MAX), use=None, dark=1e-4):
+    def __init__(self, T, a, channel, limit, accuracy=0.05, cap=np.inf, uniform_paint=True, use=None, dark=1e-4):
         L, E, F = T.radiance[:, channel], a.known[:, channel], a.response
         k = (L > dark) if use is None else (use & (L > dark))
         self.index = np.nonzero(k)[0]
-        self.L, self.E, self.F, self.suspect = L[k], E[k], F[k], T.suspect[k]
+        self.L, self.E, self.F, self.suspect, self.measured = L[k], E[k], F[k], T.suspect[k], T.known[k]
         seg = T.segment[k] if uniform_paint else np.arange(k.sum())
         _, self.seg = np.unique(seg, return_inverse=True)
         self.S, self.X, self.n = self.seg.max() + 1, F.shape[1], len(self.L)
         self.limit = np.broadcast_to(np.asarray(limit, float), (self.X,)).copy()
-        r = np.broadcast_to(np.asarray(rho, float), (len(L), 2))[k]
         lo, hi = np.full(self.S, RHO_MIN), np.full(self.S, RHO_MAX)
-        np.maximum.at(lo, self.seg, r[:, 0])
-        np.minimum.at(hi, self.seg, r[:, 1])
+        np.maximum.at(lo, self.seg, T.rho[k][:, 0])  # the tightest range of a segment's tiles counts
+        np.minimum.at(hi, self.seg, T.rho[k][:, 1])
         self.s_lo, self.s_hi = 1 / np.maximum(hi, lo), 1 / lo
-        self.floor = 1e-3 * np.median(self.E) + 1e-9
         self.accuracy = accuracy
-        self.cap = np.full(self.n, float(cap))
-        # Start: the best fit, first with plain differences, then logarithms.
-        total, s = np.maximum(self.E, 0.05 * np.median(self.E) + 1e-9), None
-        for _ in range(3):
-            h = self._build(total, s)
-            z = self._run(h, self._cost(v=1.0), -1)
-            s, total = z[:self.S], self._total(z)
-        self.start = (s, total)
-        self.best_misfit = self.misfit(z)
-        # Noise can leave less room than expected, never less than the best fit.
-        self.budget = max(accuracy, 1.02 * self.best_misfit)
+        self.cap = np.where(self.measured, 2 * accuracy, float(cap))
+        self.floor = 0.05 * np.median(self.E) + 1e-9
+        self.level = np.maximum(2.0 * self.L, self.floor)  # albedo 0.5, until there is an estimate
+        self.program = None
 
-    def residuals(self, T, a, channel, use):
-        """|r_k| of the simplest light for other tiles of the same segments."""
-        seg_of = dict(zip(T.segment[self.index], self.seg))
-        k = np.array([i for i in np.nonzero(use)[0] if T.segment[i] in seg_of and T.radiance[i, channel] > 1e-4])
-        s = self.s[[seg_of[T.segment[i]] for i in k]]
-        r = np.log(s * T.radiance[k, channel] / np.maximum(a.known[k, channel] + a.response[k] @ self.x, self.floor))
-        return np.where(T.suspect[k], np.maximum(-r, 0), np.abs(r))
-
-    def _total(self, z):
-        return np.maximum(self.E + self.F @ z[self.S:self.S + self.X], self.floor)
-
-    def misfit(self, z):
-        r = np.log(z[:self.S][self.seg] * self.L / self._total(z))
-        return float(np.where(self.suspect, np.maximum(-r, 0), np.abs(r)).mean())
-
-    def _cost(self, x=None, v=0.0):
-        return np.concatenate([np.zeros(self.S), np.zeros(self.X) if x is None else np.asarray(x, float), np.full(self.n, v)])
-
-    def _build(self, total, s0, budget=None, edges=None):
-        """Variables s, x, |r| and, with edges (i, j, w) or (i, value, w),
-        one bound per edge on w |x_i - x_j| or w |x_i - value|."""
-        from scipy.sparse import coo_matrix, csr_matrix, eye, hstack, vstack
+    def _build(self, budget, cap, edges=None):
+        """Variables s, x, t / m, e / m and, with edges (D, value, weight), one
+        bound per edge on |D x - value|."""
+        from scipy.sparse import coo_matrix, csr_matrix, diags, eye, hstack, vstack
         n, m = self.n, 0 if edges is None else len(edges[1])
-        d = 1 / total
-        e = self.E * d
-        slope = self.L * d
-        if s0 is not None:  # log(s L / total) = log(s0 L / total) + s / s0 - 1, and likewise the total
-            slope = 1 / s0[self.seg]
-            e = e - np.log(s0[self.seg] * self.L * d)
-        s = coo_matrix((slope, (np.arange(n), self.seg)), shape=(n, self.S)).tocsr()
+        d = 1 / self.level
         F = csr_matrix(self.F * d[:, None])
         I = eye(n, format="csr")
+        s = coo_matrix((self.L * d, (np.arange(n), self.seg)), shape=(n, self.S)).tocsr()
         eq = np.nonzero(~self.suspect)[0]
         zero = lambda r, c: csr_matrix((r, c))
         inf = highspy.kHighsInf
-        A = [hstack([s, -F, I, zero(n, m)]), hstack([s[eq], -F[eq], -I[eq], zero(len(eq), m)]),
-             hstack([zero(1, self.S + self.X), csr_matrix(np.ones((1, n))), zero(1, m)])]
-        lower = [e, np.full(len(eq) + 1, -inf)]
-        upper = [np.full(n, inf), e[eq], [inf if budget is None else budget * n]]
+        nx = zero(n, self.X)
+        A = [hstack([zero(n, self.S), -F, I, zero(n, n), zero(n, m)]),                          # t = E + F x
+             hstack([s, nx, -I, I, zero(n, m)]),                                                # e >= t - s L
+             hstack([s[eq], nx[eq], -I[eq], -I[eq], zero(len(eq), m)]),                         # e >= s L - t
+             hstack([zero(1, self.S + self.X), csr_matrix(np.full((1, n), -budget)), csr_matrix(np.ones((1, n))), zero(1, m)])]
+        lower = [self.E * d, np.zeros(n), np.full(len(eq) + 1, -inf)]
+        upper = [self.E * d, np.full(n, inf), np.zeros(len(eq) + 1)]
+        capped = np.nonzero(np.isfinite(cap))[0]
+        if len(capped):
+            A.append(hstack([zero(len(capped), self.S + self.X), diags(-cap[capped]) @ I[capped], I[capped], zero(len(capped), m)]))
+            lower.append(np.full(len(capped), -inf))
+            upper.append(np.zeros(len(capped)))
         if m:
             D, value, _ = edges
             J = eye(m, format="csr")
-            A += [hstack([zero(m, self.S), D, zero(m, n), J]), hstack([zero(m, self.S), D, zero(m, n), -J])]
+            pad = zero(m, 2 * n)
+            A += [hstack([zero(m, self.S), D, pad, J]), hstack([zero(m, self.S), D, pad, -J])]
             lower += [value, np.full(m, -inf)]
             upper += [np.full(m, inf), value]
         A = vstack(A).tocsr()
         lp = highspy.HighsLp()
-        lp.num_col_, lp.num_row_ = self.S + self.X + n + m, A.shape[0]
+        lp.num_col_, lp.num_row_ = self.S + self.X + 2 * n + m, A.shape[0]
         lp.col_cost_ = np.zeros(lp.num_col_)
-        lp.col_lower_ = np.concatenate([self.s_lo, np.zeros(self.X + n + m)])
-        lp.col_upper_ = np.concatenate([self.s_hi, self.limit, np.full(n, inf) if budget is None else self.cap, np.full(m, inf)])
+        lp.col_lower_ = np.concatenate([self.s_lo, np.zeros(self.X + 2 * n + m)])
+        lp.col_upper_ = np.concatenate([self.s_hi, self.limit, np.full(2 * n + m, inf)])
         lp.row_lower_, lp.row_upper_ = np.concatenate(lower), np.concatenate(upper)
         lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
         lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = A.indptr, A.indices, A.data
@@ -318,63 +311,111 @@ class consistent_light:
         h.passModel(lp)
         return h
 
-    def _run(self, h, cost, sign):
+    def _run(self, h, cost, sign, must=True):
+        """Optimal variables, or None if nothing satisfies the constraints
+        (or, unless one must exist, if the solver cannot tell)."""
         h.changeObjectiveSense(highspy.ObjSense.kMinimize if sign < 0 else highspy.ObjSense.kMaximize)
         h.changeColsCost(len(cost), np.arange(len(cost), dtype=np.int32), cost)
         h.run()
-        if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:  # from scratch, if a warm start got stuck
-            h.clearSolver()
+        done = (highspy.HighsModelStatus.kOptimal, highspy.HighsModelStatus.kInfeasible)
+        for solver, presolve in (("simplex", "choose"), ("simplex", "off"), ("ipm", "choose")):
+            if h.getModelStatus() in done:
+                break
+            h.clearSolver()  # from scratch: a warm start can get stuck
+            h.setOptionValue("solver", solver)
+            h.setOptionValue("presolve", presolve)
             h.run()
-        if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:
-            raise RuntimeError(f"linear program: {h.getModelStatus()}")
-        return np.array(h.getSolution().col_value)
+        if h.getModelStatus() not in done:
+            if must:
+                raise RuntimeError(f"linear program: {h.getModelStatus()}")
+            return None
+        return None if h.getModelStatus() == done[1] else np.array(h.getSolution().col_value)
 
-    def simplest(self, variation, passes=3, budget=None):
-        """variation: (D, value, weight), rows of D x - value whose weighted
-        absolute sum is minimized."""
-        D, value, weight = variation
-        s, total = self.start
-        cap, self.cap = self.cap, np.full(self.n, np.inf)
+    def _split(self, z):
+        return z[:self.S], z[self.S:self.S + self.X], z[self.S + self.X:self.S + self.X + self.n] * self.level
+
+    def errors(self, s, t):
+        """e_k / t_k."""
+        r = s[self.seg] * self.L / np.maximum(t, 1e-3 * self.floor) - 1
+        return np.where(self.suspect, np.maximum(-r, 0), np.abs(r))
+
+    def simplest(self, edges, passes=3, budget=None):
+        """edges: (D, value, weight), rows of D x - value whose weighted
+        absolute sum is minimized. None if no light fits within a given
+        budget; without one, the accuracy is relaxed until some does."""
+        weight = edges[2]
+        allowed = self.accuracy if budget is None else budget
         for _ in range(passes):
-            h = self._build(total, s, budget or self.budget, (D, value, weight))
-            z = self._run(h, np.concatenate([self._cost(), weight]), -1)
-            s, total = z[:self.S], self._total(z)
-        self.start = (s, total)
-        self.s, self.x, self.simplest_misfit = s, z[self.S:self.S + self.X], self.misfit(z)
-        r = np.log(s[self.seg] * self.L / total)
-        self.cap = np.maximum(cap, 1.05 * np.where(self.suspect, np.maximum(-r, 0), np.abs(r)))
+            while True:
+                cap = np.where(self.measured, self.cap, np.inf)
+                z = self._run(self._build(allowed, cap, edges),
+                              np.concatenate([np.zeros(self.S + self.X + 2 * self.n), weight]), -1, must=False)
+                if z is not None:
+                    break
+                if budget is not None:
+                    return None
+                # The capture is worse than it thinks: at the paper, or everywhere.
+                allowed, self.cap = 1.15 * allowed, np.where(self.measured, 1.15 * self.cap, self.cap)
+            self.s, self.x, t = self._split(z)
+            self.level = np.maximum(self.s[self.seg] * self.L, self.floor)
+        self.budget = allowed
+        # Tiles that even this light misses by more than the cap are outliers.
+        self.outlier = self.errors(self.s, t)
+        self.program = None
         return self.x
 
-    def extremes(self, g, passes=2):
-        out, self.extreme_s = [], []
+    def held_out(self, T, a, channel, use):
+        """e_k / t_k, at most 1, of the simplest light for other tiles of
+        segments whose albedo at least two tiles tell."""
+        seg_of = {T.segment[i]: j for i, j in zip(self.index, self.seg) if np.sum(self.seg == j) > 1}
+        k = np.array([i for i in np.nonzero(use)[0] if T.segment[i] in seg_of and T.radiance[i, channel] > 1e-4], int)
+        s = self.s[[seg_of[T.segment[i]] for i in k]]
+        t = np.maximum(a.known[k, channel] + a.response[k] @ self.x, self.floor)
+        r = s * T.radiance[k, channel] / t - 1
+        return np.minimum(np.where(T.suspect[k], np.maximum(-r, 0), np.abs(r)), 1)
+
+    def _certificate(self):
+        if self.program is None:
+            self.program = self._build(1.0001 * self.budget, np.maximum(self.cap, 1.05 * self.outlier))
+        return self.program
+
+    def extremes(self, g, revealed=None):
+        """revealed: unknowns assumed to be as estimated, as if a photo had
+        shown them."""
+        h, out = self._certificate(), []
+        if revealed is not None and len(revealed):
+            col = (self.S + np.asarray(revealed)).astype(np.int32)
+            h.changeColsBounds(len(col), col, self.x[revealed], self.x[revealed])
+        cost = np.concatenate([np.zeros(self.S), np.asarray(g, float), np.zeros(2 * self.n)])
         for sign in (-1, +1):
-            s, total = self.start
-            for _ in range(passes):
-                h = self._build(total, s, self.budget)
-                z = self._run(h, self._cost(x=g), sign)
-                s, total = z[:self.S], self._total(z)
-            out.append(z[self.S:self.S + self.X])
-            self.extreme_s.append(s)
+            z = self._run(h, cost, sign)
+            out.append(self.x if z is None else z[self.S:self.S + self.X])
+        if revealed is not None and len(revealed):
+            h.changeColsBounds(len(col), col, np.zeros(len(col)), self.limit[revealed])
         return float(np.dot(g, out[0])), float(np.dot(g, out[1])), out[0], out[1]
 
 
 def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, **kw):
     """How well light explains tiles it was not fitted to: the simplest light
     is found from half of the tiles and tested on the other half, at several
-    budgets. Returns the smallest mean misfit on the held-out tiles and the
-    98th percentile there. The true light does at least as well as that, so
-    these are safe values for `accuracy` and `cap`."""
+    budgets. Returns the smallest mean error on the held-out tiles and the
+    98th percentile there. The true light should do at least as well, so
+    these serve as `accuracy` and `cap`."""
     fold = np.random.default_rng(seed).permutation(len(T.segment)) % folds
     V = variation(a, hull, g, channel)
     held = {}
     for f in range(folds):
-        m = consistent_light(T, a, channel, limit, accuracy=0.0, use=fold != f, **kw)
-        start = m.start
-        for factor in (1.15, 1.6, 2.5, 4.0):
-            m.start = start
-            m.simplest(V, passes=2, budget=max(factor * m.best_misfit, 0.004 * factor))
-            held.setdefault(factor, []).append(m.residuals(T, a, channel, fold == f))
-    pooled = {k: np.concatenate(v) for k, v in held.items()}
+        level = None
+        for budget in (0.6, 0.4, 0.27, 0.18, 0.12, 0.08, 0.05, 0.035, 0.024, 0.016, 0.01):
+            m = consistent_light(T, a, channel, limit, use=(fold != f) & ~T.known, **kw)
+            m.level = m.level if level is None else level
+            if m.simplest(V, passes=3 if level is None else 1, budget=budget) is None:
+                break
+            level = m.level
+            held.setdefault(budget, []).append(m.held_out(T, a, channel, (fold == f) & ~T.known))
+    pooled = {k: np.concatenate(v) for k, v in held.items() if len(v) == folds}
+    if not pooled:  # nothing explains this capture
+        return 1.0, 1.0
     best = min(pooled, key=lambda k: pooled[k].mean())
     return float(pooled[best].mean()), float(np.percentile(pooled[best], 98))
 

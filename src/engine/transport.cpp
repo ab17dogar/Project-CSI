@@ -295,17 +295,17 @@ bool gather_camera(const world &scene, const unknown_light &u, const ray &camera
   return true;
 }
 
-bool reference_camera(const world &with, const world &without, const ray &camera_ray, int max_depth,
-                      color &sum) {
+namespace {
+
+// An object, if the room alone has nothing as close.
+bool is_object(const world &without, const ray &r, const hit_record &h, double t_min) {
+  hit_record behind;
+  return !without.hit(r, t_min, INF, behind) || h.t < behind.t * (1.0 - 1e-7);
+}
+
+// Light leaving `rec` on an object against the direction of r.
+void reference_light(const world &with, const world &without, ray r, hit_record rec, int max_depth, color &sum) {
   const double eps = with.rayEpsilon(), t_min = 0.1 * eps;
-  ray r(camera_ray.origin(), unit_vector(camera_ray.direction()));
-  hit_record rec, behind;
-  // An object, if the room alone has nothing as close.
-  const auto is_object = [&](const ray &q, const hit_record &h) {
-    return !without.hit(q, t_min, INF, behind) || h.t < behind.t * (1.0 - 1e-7);
-  };
-  if (!with.hit(r, t_min, INF, rec) || !is_object(r, rec))
-    return false;
   color beta(1, 1, 1);
   for (int depth = 0; depth < max_depth; ++depth) {
     const material *mat = rec.mat_ptr;
@@ -337,7 +337,7 @@ bool reference_camera(const world &with, const world &without, const ray &camera
     hit_record next;
     if (!with.hit(r, t_min, INF, next))
       break;
-    if (is_object(r, next)) {
+    if (is_object(without, r, next, t_min)) {
       rec = next;
       continue;
     }
@@ -356,5 +356,26 @@ bool reference_camera(const world &with, const world &without, const ray &camera
     sum += beta * trace_path(r, without, ps);
     break;
   }
+}
+
+} // namespace
+
+bool reference_camera(const world &with, const world &without, const ray &camera_ray, int max_depth,
+                      color &sum) {
+  const double t_min = 0.1 * with.rayEpsilon();
+  const ray r(camera_ray.origin(), unit_vector(camera_ray.direction()));
+  hit_record rec;
+  if (!with.hit(r, t_min, INF, rec) || !is_object(without, r, rec, t_min))
+    return false;
+  reference_light(with, without, r, rec, max_depth, sum);
   return true;
+}
+
+void reference_receiver(const world &room, const point3 &p, const vec3 &n, color &sum) {
+  static const lambertian white(color(1, 1, 1));
+  hit_record rec;
+  rec.p = p;
+  rec.normal = n;
+  rec.mat_ptr = &white;
+  reference_light(room, room, ray(p + n, -n), rec, 1, sum);
 }

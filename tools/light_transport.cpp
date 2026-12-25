@@ -8,7 +8,7 @@
 //   light_transport --reference room.xml --scene room_with_objects.xml --rows rows.i32 --spp N --out P
 //
 // The last form writes what a perfect capture of the room would give for those
-// pixels (P_reference.f32, r g b per row).
+// pixels, or for --receivers (P_reference.f32, r g b per row).
 //
 // Inputs are raw little-endian arrays: receivers float32 (x y z nx ny nz),
 // clusters int32 and shares float32 per Gaussian, unseen uint8 per cell
@@ -106,6 +106,27 @@ int main(int argc, char **argv) {
       std::cerr << "unknown or incomplete option " << a << "\n";
       return 1;
     }
+  }
+  if (!reference_path.empty() && !receivers.empty() && !out.empty()) {
+    g_quiet = true;
+    const auto room = LoadScene(reference_path);
+    if (!room)
+      return 2;
+    room->prepare();
+    const std::vector<float> r = read_array<float>(receivers);
+    std::vector<float> result(r.size() / 2);
+    parallel(r.size() / 6, threads, [&](size_t i) {
+      const float *q = &r[i * 6];
+      color sum(0, 0, 0);
+      for (int k = 0; k < spp; ++k) {
+        seed_thread_rng(i, static_cast<uint64_t>(k), seed);
+        reference_receiver(*room, point3(q[0], q[1], q[2]), unit_vector(vec3(q[3], q[4], q[5])), sum);
+      }
+      for (int k = 0; k < 3; ++k)
+        result[i * 3 + static_cast<size_t>(k)] = static_cast<float>(sum[k] / spp);
+    });
+    write_array(out + "_reference.f32", result);
+    return 0;
   }
   if (!reference_path.empty() && !scene_path.empty() && !rows_path.empty() && !out.empty()) {
     g_quiet = true;
