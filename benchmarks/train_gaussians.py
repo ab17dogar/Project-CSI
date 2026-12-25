@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Train a 3D Gaussian capture from photos. Needs an NVIDIA GPU (environment-gpu.yml).
+
+    python3 benchmarks/train_gaussians.py --photos my_photos/ --out captures/my_room     # your own photos
+    python3 benchmarks/train_gaussians.py DATASET --out captures/my_room                 # photos with known poses
+
+DATASET holds a transforms.json (nerfstudio's format; also what
+make_dataset.py and trained_rooms.py write) or a COLMAP reconstruction
+(images/ and sparse/0/). With --photos the poses are found first, by COLMAP.
+--linear: the photos are linear HDR (.npy or .pfm) and nothing clips.
+
+Writes to --out:
+  point_cloud.ply   the capture, in the format of the reference implementation
+  cameras.json      the photos' poses, for light_report.py
+  training.json     settings and the quality on photos held out from training
+
+Colors are display values (sRGB) for ordinary photos: read the .ply with
+transfer="srgb". With --linear they are radiance: transfer="linear".
+"""
+import argparse
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+C0 = 0.28209479177387814
+
+
+# --------------------------------------------------------------------------
+# Photos and poses
+# --------------------------------------------------------------------------
+
+def read_image(path):
+    """Float array, H x W x 3: 0 to 1 for ordinary photos, radiance for .npy and .pfm."""
+    if path.suffix == ".npy":
+        return np.load(path).astype(np.float32)
+    if path.suffix == ".pfm":
+        from capture_rooms import read_pfm
+        return read_pfm(path).astype(np.float32)
+    from PIL import Image
+    return np.asarray(Image.open(path).convert("RGB"), np.float32) / 255
+
+
+def read_points(path):
+    """Positions and colors (0 to 1) of a .ply point cloud with x y z and red green blue."""
+    kinds = {"float": "f4", "float32": "f4", "double": "f8", "float64": "f8", "uchar": "u1", "uint8": "u1", "int": "i4", "short": "i2"}
+    with open(path, "rb") as f:
+        count, fields, text = 0, [], False
+        while (line := f.readline().split()) != [b"end_header"]:
+            if line[0] == b"format":
+                text = line[1] == b"ascii"
+            elif line[0] == b"element" and line[1] == b"vertex":
+                count = int(line[2])
+            elif line[0] == b"property" and line[1] != b"list":
+                fields.append((line[2].decode(), "<" + kinds[line[1].decode()]))
+        d = np.genfromtxt(f, dtype=fields, max_rows=count) if text else np.frombuffer(f.read(), np.dtype(fields), count)
+    return np.stack([d[k] for k in "xyz"], 1).astype(np.float32), np.stack([d[k] for k in ("red", "green", "blue")], 1).astype(np.float32) / 255
+
+
+def load_transforms(root):
+    path = next((root / n for n in ("transforms_train.json", "transforms.json") if (root / n).is_file()), root)
+    data = json.loads(path.read_text())
+    root = path.parent
+    frames = []
+    for f in data["frames"]:
+        get = lambda k, d=None: f.get(k, data.get(k, d))
+        image = root / f["file_path"]
+        if not image.suffix:
+            image = next(p for p in (image.with_suffix(s) for s in (".png", ".jpg")) if p.is_file())
+        # From x right, y up, z backward to x right, y down, z forward.
+        c2w = np.array(f["transform_matrix"], float) @ np.diag([1.0, -1.0, -1.0, 1.0])
+        frames.append({"name": image.stem, "path": image, "c2w": c2w, "fx": get("fl_x"), "fy": get("fl_y"), "cx": get("cx"), "cy": get("cy"),
+                       "angle_x": get("camera_angle_x")})
+    cloud = next((root / n for n in (data.get("ply_file_path", ""), "points3d.ply", "sparse_pc.ply") if n and (root / n).is_file()), None)
+    if cloud is None:
+        sys.exit(f"{path} names no point cloud (ply_file_path)")
+    return frames, *read_points(cloud)
+
+
+def load_colmap(root):
+    import pycolmap
+    sparse = next((p for p in (root / "sparse" / "0", root / "sparse", root) if list(p.glob("cameras.*"))), None)
+    if sparse is None:
+        sys.exit(f"{root} has neither a transforms.json nor a COLMAP reconstruction")
+    rec = pycolmap.Reconstruction(str(sparse))
+    frames = []
+    for im in rec.images.values():
+        cam = rec.cameras[im.camera_id]
+        if "PINHOLE" not in str(cam.model):
+            sys.exit(f"camera model {cam.model}: undistort the photos first (--photos does)")
+        pose = im.cam_from_world() if callable(im.cam_from_world) else im.cam_from_world
+        w2c = np.vstack([pose.matrix(), [0, 0, 0, 1]])
+        K = cam.calibration_matrix()
+        frames.append({"name": Path(im.name).stem, "path": root / "images" / im.name, "c2w": np.linalg.inv(w2c), "fx": K[0, 0], "fy": K[1, 1],
+                       "cx": K[0, 2], "cy": K[1, 2], "angle_x": None})
+    points = list(rec.points3D.values())
+    return frames, np.array([p.xyz for p in points], np.float32), np.array([p.color for p in points], np.float32) / 255
+
+
+def find_poses(photos, out, video):
+    """COLMAP: from a folder of photos to undistorted images with poses."""
+    import pycolmap
+    work = out / "colmap"
+    if list((work / "sparse").glob("cameras.*")):
+        return work
+    work.mkdir(parents=True, exist_ok=True)
+    db = work / "database.db"
+    print("COLMAP: features and matches ...", flush=True)
+    pycolmap.extract_features(db, photos, camera_mode=pycolmap.CameraMode.SINGLE)
+    pycolmap.match_sequential(db) if video else pycolmap.match_exhaustive(db)
+    print("COLMAP: poses ...", flush=True)
+    (work / "maps").mkdir(exist_ok=True)
+    maps = pycolmap.incremental_mapping(db, photos, work / "maps")
+    if not maps:
+        sys.exit("COLMAP found no poses: the photos need more overlap and visible detail")
+    best = max(maps.values(), key=lambda m: m.num_reg_images())
+    total = len([p for p in Path(photos).iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")])
+    print(f"COLMAP placed {best.num_reg_images()} of {total} photos", flush=True)
+    best.write(str(work / "maps"))
+    pycolmap.undistort_images(work, work / "maps", photos)
+    return work
+
+
+# --------------------------------------------------------------------------
+# Training
+# --------------------------------------------------------------------------
+
+class curve:
+    """HDR photos are trained through a logarithm, as differences in the dark
+    would not count otherwise, and decoded when the capture is written."""
+
+    def __init__(self, images):
+        lum = np.concatenate([im[::7, ::7].mean(-1).ravel() for im in images])
+        self.k = 0.5 * float(np.median(lum[lum > 0]))
+        self.top = math.log1p(max(float(im.max()) for im in images) / self.k)
+
+    def encode(self, x):
+        return np.log1p(np.maximum(x, 0) / self.k) / self.top
+
+    def decode(self, y):
+        return self.k * np.expm1(np.clip(y, 0, 1.05) * self.top)
+
+    def slope(self, y):
+        return self.k * self.top * np.exp(np.clip(y, 0, 1.05) * self.top)
+
+
+def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, height, sh_degree, **_):
+    """The same picture as gsplat's rasterization, without CUDA and thousands
+    of times slower: only for testing this file."""
+    import torch
+    from gsplat.cuda._torch_impl import _eval_sh_bases_fast
+    from gsplat.utils import normalized_quat_to_rotmat
+    R, t, K = viewmats[0, :3, :3], viewmats[0, :3, 3], Ks[0]
+    p = means @ R.T + t
+    z = p[:, 2]
+    front = z > 0.05
+    zc = torch.where(front, z, torch.ones_like(z))
+    xy = torch.stack([K[0, 0] * p[:, 0] / zc + K[0, 2], K[1, 1] * p[:, 1] / zc + K[1, 2]], 1)[None]
+    zero = torch.zeros_like(zc)
+    J = torch.stack([torch.stack([K[0, 0] / zc, zero, -K[0, 0] * p[:, 0] / zc ** 2], 1),
+                     torch.stack([zero, K[1, 1] / zc, -K[1, 1] * p[:, 1] / zc ** 2], 1)], 1)
+    M = J @ R @ normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1)) * scales[:, None, :]
+    S = M @ M.transpose(1, 2) + 0.3 * torch.eye(2)
+    d = torch.nn.functional.normalize(means - torch.linalg.inv(viewmats[0])[:3, 3], dim=-1)
+    n = (sh_degree + 1) ** 2
+    rgb = ((_eval_sh_bases_fast(n, d)[..., None] * colors[:, :n]).sum(1) + 0.5).clamp_min(0)
+    y, x = torch.meshgrid(torch.arange(height) + 0.5, torch.arange(width) + 0.5, indexing="ij")
+    order = torch.argsort(zc)
+    order = order[front[order]]
+    delta = torch.stack([x, y], -1).reshape(1, -1, 2) - xy[0, order][:, None]
+    e = (delta @ torch.linalg.inv(S[order]) * delta).sum(-1)
+    a = opacities[order][:, None] * torch.exp(-0.5 * e.clamp_max(60))
+    w = a * torch.cumprod(torch.cat([torch.ones_like(a[:1]), 1 - a[:-1]]), 0)
+    radii = 3 * torch.sqrt(torch.diagonal(S, dim1=1, dim2=2)) * front[:, None]
+    info = {"means2d": xy, "radii": radii[None].detach(), "gaussian_ids": None, "width": width, "height": height, "n_cameras": 1}
+    return (w.T @ rgb[order]).reshape(1, height, width, 3), w.sum(0).reshape(1, height, width, 1), info
+
+
+def ssim(a, b):
+    """Structural similarity of two 1 x 3 x H x W images."""
+    import torch
+    x = torch.arange(11, device=a.device) - 5.0
+    g = torch.exp(-x ** 2 / (2 * 1.5 ** 2))
+    g = (g[:, None] * g[None] / g.sum() ** 2).expand(3, 1, 11, 11)
+    blur = lambda v: torch.nn.functional.conv2d(v, g, groups=3)
+    ma, mb = blur(a), blur(b)
+    va, vb, vab = blur(a * a) - ma ** 2, blur(b * b) - mb ** 2, blur(a * b) - ma * mb
+    return (((2 * ma * mb + 0.01 ** 2) * (2 * vab + 0.03 ** 2)) / ((ma ** 2 + mb ** 2 + 0.01 ** 2) * (va + vb + 0.03 ** 2))).mean()
+
+
+def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree=2, most=1_500_000, device="cuda", hold_out=8, seed=0):
+    import torch
+    from gsplat import DefaultStrategy, export_splats, rasterization
+    if device == "cuda" and not torch.cuda.is_available():
+        sys.exit("PyTorch sees no NVIDIA GPU. Check `nvidia-smi`, and that the environment is the one of environment-gpu.yml")
+    render = rasterization if device == "cuda" else splat_on_cpu
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    out.mkdir(parents=True, exist_ok=True)
+
+    images = [read_image(f["path"])[..., :3] for f in frames]
+    tone = curve(images) if linear else None
+    views = []
+    for f, im in zip(frames, images):
+        h, w = im.shape[:2]
+        fx = f["fx"] or 0.5 * w / math.tan(f["angle_x"] / 2)
+        K = [[fx, 0, f["cx"] or w / 2], [0, f["fy"] or fx, f["cy"] or h / 2], [0, 0, 1]]
+        views.append({"image": torch.tensor(tone.encode(im) if linear else im, dtype=torch.float32), "K": torch.tensor(K, dtype=torch.float32, device=device)[None],
+                      "w2c": torch.tensor(np.linalg.inv(f["c2w"]), dtype=torch.float32, device=device)[None], "size": (w, h)})
+    test = list(range(hold_out // 2, len(views), hold_out)) if hold_out and len(views) >= 2 * hold_out else []
+    used = [i for i in range(len(views)) if i not in test]
+    centers = np.array([f["c2w"][:3, 3] for f in frames])
+    scale = 1.1 * float(np.linalg.norm(centers - centers.mean(0), axis=1).max())
+
+    from scipy.spatial import cKDTree
+    gap = np.clip(cKDTree(points).query(points, 4)[0][:, 1:].mean(1), 1e-4 * scale, 0.1 * scale)
+    if linear:
+        colors = tone.encode(colors)
+    n = len(points)
+    P = torch.nn.ParameterDict({k: torch.nn.Parameter(torch.tensor(v, dtype=torch.float32, device=device)) for k, v in {
+        "means": points, "scales": np.log(gap)[:, None].repeat(3, 1), "quats": rng.normal(size=(n, 4)), "opacities": np.full(n, math.log(0.1 / 0.9)),
+        "sh0": ((colors - 0.5) / C0)[:, None], "shN": np.zeros((n, (sh_degree + 1) ** 2 - 1, 3))}.items()})
+    rate = {"means": 1.6e-4 * scale, "scales": 5e-3, "quats": 1e-3, "opacities": 5e-2, "sh0": 2.5e-3, "shN": 1.25e-4}
+    opt = {k: torch.optim.Adam([{"params": P[k], "lr": rate[k], "name": k}], eps=1e-15) for k in P}
+    decay = torch.optim.lr_scheduler.ExponentialLR(opt["means"], 0.01 ** (1 / iterations))
+    strategy = DefaultStrategy(refine_stop_iter=iterations // 2)
+    strategy.check_sanity(P, opt)
+    state = strategy.initialize_state(scene_scale=scale)
+
+    def picture(v, degree):
+        w, h = v["size"]
+        return render(P["means"], P["quats"], torch.exp(P["scales"]), torch.sigmoid(P["opacities"]), torch.cat([P["sh0"], P["shN"]], 1), v["w2c"], v["K"],
+                      w, h, sh_degree=degree, packed=False)
+
+    began, queue, average = time.time(), [], None
+    for step in range(iterations):
+        queue = queue or rng.permutation(used).tolist()
+        v = views[queue.pop()]
+        seen, _, info = picture(v, min(step // 1000, sh_degree))
+        strategy.step_pre_backward(P, opt, state, step, info)
+        want = v["image"].to(device)[None]
+        loss = 0.8 * (seen - want).abs().mean() + 0.2 * (1 - ssim(seen.permute(0, 3, 1, 2), want.permute(0, 3, 1, 2)))
+        loss.backward()
+        for o in opt.values():
+            o.step()
+            o.zero_grad(set_to_none=True)
+        decay.step()
+        if len(P["means"]) > most:
+            strategy.refine_stop_iter = 0
+        strategy.step_post_backward(P, opt, state, step, info, packed=False)
+        average = loss.item() if average is None else 0.99 * average + 0.01 * loss.item()
+        if (step + 1) % 1000 == 0 or step + 1 == iterations:
+            print(f"  {step + 1:6d} of {iterations}, loss {average:.4f}, {len(P['means']):,} Gaussians, {time.time() - began:.0f} s", flush=True)
+
+    with torch.no_grad():
+        error = lambda i: float(((picture(views[i], sh_degree)[0][0].clamp(0, 1) - views[i]["image"].to(device)) ** 2).mean())
+        psnr = {k: float(np.mean([-10 * math.log10(max(error(i), 1e-12)) for i in idx])) if idx else None for k, idx in (("held_out", test), ("trained", used[::8]))}
+        sh0, shN = P["sh0"].detach(), P["shN"].detach()
+        if linear:  # decode at each Gaussian's mean color; its view dependence to first order
+            y = 0.5 + C0 * sh0.cpu().numpy()
+            sh0 = torch.tensor((tone.decode(y) - 0.5) / C0, dtype=torch.float32)
+            shN = shN.cpu() * torch.tensor(tone.slope(y), dtype=torch.float32)
+        export_splats(P["means"].detach(), P["scales"].detach(), P["quats"].detach(), P["opacities"].detach(), sh0.to(device), shN.to(device),
+                      format="ply", save_to=str(out / "point_cloud.ply"))
+    json.dump([{"id": i, "img_name": f["name"], "width": v["size"][0], "height": v["size"][1], "position": f["c2w"][:3, 3].tolist(),
+                "rotation": f["c2w"][:3, :3].tolist(), "fx": float(v["K"][0, 0, 0]), "fy": float(v["K"][0, 1, 1])}
+               for i, (f, v) in enumerate(zip(frames, views))], open(out / "cameras.json", "w"))
+    result = {"photos": len(used), "held_out": len(test), "iterations": iterations, "gaussians": len(P["means"]), "psnr_held_out": psnr["held_out"],
+              "psnr_trained": psnr["trained"], "linear": linear, "seconds": round(time.time() - began), "device": device}
+    json.dump(result, open(out / "training.json", "w"), indent=2)
+    return result
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("dataset", nargs="?", type=Path)
+    ap.add_argument("--photos", type=Path, help="a folder of photos without poses")
+    ap.add_argument("--video", action="store_true", help="the photos are frames of a video, in order")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--linear", action="store_true")
+    ap.add_argument("--iterations", type=int, default=15000)
+    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: only for testing this program")
+    args = ap.parse_args()
+    if (args.dataset is None) == (args.photos is None):
+        ap.error("give either DATASET or --photos")
+    root = args.dataset or find_poses(args.photos, args.out, args.video)
+    has_transforms = root.suffix == ".json" or any((root / n).is_file() for n in ("transforms_train.json", "transforms.json"))
+    frames, points, colors = (load_transforms if has_transforms else load_colmap)(root)
+    print(f"{len(frames)} photos, {len(points):,} points", flush=True)
+    print(json.dumps(train(frames, points, colors, args.out, args.iterations, args.linear, device=args.device), indent=2))
+
+
+if __name__ == "__main__":
+    main()

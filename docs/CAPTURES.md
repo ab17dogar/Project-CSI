@@ -1,33 +1,94 @@
-# Running the study on real, trained captures
+# Real, trained captures: what to run on a GPU
 
-Every result in this repository so far uses *synthetic* captures: rooms path traced
-and fused into Gaussians without optimization (`benchmarks/capture_rooms.py`). A paper
-needs trained ones. That takes a CUDA GPU, which the development machine does not have.
-Everything after training runs on a CPU.
+Every result so far uses *synthetic* captures: rooms path traced and fused into Gaussians without
+optimization. Both papers need trained ones. That takes an NVIDIA GPU. Everything after training runs on a CPU.
 
-## 1. Captures to train
+There are two steps, in this order. The first needs no camera and has exact ground truth, so if something breaks it is
+clear what. The second is the real thing.
+
+## Setup (once)
+
+Linux, or Windows inside WSL2 (`wsl --install`; NVIDIA's normal Windows driver is enough). You need
+[conda or micromamba](https://conda-forge.org/download/). The environment downloads about 4 GB and changes nothing outside itself.
+
+```bash
+git clone -b claude/beautiful-hamilton-nvx670 https://github.com/ab17dogar/Project-CSI.git
+```
+
+```bash
+cd Project-CSI && conda env create -f environment-gpu.yml && conda activate csi-gpu
+```
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DRAYTRACER_BUILD_GUI=OFF && cmake --build build -j
+```
+
+A rehearsal, to see that all parts work before the long run:
+
+```bash
+python benchmarks/trained_rooms.py room_window --folder rehearsal --captures casual --width 320 --photos 40 40 --spp 32 --iterations 2000
+```
+
+It ends with lines of this form (invented numbers): `casual  table  paper own error 0.08: 0.55 -> 0.93 [0.70, 1.60]`. They give the brightness as captured, our
+estimate, and the possible range, all relative to the truth. At this size they mean nothing yet.
+
+## Step 1: the synthetic rooms, trained
+
+```bash
+python benchmarks/trained_rooms.py room_window room_lamps room_panels room_partition room_glow
+```
+
+Per room this path traces 240 photos (about half an hour on 4 CPU cores), trains four captures (photos of the table only and of the whole
+room, each ordinary and with full dynamic range) and compares the reports with the truth. It can be interrupted and started again.
+Then, for the first paper, on the captures of the whole room (about an hour per capture, two captures per room):
+
+```bash
+python benchmarks/trained_rooms.py room_window room_lamps room_panels --steps noise
+```
+
+Send the results back by committing them (they are small text files):
+
+```bash
+git add benchmarks/results/light_trained benchmarks/results/trained_sampling && git commit -m "Results on trained captures" && git push
+```
+
+**What to look for.** `holds` should be 1 nearly everywhere, and `accuracy`, the error the capture admits, should be below about 0.15. If it is much
+larger, the trained walls are poor probes: bare walls give a trainer nothing to hold on to. That would be a finding, and the next thing to fix.
+
+## Step 2: your own room
+
+Take the photos as in the [protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own). Then:
+
+```bash
+python benchmarks/train_gaussians.py --photos my_photos/ --out captures/my_room
+```
+
+COLMAP finds the camera positions first. It needs detail to match: posters, books, furniture and a lot of overlap between photos. It
+placed 3 of 26 photos of a synthetic room with bare walls and all 18 of the same room with textured surfaces. It prints how many photos it placed.
+
+Open the straightened photos in `captures/my_room/colmap/images/` in any viewer, note the pixel where the object will stand and one in the middle of the
+sheet of paper, and ask:
+
+```bash
+python benchmarks/light_report.py captures/my_room/point_cloud.ply --cameras captures/my_room/cameras.json --on IMG_012 830 610 --paper-in IMG_031 700 540 --out captures/my_room/report
+```
+
+Captures from other trainers work as well: the reference implementation's `point_cloud.ply` and `cameras.json` fit as they are.
+
+**What was tested without a GPU:** the photos, the poses from COLMAP (camera positions right to a millimetre in the textured room), the file formats and conventions
+between trainer and renderer, and the reports. The training itself has only run on a CPU at toy size. Its settings are the usual ones and may need tuning.
+
+## Which captures the papers need
 
 At least three, covering the cases that behave differently:
 
 | Case | Example | What to expect |
 |---|---|---|
-| Room lit by small lamps | your own room at night; ScanNet++ | largest gain, *if* the lamps' true radiance is known |
-| Room lit by windows | Mip-NeRF 360 `room`, `kitchen` | moderate gain |
-| Even light | Mip-NeRF 360 `garden`, overcast | none; MIS must not lose to BSDF sampling |
+| Room lit by small lamps | `room_lamps`; your own room at night; ScanNet++ | largest gain, *if* the lamps' true radiance is known |
+| Room lit by windows | `room_window`; Mip-NeRF 360 `room`, `kitchen` | moderate gain |
+| Even light | `room_glow`; Mip-NeRF 360 `garden`, overcast | none; MIS must not lose to BSDF sampling |
 
-Any trainer that writes the standard `.ply` works (the reference implementation,
-gsplat, nerfstudio's splatfacto):
-
-```bash
-python train.py -s <dataset> --eval --iterations 30000
-# -> output/<run>/point_cloud/iteration_30000/point_cloud.ply
-```
-
-The synthetic rooms can be trained too, which is the one case with exact ground
-truth for the inserted objects. Their views come from `capture_rooms.py` through
-`make_dataset.py`'s layout; see [DATASETS.md](DATASETS.md).
-
-## 2. Radiance: the step that is easy to get wrong
+## Radiance: the step that is easy to get wrong
 
 1. **Decode.** Trainers learn the photographs' display values, so the stored colours
    are sRGB-encoded. As light they must be linear: use `transfer="srgb"`. Without it
@@ -39,7 +100,7 @@ truth for the inserted objects. Their views come from `capture_rooms.py` through
    `benchmarks/capture_planning.py` studies which ones. Then fuse the brackets into
    linear images, train on those, and leave `transfer` at its default.
 
-## 3. Scene and study
+## The sampling study on any other capture
 
 ```xml
 <Objects>
@@ -61,7 +122,7 @@ It prints each method's error relative to BSDF sampling with a 95% interval, mea
 on the inserted objects only. On an idle machine the default settings take about three
 minutes per scene; the settings above, for publication, about an hour.
 
-## 4. Decision
+## Decision for paper 1
 
 - `comp_tree` or `comp_power` clearly below `mis_power` and `emitters` on HDR captures:
   the sampling paper stands on real data.

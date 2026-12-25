@@ -77,11 +77,11 @@ You need a trained 3D Gaussian capture of a room (`point_cloud.ply`, see [CAPTUR
 `cameras.json` from the reference implementation or `transforms.json` from nerfstudio.
 
 ```bash
-python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --at X Y Z --paper X Y Z --paper-srgb R G B
+python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --on IMG_012 830 610 --paper-in IMG_031 700 540
 ```
 
-`--at` is where the object will stand. Positions are in the capture's coordinates (read them off in any splat
-viewer). The report says how bright a white object is there as captured and as estimated, how dark or bright
+`--on` names a photo and the pixel on which the object will stand, `--paper-in` a pixel of the sheet of paper. (`--at X Y Z` and `--paper X Y Z` take
+positions in the capture's coordinates instead.) The report says how bright a white object is there as captured and as estimated, how dark or bright
 it could be, and what to photograph next ("stand where you took IMG_012 and turn 48 degrees up"). `map.png` shows
 the places from above.
 
@@ -92,15 +92,17 @@ but without the errors of real training.
 
 This is the experiment the paper needs most. One room, an afternoon.
 
-1. **Prepare.** A room with matte walls and one or two lamps. Lay a sheet of white office paper flat on the table.
+1. **Prepare.** A room with matte walls and one or two lamps. COLMAP needs detail to find the camera positions, so choose a room with posters, books and
+   furniture, or tape some printed pages to bare walls. Lay a sheet of white office paper flat on the table.
    Lock focus, white balance and exposure for the whole session (expose for the walls; lamps may clip).
-2. **Casual capture.** 60 to 100 photos as anyone would take them: around the table. Include one that shows the paper
-   well, without your own shadow on it. Then remove the paper.
+2. **Casual capture.** 60 to 100 photos as anyone would take them: around the table, each overlapping the last by two thirds. Leave the paper where it is, and
+   keep your own shadow off it.
 3. **Complete capture.** 150 to 250 photos of everything, ceiling and corners included, each bracketed at
    0, -3 and -6 stops.
 4. **Truth.** Put a matte white ball and a chrome ball where the object will stand, and photograph them from the
    direction of the later renders, bracketed. A matte gray card beside them checks the exposure.
-5. **Train** one capture from step 2 and one from step 3, in the same coordinates.
+5. **Train** one capture from step 2 and one from step 3 ([commands](CAPTURES.md#step-2-your-own-room)). Each has its own coordinates; `--on` finds the same
+   spot in both.
 6. **Report** on the casual capture. Compare the estimate and the range with the complete capture and with the
    photographed balls.
 7. **Follow the advice**: add the photos the tool asks for, retrain, and record how the range shrinks. Compare with adding as many

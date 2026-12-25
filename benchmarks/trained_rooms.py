@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""The synthetic rooms again, as captures trained by 3D Gaussian Splatting.
+
+    python3 benchmarks/trained_rooms.py room_window            # everything: photos, training, reports
+    python3 benchmarks/trained_rooms.py room_window --steps photos          # CPU, about half an hour on 4 cores
+    python3 benchmarks/trained_rooms.py room_window --steps train           # NVIDIA GPU
+    python3 benchmarks/trained_rooms.py room_window --steps report          # CPU, about ten minutes
+    python3 benchmarks/trained_rooms.py room_window --steps noise           # CPU: the sampling study of the first paper
+
+light_aware.py fuses captures without optimization. Real ones are trained,
+with floaters, wrong depth on bare walls and colors that change with the
+view. Here only the training is real: the photos are path traced, so the truth
+is known. Each room is captured four ways:
+
+  casual     80 photos of the table, as anyone would take them
+  complete   160 more, of everything
+  ...-hdr    the same with full dynamic range; the others clip at white
+
+The report step asks light_report.py about a white cube at three places, with
+and without a sheet of paper, and compares with the path-traced truth.
+Results: benchmarks/results/light_trained/<room>.csv. Finished steps are kept, so
+an interrupted run continues where it stopped; --folder NAME starts afresh in
+captures/<room>/NAME and benchmarks/results/light_NAME, for a rehearsal for example.
+"""
+import argparse
+import csv
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+import common
+from capture_rooms import OBJECT_CENTER, OBJECT_MATERIALS, OBJECTS, OUT, interior_poses, render_view, scene_xml, write_room
+
+PLACES = {"table": (0.05, 0.9, 0.05), "beside": (1.3, 0.6, 0.9), "corner": (-1.2, 1.3, 1.5)}
+FOV, SUBJECT, ROOM = 60.0, 80, 160
+
+
+def srgb(v):
+    return np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - 0.055)
+
+
+def white_of(room):
+    return 2.0 ** -json.loads((OUT / room / "capture.json").read_text())["exposure_stops"]
+
+
+def poses(room, subject, everywhere):
+    """Photos of the table from all around it, at changing height and
+    distance, then photos in every direction from random places."""
+    rng, out = np.random.default_rng(6), []
+    for i in range(subject):
+        phi = 2 * math.pi * i * 0.381966
+        r = rng.uniform(1.15, 1.85)
+        e = np.array([r * math.cos(phi), rng.uniform(1.0, 1.9), min(r, 1.75) * math.sin(phi)])
+        if room == "room_partition":
+            e[2] = max(e[2], -0.75)
+        out.append((e, np.array(OBJECT_CENTER) - (0, 0.15, 0) + rng.normal(0, 0.12, 3)))
+    return out + interior_poses(everywhere, 11, room)
+
+
+def take_photos(room, args):
+    """Path traces the photos and writes four datasets that share them."""
+    d = OUT / room / args.folder / "photos"
+    if (d / "complete-hdr.json").is_file():
+        return
+    from PIL import Image
+    d.mkdir(parents=True, exist_ok=True)
+    white, renderer = white_of(room), common.find_renderer(None)
+    subject, everywhere = args.photos if args.photos else (SUBJECT, ROOM)
+    todo = poses(room, subject, everywhere)
+    rng, frames, points, colors = np.random.default_rng(7), [], [], []
+    for i, pose in enumerate(todo):
+        v = render_view(renderer, OUT / room / "room.xml", pose, d / f"v{i}", args.width, FOV, args.spp, 9_000_000 + i)
+        rgb = v["rgb"] / white  # 1 is white in the ordinary photos
+        np.save(d / f"p{i:03d}.npy", rgb.astype(np.float16))
+        Image.fromarray((255 * srgb(np.minimum(rgb, 1)) + 0.5).astype(np.uint8)).save(d / f"p{i:03d}.png")
+        e, a = (np.asarray(x, float) for x in pose)
+        back = (e - a) / np.linalg.norm(e - a)
+        right = np.cross((0, 1, 0), back)
+        right /= np.linalg.norm(right)
+        M = np.eye(4)
+        M[:3] = np.stack([right, np.cross(back, right), back, e], 1)
+        frames.append(M.tolist())
+        # The first points: a sparse cloud with 1 cm of noise, as a phone or COLMAP gives.
+        y, x = np.nonzero(v["valid"])
+        k = rng.choice(len(y), min(len(y), args.points // len(todo) + 1), replace=False)
+        points.append(v["p"][y[k], x[k]] + rng.normal(0, 0.01, (len(k), 3)))
+        colors.append(rgb[y[k], x[k]])
+        if (i + 1) % 20 == 0:
+            print(f"  {i + 1} of {len(todo)} photos", flush=True)
+    points, owner = np.concatenate(points), np.repeat(np.arange(len(points)), [len(p) for p in points])
+    colors = np.concatenate(colors)
+    for name, count in (("casual", subject), ("complete", len(todo))):
+        keep = owner < count
+        for kind in ("", "-hdr"):
+            c = np.minimum(colors[keep] if kind else srgb(np.minimum(colors[keep], 1)), 1)
+            with open(d / f"{name}{kind}.ply", "wb") as f:
+                f.write((f"ply\nformat binary_little_endian 1.0\nelement vertex {keep.sum()}\n" + "".join(f"property float {k}\n" for k in "xyz") +
+                         "".join(f"property uchar {k}\n" for k in ("red", "green", "blue")) + "end_header\n").encode())
+                rec = np.zeros(keep.sum(), [("p", "<f4", 3), ("c", "u1", 3)])
+                rec["p"], rec["c"] = points[keep], (255 * c + 0.5).astype(np.uint8)
+                f.write(rec.tobytes())
+            json.dump({"camera_angle_x": 2 * math.atan(math.tan(math.radians(FOV) / 2) * 4 / 3), "ply_file_path": f"{name}{kind}.ply",
+                       "frames": [{"file_path": f"p{i:03d}.{'npy' if kind else 'png'}", "transform_matrix": M} for i, M in enumerate(frames[:count])]},
+                      open(d / f"{name}{kind}.json", "w"))
+
+
+def train_all(room, args):
+    from train_gaussians import load_transforms, train
+    for name in args.captures:
+        out = OUT / room / args.folder / name
+        if (out / "training.json").is_file():
+            continue
+        print(f"{room} {name}: training", flush=True)
+        r = train(*load_transforms(OUT / room / args.folder / "photos" / f"{name}.json"), out, args.iterations, linear=name.endswith("-hdr"),
+                  device=args.device)
+        print(f"{room} {name}: {r['gaussians']:,} Gaussians, PSNR {r['psnr_held_out'] or r['psnr_trained']:.1f} dB, {r['seconds']} s", flush=True)
+
+
+def report_all(room, args):
+    from light_aware import PAPER_AT, paper_radiance
+    from light_bounds import BINARY
+    from light_report import analyse, load_cameras, white_cube
+    white, work = white_of(room), OUT / room / args.folder
+    (OUT / room / "planning").mkdir(exist_ok=True)
+    paper = paper_radiance(room, {"room_uplight": 4096}.get(room, 512)) / white
+    recv = work / "places.f32"
+    np.concatenate([white_cube(np.array(p), 0.1).receivers for p in PLACES.values()]).astype("<f4").tofile(recv)
+    subprocess.run([BINARY, "--reference", str(OUT / room / "room.xml"), "--receivers", str(recv), "--spp", str({"room_uplight": 262144}.get(room, 16384)),
+                    "--threads", str(args.threads), "--out", str(work / "places")], check=True)
+    truth = np.fromfile(work / "places_reference.f32", "<f4").reshape(len(PLACES), -1, 3).mean(1)[:, 1] / white
+    rows = []
+    for name in args.captures:
+        d = work / name
+        psnr = json.loads((d / "training.json").read_text())
+        for k, (place, at) in enumerate(PLACES.items()):
+            for with_paper in (False, True):
+                r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if name.endswith("-hdr") else "srgb",
+                            PAPER_AT if with_paper else None, paper if with_paper else None, unit=1.0, threads=args.threads)
+                q = {"room": room, "capture": name, "place": place, "paper": int(with_paper), "truth": truth[k], "known": r["as_captured"][1] / truth[k],
+                     "estimate": r["estimate"][1] / truth[k], "lo": r["darkest"][1] / truth[k], "hi": r["brightest"][1] / truth[k],
+                     "accuracy": r["accuracy"], "psnr": psnr["psnr_held_out"] or psnr["psnr_trained"]}
+                q["holds"] = int(q["lo"] <= 1 <= q["hi"])
+                rows.append(q)
+                print(f"{room:14s} {name:13s} {place:7s}{' paper' if with_paper else '      '} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} "
+                      f"[{q['lo']:.2f}, {q['hi']:.2f}]{'' if q['holds'] else ' MISSES'}", flush=True)
+    out = common.RESULTS_DIR / f"light_{args.folder}"
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / f"{room}.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def noise_study(room, args):
+    """Paper 1: does compensated light sampling pay off in a trained capture?"""
+    scenes = []
+    for name in args.captures:
+        if name.startswith("complete"):
+            transfer = "linear" if name.endswith("-hdr") else "srgb"
+            xml = OUT / room / args.folder / name / f"{room}_{name}.xml"
+            xml.write_text(scene_xml(OBJECT_MATERIALS, f'<GaussianField file="point_cloud.ply" transfer="{transfer}"/>' + OBJECTS))
+            scenes.append(str(xml))
+    subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "20", "--seeds", "10",
+                    "--ref-time", "600", "--name", f"{args.folder}_sampling/{room}"], check=True)
+
+
+STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("rooms", nargs="+")
+    ap.add_argument("--steps", nargs="+", choices=list(STEPS), default=["photos", "train", "report"])
+    ap.add_argument("--captures", nargs="+", default=["casual", "casual-hdr", "complete", "complete-hdr"])
+    ap.add_argument("--folder", default="trained")
+    ap.add_argument("--iterations", type=int, default=15000)
+    ap.add_argument("--width", type=int, default=640)
+    ap.add_argument("--spp", type=int, default=64)
+    ap.add_argument("--photos", type=int, nargs=2, help="number of photos of the table and of the rest (default 80 160)")
+    ap.add_argument("--points", type=int, default=30000, help="starting points for the training")
+    ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: only for testing this program")
+    args = ap.parse_args()
+    for room in args.rooms:
+        if not (OUT / room / "capture.json").is_file():
+            write_room(room)
+        for step in args.steps:
+            print(f"== {room}: {step}", flush=True)
+            STEPS[step](room, args)
+
+
+if __name__ == "__main__":
+    main()

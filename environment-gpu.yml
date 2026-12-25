@@ -1,0 +1,22 @@
+# Everything for training captures on an NVIDIA GPU, compilers included.
+# Linux, or Windows through WSL2:  conda env create -f environment-gpu.yml
+name: csi-gpu
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pytorch-gpu
+  - gsplat
+  - pycolmap
+  - numpy
+  - scipy
+  - matplotlib
+  - pillow
+  - highspy
+  # for the C++ renderer
+  - cmake
+  - make
+  - cxx-compiler
+  - libpng
+  - zlib
+  - glm

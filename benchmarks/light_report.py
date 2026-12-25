@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """What light is your capture missing, and which photo should you take next?
 
-    python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --at 0.3 1.1 -0.2
+    python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --on IMG_012 830 610
 
 For a trained 3D Gaussian capture of a room and a place in it: how bright is
 a white matte object there, how dark or bright could it be given everything
 the capture does not show, and what should be photographed to settle it?
-Positions are in the capture's own coordinates.
+Here the object stands on what pixel (830, 610) of photo IMG_012 shows; --at X Y Z
+gives its center in the capture's own coordinates instead.
 
-    ... --paper 0.2 1.3 0.1 --paper-srgb 212 208 199
+    ... --paper-in IMG_031 700 540
 
 A sheet of white paper narrows the answer more than most photos do. Lay it
-flat anywhere in the room, take one photo with the exposure of the others,
-and give its position and its color in that photo (0 to 255, away from 255).
+flat anywhere in the room while you take the photos, and name a pixel of it. If it
+is not part of the capture: --paper X Y Z and its color in a photo of the same
+exposure, --paper-srgb 212 208 199 (0 to 255, away from 255).
 
 Reads the .ply every 3DGS trainer writes, and the cameras as cameras.json
 (reference implementation) or transforms.json (nerfstudio). Writes a report,
@@ -76,6 +78,23 @@ def photograph(work, ply, transfer, cameras, threads):
         ray /= np.linalg.norm(ray, axis=-1, keepdims=True)
         views.append({"rgb": np.maximum(v[..., :3], 0), "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5, "eye": c[:3], "ray": ray})
     return views
+
+
+def point_at(work, ply, transfer, cameras, path, name, x, y):
+    """Where the capture's surface is that pixel (x, y) of a photo shows."""
+    data = json.loads(Path(path).read_text())
+    size = {c.get("img_name", Path(c.get("file_path", "")).name): (c.get("width"), c.get("height")) for c in (data if isinstance(data, list) else data["frames"])}
+    name = next((n for n in size if name in (n, Path(n).stem)), None)
+    if name is None:
+        raise SystemExit(f"no photo of that name; the first ones are {', '.join(list(size)[:5])}")
+    w, h = size[name] if size[name][0] else (data["w"], data["h"])
+    _, e, r, u, f, tx, ty = next(c for c in cameras if c[0] == name)
+    ray = f + (2 * (float(x) + 0.5) / w - 1) * tx * r + (1 - 2 * (float(y) + 0.5) / h) * ty * u
+    ray /= np.linalg.norm(ray)
+    v = photograph(work, ply, transfer, [(name, e, r, u, ray, 1e-4, 1e-4)], 1)[0]
+    if not v["valid"].any():
+        raise SystemExit(f"the capture has no surface at pixel ({x}, {y}) of {name}")
+    return np.median(v["p"][v["valid"]], 0)
 
 
 def add_normals(v, window=2):
@@ -192,8 +211,9 @@ def draw_map(path, g, cameras, at, places, height):
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=512):
-    """The whole pipeline. Returns the report as a dictionary."""
+            photos=60, rays=512, standing=False):
+    """The whole pipeline. Returns the report as a dictionary. standing: `at`
+    is on the surface that carries the object, not its center."""
     work.mkdir(parents=True, exist_ok=True)
     chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
     views = photograph(work, ply, transfer, chosen, threads)
@@ -233,7 +253,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, albedo=albedo)
     cl = clusters(g["p"], share, 3.5 * VOXEL)
-    here = move(at)
+    here = move(at) + (0, (0.5 * size + 0.02) * standing, 0)
     options = dict(cluster=cl, share=share, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
     a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
     (work / "cube").mkdir(exist_ok=True)
@@ -278,11 +298,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ply")
     ap.add_argument("--cameras", required=True)
-    ap.add_argument("--at", type=float, nargs=3, required=True, help="where the object will be, in capture coordinates")
+    ap.add_argument("--on", nargs=3, metavar=("PHOTO", "X", "Y"), help="the object stands on what this pixel of a photo shows")
+    ap.add_argument("--at", type=float, nargs=3, metavar=("X", "Y", "Z"), help="its center, in capture coordinates")
     ap.add_argument("--size", type=float, default=0.2, help="its size in metres")
     ap.add_argument("--transfer", choices=["srgb", "linear"], default="srgb", help="linear: trained on linear HDR images, nothing clips")
     ap.add_argument("--unit", type=float, help="metres per capture unit (default: the room is taken to be 2.6 m high)")
-    ap.add_argument("--paper", type=float, nargs=3, help="center of a sheet of white paper lying flat")
+    ap.add_argument("--paper-in", nargs=3, metavar=("PHOTO", "X", "Y"), help="a pixel near the middle of a sheet of white paper lying flat")
+    ap.add_argument("--paper", type=float, nargs=3, metavar=("X", "Y", "Z"), help="its center, in capture coordinates")
     ap.add_argument("--paper-srgb", type=float, nargs=3, help="its color in the photo, 0 to 255 (default: as captured)")
     ap.add_argument("--paper-albedo", type=float, default=0.85)
     ap.add_argument("--threads", type=int, default=4)
@@ -290,9 +312,14 @@ def main():
     args = ap.parse_args()
     if args.paper_srgb and max(args.paper_srgb) > 250:
         raise SystemExit("the paper is overexposed; take a darker photo and scale its color to the exposure of the others")
+    if (args.on is None) == (args.at is None):
+        ap.error("say where the object will be: either --on PHOTO X Y or --at X Y Z")
     color = to_linear(np.array(args.paper_srgb) / 255) if args.paper_srgb else None
-    r = analyse(args.ply, load_cameras(args.cameras), args.at, args.out, args.transfer, args.paper, color, args.paper_albedo, args.unit,
-                args.size, args.threads)
+    cameras = load_cameras(args.cameras)
+    args.out.mkdir(parents=True, exist_ok=True)
+    find = lambda pixel: point_at(args.out, args.ply, args.transfer, cameras, args.cameras, *pixel)
+    r = analyse(args.ply, cameras, find(args.on) if args.on else args.at, args.out, args.transfer, find(args.paper_in) if args.paper_in else args.paper,
+                color, args.paper_albedo, args.unit, args.size, args.threads, standing=args.on is not None)
     (args.out / "report.json").write_text(json.dumps(r, indent=2))
     lum = lambda key: float(np.dot(r[key], LUM))
     print(f"Room {' x '.join(f'{v:.1f}' for v in r['room_m'])} m{' (scale guessed)' if r['scale_guessed'] else ''}, "

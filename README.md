@@ -347,7 +347,7 @@ Two questions about synthetic objects in captured Gaussian scenes; the plan is i
    Guide in [docs/LIGHT_AWARE_CAPTURE.md](docs/LIGHT_AWARE_CAPTURE.md), draft in [paper2/](paper2/). For a trained capture of your own:
 
    ```bash
-   python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --at X Y Z
+   python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --on IMG_012 830 610
    ```
 
 ### GGX Microfacet Model
