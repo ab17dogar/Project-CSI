@@ -20,6 +20,10 @@ relMSE against truth, per region:
   influence   other pixels they change by more than --threshold in truth
   rest        everything else
 
+object_relmse is computed on 4x4 block averages, so that it measures what the
+lighting model gets wrong and not the noise it was rendered with
+(object_relmse_pixels has both).
+
 Reconstruction error is removed from the last two by comparing *changes*:
 relative error of the predicted ratio with / without objects against the
 true ratio, so a blurry capture does not hide or fake a missing shadow.
@@ -50,6 +54,14 @@ def models(white):
     }
 
 
+def block_mean(x, mask, size=4):
+    """Averages over blocks of masked pixels, and which blocks are mostly mask."""
+    h, w = (s // size * size for s in mask.shape)
+    total = lambda a: a[:h, :w].reshape(h // size, size, w // size, size, -1).sum((1, 3))
+    n = total(mask[..., None].astype(float))
+    return total(np.where(mask[..., None], x, 0)) / np.maximum(n, 1), n[..., 0] > size * size / 2
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("captures", nargs="+", type=Path)
@@ -57,6 +69,9 @@ def main():
     ap.add_argument("--receiver-spp", type=int, default=64, help="per part; 5 parts")
     ap.add_argument("--truth-time", type=float, default=25.0)
     ap.add_argument("--threshold", type=float, default=0.05)
+    ap.add_argument("--models", nargs="*", help="only these, as <input>_<lighting> (e.g. hdr_field)")
+    ap.add_argument("--width", type=int, default=160)
+    ap.add_argument("--rescore", action="store_true", help="recompute the table from saved renders")
     ap.add_argument("--name", default="insertion")
     ap.add_argument("--bin")
     args = ap.parse_args()
@@ -67,12 +82,14 @@ def main():
     for d in args.captures:
         info = json.loads((d / "capture.json").read_text())
         white = 2.0 ** -info["exposure_stops"]
-        work = d / "insertion"
+        work = d / ("insertion" if args.width == 160 else f"insertion_{args.width}")
         work.mkdir(exist_ok=True)
 
         def render(scene, label, extra=(), seconds=args.time, seed=11, spp=None):
             pfm = work / f"{label}.pfm"
-            subprocess.run([str(x) for x in (renderer, "--scene", (d / scene).resolve(), *(("--samples", spp) if spp else ("--time-budget", seconds, "--no-flip")), "--seed", seed,
+            if args.rescore:
+                return read_pfm(pfm)
+            subprocess.run([str(x) for x in (renderer, "--scene", (d / scene).resolve(), "--width", args.width, *(("--samples", spp) if spp else ("--time-budget", seconds, "--no-flip")), "--seed", seed,
                                              "--no-denoise", "--quiet", "--exposure", info["exposure_stops"],
                                              "--out", work / f"{label}.png", "--pfm", pfm, *extra)], check=True, capture_output=True)
             return read_pfm(pfm)
@@ -89,7 +106,7 @@ def main():
         room = render("room.xml", "room", seconds=args.truth_time)
         for s in ("truth", "room"):
             subprocess.run([str(x) for x in (renderer, "--scene", (d / f"{s}.xml").resolve(), "--samples", 1, "--quiet", "--no-denoise",
-                                             "--out", work / "g.png", "--geometry-out", work / s)], check=True, capture_output=True)
+                                             "--width", args.width, "--out", work / "g.png", "--geometry-out", work / s)], check=True, capture_output=True)
         z1, z0 = (read_pfm(work / f"{s}_depth.pfm")[..., 0] for s in ("truth", "room"))
         obj = z1 < z0 * (1 - 1e-6)
         ratio_t = (truth @ LUM + 1e-3) / (room @ LUM + 1e-3)
@@ -98,16 +115,24 @@ def main():
         cases = [("hdr", m, a) for m, a in models(white).items()] + [("ldr", "field", []), ("ldr", "envmap", models(white)["envmap"])]
         for kind, model, extra in cases:
             tag = f"{kind}_{model}"
+            if args.models and tag not in args.models:
+                continue
             img = render(f"{kind}.xml", tag, BEST + extra)
-            recv = BEST[:-1] + ["exact"] + extra + ["--field-receivers"]
-            e1, e0 = (received(scene, recv) for scene in (f"{kind}.xml", f"{kind}_empty.xml"))
-            floor = max(0.02 * np.median(e0), 1e-6)  # no light at all: ratio 1
-            ratio = (e1 + floor) / (e0 + floor)
-            comp = np.where(obj[..., None], img, img * ratio[..., None])
-            np.save(work / f"{tag}_composite.npy", comp.astype(np.float32))
+            if args.rescore:
+                comp = np.load(work / f"{tag}_composite.npy").astype(np.float64)
+                ratio = np.nan_to_num((comp @ LUM) / np.maximum(img @ LUM, 1e-9), nan=1.0)
+            else:
+                recv = BEST[:-1] + ["exact"] + extra + ["--field-receivers"]
+                e1, e0 = (received(scene, recv) for scene in (f"{kind}.xml", f"{kind}_empty.xml"))
+                floor = max(0.02 * np.median(e0), 1e-6)  # no light at all: ratio 1
+                ratio = (e1 + floor) / (e0 + floor)
+                comp = np.where(obj[..., None], img, img * ratio[..., None])
+                np.save(work / f"{tag}_composite.npy", comp.astype(np.float32))
+            (ca, blocks), (ta, _) = block_mean(comp, obj), block_mean(truth, obj)
             rel = lambda a, b, m: float((((a - b) ** 2) / (b ** 2 + 0.01)).mean(-1)[m].mean())
             rows.append({"capture": d.name, "input": kind, "lighting": model,
-                         "object_relmse": rel(comp, truth, obj),
+                         "object_relmse": rel(ca, ta, blocks),
+                         "object_relmse_pixels": rel(comp, truth, obj),
                          "object_bias": float((comp[obj].mean() - truth[obj].mean()) / truth[obj].mean()),
                          "influence_ratio_rmse": float(np.sqrt(((ratio - ratio_t)[influence] ** 2).mean())),
                          "influence_no_relighting": float(np.sqrt(((1 - ratio_t)[influence] ** 2).mean())),

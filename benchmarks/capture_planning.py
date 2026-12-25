@@ -80,10 +80,11 @@ class room:
             self.poses.append((e, c - (0, 0.15, 0)))
         self.n_orbit = len(self.poses)
         self.poses += interior_poses(60, 1, name)
-        cache = self.dir / "views.npz"
+        spp = {"room_uplight": 512}.get(name, 32)  # indirect light only: slow to converge
+        cache = self.dir / f"views_{spp}spp.npz"
         keys = ("rgb", "p", "n", "valid", "eye")
         if not cache.is_file():
-            views = [render_view(renderer, OUT / name / "room.xml", pose, self.dir / f"v{i}", WIDTH, FOV, 32, 8_000_000 + i)
+            views = [render_view(renderer, OUT / name / "room.xml", pose, self.dir / f"v{i}", WIDTH, FOV, spp, 8_000_000 + i)
                      for i, pose in enumerate(self.poses)]
             np.savez(cache, **{f"{k}_{i}": v[k] for i, v in enumerate(views) for k in v})
         z = np.load(cache)
@@ -157,6 +158,20 @@ class room:
         return float((self.importance * hole * self.sees(self.poses[i], c + t[:, None] * self.w)).sum())
 
 
+def interval(est, margin, truth, noise=0.05):
+    """Does [est, est + margin] hold the truth? Per block of object pixels, up
+    to a relative tolerance for Monte Carlo noise. looseness: width of the
+    interval over the light that is really missing."""
+    ok = (truth >= est * (1 - noise)) & (truth <= (est + margin) * (1 + noise))
+    return {"covered": float(ok.mean()), "margin": float(margin.mean() / truth.mean()),
+            "looseness": float(margin.sum() / max((truth - est).sum(), 1e-9))}
+
+
+def max_excess(r):
+    """The largest luminance clipping removed: B of the bound for exposures."""
+    return max(float(((v["rgb"] - np.minimum(v["rgb"], r.white)) @ LUM).max()) for v in r.views)
+
+
 def plan_views(r, steps, rng, rows):
     full = r.blocks(r.render(fuse(r.views, VOXEL), "full", seconds=4 * r.seconds))
     start = [0, 6, 12, 18]
@@ -176,6 +191,7 @@ def plan_views(r, steps, rng, rows):
             rows.append({"room": r.name, "strategy": strategy, "rep": rep, "photos": len(chosen),
                          "error": float(np.abs(est - full).mean() / full.mean()), "missing": float(u.mean()),
                          "missing_light": float((full - est).mean() / full.mean()),
+                         **interval(est, u * max(float((v["rgb"] @ LUM).max()) for v in r.views), full),
                          "surface": len(set().union(*[cells[i] for i in chosen])) / len(all_cells["p"])})
             if k == steps:
                 break
@@ -197,24 +213,28 @@ def plan_exposures(r, budget, rng, rows):
     p_all = [v["rgb"][v["valid"]] for v in r.views]
     full = fuse(r.views, VOXEL)
     truth = r.blocks(r.render(full, "full", seconds=4 * r.seconds))
+    bound = max_excess(r)
     inv, n = full["inv"], len(full["p"])
     offsets = np.concatenate([[0], np.cumsum([len(x) for x in p_all])])
     rgb = np.concatenate(p_all)
     ldr = np.minimum(rgb, r.white)
     clipped = (rgb >= r.white).any(1)
-    cell_clipped = np.bincount(inv, clipped, n) > 0
+    # Share of a cell's pixels that clip. Its lost radiance is at most this
+    # share times B, and a stray noisy pixel does not make a cell a lamp.
+    share = np.bincount(inv, clipped, n) / np.bincount(inv, minlength=n)
 
     def capture(bracketed):
-        """Bracketed photos give the true radiance of the cells they see."""
-        good = ~clipped
+        """Short exposures give the true radiance of the cells they see.
+        Other cells keep the mean of all their pixels, clipped ones included:
+        using only the unclipped ones would be biased dark."""
+        short = np.zeros(len(rgb), bool)
         for i in bracketed:
-            good[offsets[i]:offsets[i + 1]] = True
-        value = np.where(good[:, None], rgb, ldr)
-        # A cell with any unclipped observation uses only those.
-        has = np.bincount(inv, good, n) > 0
-        use = good | ~has[inv]
+            short[offsets[i]:offsets[i + 1]] = True
+        resolved = np.bincount(inv, short, n) > 0
+        use = short | ~(resolved & (share > 0))[inv]
+        value = np.where(short[:, None], rgb, ldr)
         cnt = np.bincount(inv[use], minlength=n)
-        return np.stack([np.bincount(inv[use], value[use][:, k], n) for k in range(3)], 1) / cnt[:, None], ~has
+        return np.stack([np.bincount(inv[use], value[use][:, k], n) for k in range(3)], 1) / cnt[:, None], ~resolved
 
     # The light-aware score of a clipped cell: the objects' response to its
     # direction times its solid angle.
@@ -231,9 +251,10 @@ def plan_exposures(r, budget, rng, rows):
         for k in range(budget + 1):
             c, still = capture(chosen)
             est = r.blocks(r.render({**full, "c": c}, "bracket"))
-            resp = r.blocks(r.render({**full, "c": np.repeat((still & cell_clipped)[:, None], 3, 1).astype(float)}, "clipresp"))
+            resp = r.blocks(r.render({**full, "c": np.repeat((still * share)[:, None], 3, 1)}, "clipresp"))
             rows.append({"room": r.name, "strategy": strategy, "rep": rep, "short_exposures": k,
-                         "error": float(np.abs(est - truth).mean() / truth.mean()), "clip_response": float(resp.mean())})
+                         "error": float(np.abs(est - truth).mean() / truth.mean()), "clip_response": float(resp.mean()),
+                         **interval(est, resp * bound, truth)})
             if k == budget:
                 break
             left = [x for x in range(len(p_all)) if x not in chosen]
@@ -242,8 +263,7 @@ def plan_exposures(r, budget, rng, rows):
             elif strategy == "clipped pixels":
                 chosen.append(max(left, key=lambda x: counts[x]))
             else:
-                mask = still & cell_clipped
-                chosen.append(max(left, key=lambda x: float(score[cells[x]][mask[cells[x]]].sum())))
+                chosen.append(max(left, key=lambda x: float((score * still * share)[cells[x]].sum())))
         sel = [x for x in rows if x["room"] == r.name and x["strategy"] == strategy and x["rep"] == rep]
         print(f"{r.name:12s} exposures, {strategy:14s} error " + " ".join(f"{x['error']:.2f}" for x in sel) +
               " | C " + " ".join(f"{x['clip_response']:.4f}" for x in sel), flush=True)

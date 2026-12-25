@@ -1,0 +1,24 @@
+\section{Limitations and Conclusion}\label{sec:conclusion}
+\paragraph*{Limitations.}
+The captures in this study are synthetic: exact geometry, one Gaussian per 3\,cm, no
+floaters, and no view-dependent colour. Trained captures have all of these, and
+their colours are display values that must be decoded to linear radiance first.
+\todo{This is the experiment that decides whether the conclusions transfer; see
+docs/CAPTURES.md.} Receivers are treated as diffuse. Compensation uses one global mean;
+a mean per region could adapt to captures that span bright and dark rooms. Our renderer
+runs on a CPU, and the relative cost of probabilities, sorting and shadow rays differs on a GPU.
+Emitter thresholding stands in for published systems that also reconstruct
+emitters; we compare sampling strategies, not those systems.
+
+\paragraph*{Conclusion.}
+When everything emits, deciding what \emph{not} to sample as a light matters more than
+sampling the rest cleverly. Subtracting the mean radiance is enough to make next event
+estimation inside a capture safe: in our captures it never lost to BSDF sampling, and
+its error was $11$ to $44$ times lower where the light sources are small.
+It applies to any representation that stores outgoing radiance on every surface, such as
+neural fields, surfels, or baked radiance caches.
+
+The study also points to a question that better sampling cannot answer. Clipped lamps cost
+more accuracy than any choice of algorithm here, and nothing in a finished render reveals it.
+Determining which light a capture is missing, and which photograph would supply it, is a
+problem we intend to address next.

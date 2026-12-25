@@ -24,7 +24,7 @@ resulting direction is a line integral with a closed form,
 \begin{equation}
   p_i(\omega) = \int_0^\infty \mathcal N(x+t\omega;\mu_i,\Sigma_i)\,t^2\,dt ,
 \end{equation}
-given in the supplemental material. The sample estimates term $i$ alone, attenuated
+given in Appendix~\ref{sec:appendix}. The sample estimates term $i$ alone, attenuated
 by the \emph{other} Gaussians in front of it. A ray drawn from the BSDF with density
 $p_b$ passes many Gaussians, and each of its terms receives its own power-heuristic
 weight~\cite{Veach1995} $w_i = p_b^2 / (p_b^2 + (P_i p_i)^2)$.
@@ -33,10 +33,10 @@ weight~\cite{Veach1995} $w_i = p_b^2 / (p_b^2 + (P_i p_i)^2)$.
 
 \subsection{Which Gaussians to sample}\label{sec:coverage}
 In a synthetic scene, a few surfaces emit. In a capture \emph{every} surface does:
-its radiance has already been bounced and is stored in the Gaussians. In our rooms
-the lamps are well under one percent of the Gaussians. Selecting by power, or with a
-light hierarchy built on power, therefore spends a large part of all shadow rays on
-walls, floor and furniture. These are large and dim, and BSDF sampling already finds
+its radiance has already been bounced and is stored in the Gaussians. In our rooms with
+lamps, panels or a window, the actual emitters are $0.1$--$2\%$ of the Gaussians and hold
+$38$--$46\%$ of the power. Selecting by power therefore spends more than half of all
+shadow rays on walls, floor and furniture. These are large and dim, and BSDF sampling already finds
 them with low variance. The shadow rays are wasted twice: they carry little
 light, and evaluating $P_i$ for every dim Gaussian a BSDF ray crosses costs time.
 

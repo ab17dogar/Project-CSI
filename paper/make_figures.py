@@ -43,7 +43,9 @@ def table(name, file="table.csv"):
 
 
 def sampling_rows():
-    return {(r["scene"], r["method"]): r for r in table("rooms_sampling")}
+    # The uplighter was captured again at more samples per view; its second
+    # run replaces the first.
+    return {(r["scene"], r["method"]): r for run in ("rooms_sampling", "rooms_sampling_uplight") for r in table(run)}
 
 
 def fig_sampling():
@@ -116,15 +118,16 @@ def fig_insertion():
     def display(x, stops):
         x = np.clip(x * 2.0 ** stops, 0, 1)
         return np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)
-    rooms = [r for r in ("room_lamps", "room_window", "room_uplight") if (ROOT / "captures" / r / "insertion" / "truth.pfm").is_file()]
+    folder = lambda r: next((f for f in (ROOT / "captures" / r / n for n in ("insertion_400", "insertion")) if (f / "truth.pfm").is_file()), None)
+    rooms = [r for r in ("room_lamps", "room_panels", "room_window") if folder(r)]
     if not rooms:
         return print("no insertion renders; skipping the image grid")
     cols = [("truth", "Ground truth"), ("hdr_field", "Capture + objects"), ("hdr_field_composite", "+ relit capture (ours)"),
             ("hdr_envmap_composite", "Environment map"), ("ldr_field_composite", "Ours, clipped capture")]
     fig, axes = plt.subplots(len(rooms), len(cols), figsize=(7.1, 1.09 * len(rooms) + 0.16), squeeze=False)
     for i, room in enumerate(rooms):
-        d = ROOT / "captures" / room / "insertion"
-        stops = json.loads((d.parent / "capture.json").read_text())["exposure_stops"] + {"room_uplight": 2.6}.get(room, 0.6)
+        d = folder(room)
+        stops = json.loads((d.parent / "capture.json").read_text())["exposure_stops"] + {"room_panels": 1.4}.get(room, 0.6)
         for j, (name, label) in enumerate(cols):
             img = np.load(d / f"{name}.npy") if name.endswith("composite") else read_pfm(d / f"{name}.pfm")
             axes[i][j].imshow(display(img, stops), interpolation="nearest")
@@ -162,14 +165,14 @@ def tex_tables():
                                                 f"({float(rows[(s, m)]['spp']) / float(rows[(s, 'comp_tree')]['spp']):.2f})" for s in s3) + r" \\")
     (TAB / "evaluation.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
-    k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for r in table("kappa")}
+    k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for run in ("kappa", "kappa_uplight") for r in table(run)}
     order = ["kappa_0.25", "kappa_0.5", "comp_tree", "kappa_2", "kappa_4", "kappa_8"]
     lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule", r"$\kappa$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 \\", r"\midrule"]
     for room in dict.fromkeys(x[0] for x in k):
         lines.append(ROOMS[room] + " & " + " & ".join(f"{k[(room, m)]:.3f}" for m in order) + r" \\")
     (TAB / "kappa.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
-    ins = {(r["capture"], r["input"], r["lighting"]): r for r in table("insertion")}
+    ins = {(r["capture"], r["input"], r["lighting"]): r for run in ("insertion", "insertion_uplight") for r in table(run)}
     label = {("hdr", "field"): "Field (ours)", ("hdr", "envmap"): "Environment map", ("hdr", "bright"): "Bright Gaussians only",
              ("hdr", "points_64"): "64 point lights", ("hdr", "points_1024"): "1024 point lights",
              ("ldr", "field"): "Field, clipped capture", ("ldr", "envmap"): "Environment map, clipped"}

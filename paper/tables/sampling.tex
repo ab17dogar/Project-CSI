@@ -1,0 +1,14 @@
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+ & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-10}
+ & Lamps & Panels & Window & Uplighter & Glow & Lamps & Panels & Window & Uplighter \\
+\midrule
+BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+MIS, power & 0.047 & 0.19 & 0.24 & 0.38 & 1.05 & 1.17 & 0.74 & 0.93 & 0.43 \\
+MIS, light tree & 0.048 & 0.26 & 0.41 & 0.64 & 1.75 & 1.89 & 1.00 & 1.44 & 0.69 \\
+MIS, emitters by threshold & \textbf{0.021} & 0.089 & \textbf{0.14} & 0.57 & 0.97 & 1.17 & \textbf{0.25} & 0.79 & 0.74 \\
+MIS, compensated \emph{(ours)} & 0.023 & 0.091 & \textbf{0.14} & \textbf{0.28} & \textbf{0.91} & \textbf{0.91} & 0.33 & \textbf{0.71} & \textbf{0.33} \\
+MIS, compensated + tree \emph{(ours)} & \textbf{0.017} & \textbf{0.079} & \textbf{0.15} & \textbf{0.28} & \textbf{0.87} & 1.11 & 0.42 & 0.86 & \textbf{0.33} \\
+\bottomrule
+\end{tabular}

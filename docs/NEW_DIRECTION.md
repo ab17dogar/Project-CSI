@@ -53,6 +53,30 @@ exposure is worth the response-weighted clipped surface it would resolve.
 
 @@RESULTS@@
 
+## The open theory question: a dark room cannot hide a bright lamp
+
+The interval above needs B, a guess at how bright unknown light can be. The capture
+itself constrains it, because hidden light also falls on surfaces the capture *does*
+show. For a diffuse visible surface k with albedo rho_k,
+
+    pi L_k / rho_k = E_known,k + E_hidden,k(x),        x >= 0,
+
+where L_k is captured, E_known,k is computed from the field (the receiver mode already
+does this), and E_hidden,k is linear in the unknown emission x of the holes. Albedo lies
+in some range [rho_min, 1], so every visible surface gives two linear constraints:
+
+    pi L_k - E_known,k  <=  E_hidden,k(x)  <=  pi L_k / rho_min - E_known,k .
+
+The left one can *prove that light is missing* (a wall brighter than its known light
+allows). The right one caps how much can be hidden. The largest and smallest
+appearance of the object subject to these constraints are two linear programs, whose
+answer is an interval that needs no B at all. Learned albedo estimates narrow
+[rho_min, 1] and with it the interval.
+
+Not implemented. Whether the interval is narrow enough to be useful is the first
+experiment to run, and the answer is publishable either way: it says how well an
+object's lighting is determined by a casual capture *in principle*.
+
 ## What would make it a paper
 
 | Part | Status |
@@ -60,7 +84,7 @@ exposure is worth the response-weighted clipped surface it would resolve.
 | Problem statement, linear bound | here |
 | Planner for photos and exposures | heuristic version works on synthetic rooms |
 | Per-pixel bound checked against truth | to do: coverage of the interval, per pixel |
-| A tight bound | to do: B from a prior on lamp radiance; unknown light also leaves traces on *visible* surfaces, which limits it from above (a dark room cannot hide a bright lamp). This is the most interesting theory question |
+| A bound without B | to do: the two linear programs above |
 | Occlusion, clutter, several rooms | to do: the test rooms are nearly convex, which favours simple surface coverage |
 | Trained captures and a real room | needs a GPU and a camera: photograph a room twice, casually and exhaustively, with a chrome and a diffuse ball as truth |
 | An app that guides the photographer | stretch goal, and the natural demo |

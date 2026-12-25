@@ -32,7 +32,45 @@ is better). Bold: the best method and those whose 95\% interval reaches it.}
 \end{figure*}
 
 \subsection{What to light-sample}
-@@SAMPLING@@
+Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} give the main result.
+\emph{BSDF sampling}, the way particle ray tracers light meshes from a capture, fails
+when the light is small: with MIS and compensation its error drops $44\times$ in
+\emph{Lamps} and $11\times$ in \emph{Panels}.
+
+\emph{Standard MIS} helps in HDR but is fragile. Power selection loses to BSDF sampling
+in \emph{Glow} and in clipped \emph{Lamps}. The light hierarchy is the clearest warning.
+It has a lower error \emph{per sample} than power selection in every case, but
+evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the number of
+samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($1.75\times$)
+and in two clipped rooms ($1.89\times$, $1.44\times$).
+
+\emph{Compensation} improves on standard MIS with power selection in all nine cases, by
+$0.44$--$0.86\times$, each with its interval below $1$, and is the only light-sampling
+method in the table that never loses to BSDF sampling. It improves the light hierarchy even more
+($0.31$--$0.60\times$), since most selection probabilities no longer need
+evaluating. On top of compensation the hierarchy helps where many small sources are at
+different distances (\emph{Lamps} $0.73\times$, \emph{Panels} $0.87\times$, HDR), and
+costs more than it gains in three of the four clipped captures (up to $1.29\times$).
+Compensated power selection is therefore our recommendation. It is also the simplest
+method: one subtraction, no hierarchy.
+
+\emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at
+which the photographs clip. This stands for methods that segment lamps, with a perfect mask. When
+lamps are the light, it is as good as compensated power selection in three HDR rooms
+(ratios $1.03$--$1.10$, intervals containing $1$) and better in clipped \emph{Panels}
+($1.31\times$ in its favour). When the objects see only a bright patch of ceiling
+(\emph{Uplighter}), compensation has half its error ($0.49\times$, $0.44\times$),
+because the patch is not a lamp. Compensation decides from the radiance alone and
+needs neither a mask nor a threshold.
+
+\emph{Clipping} removes most of the benefit. With lamps saturated at the
+exposure of the walls, the error of compensated MIS relative to BSDF sampling rises from
+a geometric mean of $0.10$ to $0.52$ over the four rooms that we clip. Light sampling
+and high dynamic range capture belong together.
+
+The method is insensitive to $\kappa$ from 1 upward (Table~\ref{tab:kappa}). Larger values are slightly
+better in these rooms; we keep $\kappa=1$, the value that MIS compensation suggests, to
+avoid tuning on our own test scenes.
 
 \begin{table}[t]\centering\footnotesize
 \caption{Sensitivity to $\kappa$: relMSE relative to BSDF sampling, compensated + tree, HDR.}
@@ -48,12 +86,18 @@ exact evaluation (in brackets: samples relative to exact).}
 \end{table}
 
 \subsection{Cheaper evaluation}
-@@EVALUATION@@
+Table~\ref{tab:evaluation}: all three shortcuts render more samples
+in the same time, and none has lower error than exact evaluation. In \emph{Glow}, where
+light sampling matters least, \emph{single} and \emph{hybrid} come within 5\%.
+Stochastic transparency suffers most. Lamps consist of overlapping Gaussians, so
+the transmittance of a shadow ray to one of them is fractional, and replacing it by $0$ or
+$1$ adds variance to the brightest samples. We expect the trade-off to differ on GPUs,
+where sorting is relatively more expensive.
 
 \subsection{Where insertion error comes from}
 \begin{table*}[t]\centering\footnotesize
 \caption{Insertion error against path-traced ground truth. \emph{obj.}: relMSE on the
-objects. \emph{infl.}: RMS error of the predicted change (ratio with / without the
+objects (block averages). \emph{infl.}: RMS error of the predicted change (ratio with / without the
 objects) where the true change exceeds 5\%.}
 \label{tab:insertion}
 \input{tables/insertion}
@@ -66,4 +110,24 @@ first column; relighting the capture by the ratio of received light adds shadows
 reflected light. Clipped input loses the lamps' share.}
 \label{fig:insertion}
 \end{figure*}
-@@INSERTION@@
+Table~\ref{tab:insertion} replaces one component at a time. Object error is measured on
+$4\times4$ block averages, so it reflects the lighting and not the noise of the render.
+
+\emph{Lighting model.} Lighting the objects from the field itself gives the lowest object
+error in every HDR room. A single environment map at the insertion point, computed from the
+same capture, has $9$ and $10$ times its error in \emph{Lamps} and \emph{Panels}, about
+$2.5$ times in \emph{Window} and \emph{Uplighter}, and $1.2$ times in \emph{Glow}. The
+objects are a few decimetres from the table and from each other, so near-field light matters most
+when the sources are small. Keeping only bright Gaussians drops the light of
+the walls (objects at least $45\%$ too dark). Point lights leave spots on glossy
+surfaces that more lights only partly remove. What remains with the field is mostly a brightness bias
+of up to $+10\%$: fusing on a 3\,cm grid enlarges small emitters.
+
+\emph{Clipped input} costs more than the choice between field and environment map: in
+\emph{Lamps}, \emph{Panels} and \emph{Window} the objects become $24$--$39\%$ too
+dark, whichever model is used.
+
+\emph{Relighting the capture} matters for every method. Ignoring the objects' effect leaves
+an RMS error of $0.27$--$0.45$ in the ratio where that effect is visible; the received-light
+ratio reduces it to $0.05$--$0.11$. The rest comes from the blurred edges of the
+capture and from the object not seeing its own shadow on the table.

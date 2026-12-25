@@ -1,0 +1,18 @@
+\begin{abstract}
+A radiance field captured from photographs can light synthetic objects placed inside
+it. Path tracing such a scene raises a sampling problem that modelled scenes do not
+have: \emph{every} captured surface emits, so the question is not only how to choose
+among many lights, but what should count as a light. We treat each Gaussian of a 3D
+Gaussian splatting capture as a potential light with an exact multiple importance
+sampling weight, and show that standard choices are poor: selection by power wastes
+shadow rays on large dim surfaces, and a light hierarchy can be up to $1.9\times$ worse
+than sampling no lights at all. A one-line change fixes this. Subtracting the field's
+mean radiance before computing selection probabilities leaves dim surfaces to BSDF
+sampling and keeps the estimator unbiased. Over nine captures of five rooms, in high
+dynamic range and clipped, it has lower error than standard multiple importance
+sampling at equal time in every case ($0.44$--$0.86\times$) and never loses to BSDF
+sampling. It needs no segmentation of lamps, and halves the error of sampling segmented
+lamps when the dominant source is an indirectly lit surface. We use it to insert objects into captures
+with shadows and reflected light, and attribute the remaining error to its sources.
+\todo{Results are on synthetic, unoptimized captures; add trained ones.}
+\end{abstract}

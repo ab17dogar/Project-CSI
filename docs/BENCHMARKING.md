@@ -35,6 +35,15 @@ settings) and, after plotting, `plots/` with figures and a markdown table.
 | `benchmarks/plot_renders.py` | Reference and final renders side by side, one row per scene |
 | `tools/validate_flip.sh` | Checks the FLIP integration against NVIDIA's published values |
 
+Studies on capture-like rooms (not committed; `capture_rooms.py` regenerates them):
+
+| Script | Question | Time on 4 cores |
+|---|---|---|
+| `benchmarks/capture_rooms.py` | path traces furnished rooms from inside and fuses them into Gaussian captures, HDR and clipped, with ground truth for inserted objects | 0.5 min per room; `room_uplight` needs `--spp 1024` (10 min) |
+| `benchmarks/field_study.py` | which way of finding the capture's light has the least error at equal time, with confidence intervals; takes any scene lit by a `<GaussianField>` | 5 min per scene |
+| `benchmarks/insertion_study.py` | how much of an insertion's error comes from clipping, the lighting model and missing shadows | 5 min per room |
+| `benchmarks/capture_planning.py` | what light a capture is missing, and which photo or exposure to take next | 6 min per room |
+
 ## Metrics
 
 Averaged over pixels and the three color channels, with `t` the test image
