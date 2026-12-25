@@ -76,7 +76,9 @@ def photograph(work, ply, transfer, cameras, threads):
     for c, v in zip(cams.astype(float), d):
         ray = c[3:6] + x[None, :, None] * c[6:9] + y[:, None, None] * c[9:12]
         ray /= np.linalg.norm(ray, axis=-1, keepdims=True)
-        views.append({"rgb": np.maximum(v[..., :3], 0), "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5, "eye": c[:3], "ray": ray})
+        # The tool divides by the opacity. A photo, and a path that gets there, sees the product.
+        views.append({"rgb": np.maximum(v[..., :3], 0) * v[..., 4:5], "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5, "opacity": v[..., 4],
+                      "eye": c[:3], "ray": ray})
     return views
 
 

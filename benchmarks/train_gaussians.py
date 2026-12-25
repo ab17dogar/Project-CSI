@@ -129,8 +129,8 @@ def find_poses(photos, out, video):
 # --------------------------------------------------------------------------
 
 class curve:
-    """HDR photos are trained through a logarithm, as differences in the dark
-    would not count otherwise, and decoded when the capture is written."""
+    """The scale on which HDR photos are compared and colors are learned: a
+    logarithm, as differences in the dark would not count otherwise."""
 
     def __init__(self, images):
         lum = np.concatenate([im[::7, ::7].mean(-1).ravel() for im in images])
@@ -140,14 +140,28 @@ class curve:
     def encode(self, x):
         return np.log1p(np.maximum(x, 0) / self.k) / self.top
 
-    def decode(self, y):
-        return self.k * np.expm1(np.clip(y, 0, 1.05) * self.top)
+    def encode_torch(self, x):
+        return (x.clamp_min(0) / self.k).log1p() / self.top
 
-    def slope(self, y):
-        return self.k * self.top * np.exp(np.clip(y, 0, 1.05) * self.top)
+    def decode_torch(self, y):
+        return self.k * (y.clamp_min(0) * self.top).expm1()
 
 
-def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, height, sh_degree, **_):
+def linear_of_srgb(v):
+    import torch
+    v = v.clamp_min(0)
+    return torch.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def sh_basis(d):
+    """Spherical harmonics 1 to 8 of N x 3 directions, with the order and signs of the files 3DGS writes."""
+    import torch
+    x, y, z = torch.nn.functional.normalize(d, dim=-1).unbind(-1)
+    a, b = 0.4886025119029199, 1.0925484305920792
+    return torch.stack([-a * y, a * z, -a * x, b * x * y, -b * y * z, 0.31539156525252005 * (3 * z * z - 1), -b * x * z, 0.5 * b * (x * x - y * y)], -1)
+
+
+def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, height, sh_degree, backgrounds=None, with_eval3d=False, **_):
     """The same picture as gsplat's rasterization, without CUDA and thousands
     of times slower: only for testing this file."""
     import torch
@@ -165,18 +179,26 @@ def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, h
     M = J @ R @ normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1)) * scales[:, None, :]
     S = M @ M.transpose(1, 2) + 0.3 * torch.eye(2)
     d = torch.nn.functional.normalize(means - torch.linalg.inv(viewmats[0])[:3, 3], dim=-1)
-    n = (sh_degree + 1) ** 2
-    rgb = ((_eval_sh_bases_fast(n, d)[..., None] * colors[:, :n]).sum(1) + 0.5).clamp_min(0)
+    n = (sh_degree + 1) ** 2 if sh_degree is not None else 0
+    rgb = ((_eval_sh_bases_fast(n, d)[..., None] * colors[:, :n]).sum(1) + 0.5).clamp_min(0) if n else colors
     y, x = torch.meshgrid(torch.arange(height) + 0.5, torch.arange(width) + 0.5, indexing="ij")
     order = torch.argsort(zc)
     order = order[front[order]]
-    delta = torch.stack([x, y], -1).reshape(1, -1, 2) - xy[0, order][:, None]
-    e = (delta @ torch.linalg.inv(S[order]) * delta).sum(-1)
+    if with_eval3d:  # the response along each pixel's ray, not of the projected Gaussian
+        G, s = normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1))[order], scales[order]
+        ray = torch.stack([(x - K[0, 2]) / K[0, 0], (y - K[1, 2]) / K[1, 1], torch.ones_like(x)], -1).reshape(-1, 3) @ R
+        o = torch.einsum("nji,nj->ni", G, -t @ R - means[order]) / s
+        q = torch.einsum("nji,rj->nri", G, ray) / s[:, None]
+        e = ((o[:, None] - ((o[:, None] * q).sum(-1) / (q * q).sum(-1))[..., None] * q) ** 2).sum(-1)
+    else:
+        delta = torch.stack([x, y], -1).reshape(1, -1, 2) - xy[0, order][:, None]
+        e = (delta @ torch.linalg.inv(S[order]) * delta).sum(-1)
     a = opacities[order][:, None] * torch.exp(-0.5 * e.clamp_max(60))
     w = a * torch.cumprod(torch.cat([torch.ones_like(a[:1]), 1 - a[:-1]]), 0)
     radii = 3 * torch.sqrt(torch.diagonal(S, dim1=1, dim2=2)) * front[:, None]
     info = {"means2d": xy, "radii": radii[None].detach(), "gaussian_ids": None, "width": width, "height": height, "n_cameras": 1}
-    return (w.T @ rgb[order]).reshape(1, height, width, 3), w.sum(0).reshape(1, height, width, 1), info
+    seen, opaque = (w.T @ rgb[order]).reshape(1, height, width, 3), w.sum(0).reshape(1, height, width, 1)
+    return seen if backgrounds is None else seen + (1 - opaque) * backgrounds, opaque, info
 
 
 def ssim(a, b):
@@ -191,7 +213,22 @@ def ssim(a, b):
     return (((2 * ma * mb + 0.01 ** 2) * (2 * vab + 0.03 ** 2)) / ((ma ** 2 + mb ** 2 + 0.01 ** 2) * (va + vb + 0.03 ** 2))).mean()
 
 
-def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree=2, most=1_500_000, device="cuda", hold_out=8, seed=0):
+def preview(pairs, path):
+    """Photos above, the capture from the same places below."""
+    from PIL import Image
+    step = max(1, pairs[0][0].shape[1] // 320)
+    pairs = [p for p in pairs if p[0].shape == pairs[0][0].shape]
+    sheet = np.concatenate([np.concatenate([np.clip(p[k][::step, ::step], 0, 1) for p in pairs], 1) for k in (0, 1)], 0)
+    Image.fromarray((255 * sheet + 0.5).astype(np.uint8)).save(path, quality=85)
+
+
+def train(frames, points, colors, out, iterations=15000, linear=False, rays=True, sh_degree=2, most=1_500_000, device="cuda", hold_out=8, seed=0):
+    """rays: a path tracer follows rays through the Gaussians, whereas 3DGS
+    draws an approximation of each on the screen, and what was trained for one
+    looks different in the other. So the second half of the training, after
+    the last Gaussian was added, evaluates them along rays (gsplat's 3DGUT
+    mode), and random backgrounds make sure that dark walls become dark and not
+    transparent. Without: plain 3DGS, as most programs do it."""
     import torch
     from gsplat import DefaultStrategy, export_splats, rasterization
     if device == "cuda" and not torch.cuda.is_available():
@@ -211,7 +248,8 @@ def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree
         fx = f["fx"] or 0.5 * w / math.tan(f["angle_x"] / 2)
         K = [[fx, 0, f["cx"] or w / 2], [0, f["fy"] or fx, f["cy"] or h / 2], [0, 0, 1]]
         views.append({"image": torch.tensor(tone.encode(im) if linear else im, dtype=torch.float32), "K": torch.tensor(K, dtype=torch.float32, device=device)[None],
-                      "w2c": torch.tensor(np.linalg.inv(f["c2w"]), dtype=torch.float32, device=device)[None], "size": (w, h)})
+                      "w2c": torch.tensor(np.linalg.inv(f["c2w"]), dtype=torch.float32, device=device)[None], "size": (w, h),
+                      "eye": torch.tensor(f["c2w"][:3, 3], dtype=torch.float32, device=device)})
     test = list(range(hold_out // 2, len(views), hold_out)) if hold_out and len(views) >= 2 * hold_out else []
     used = [i for i in range(len(views)) if i not in test]
     centers = np.array([f["c2w"][:3, 3] for f in frames])
@@ -232,17 +270,37 @@ def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree
     strategy.check_sanity(P, opt)
     state = strategy.initialize_state(scene_scale=scale)
 
-    def picture(v, degree):
+    def splat(v, colors, degree, exact=rays, behind=None):
         w, h = v["size"]
-        return render(P["means"], P["quats"], torch.exp(P["scales"]), torch.sigmoid(P["opacities"]), torch.cat([P["sh0"], P["shN"]], 1), v["w2c"], v["K"],
-                      w, h, sh_degree=degree, packed=False)
+        return render(P["means"], torch.nn.functional.normalize(P["quats"], dim=-1), torch.exp(P["scales"]), torch.sigmoid(P["opacities"]), colors,
+                      v["w2c"], v["K"], w, h, sh_degree=degree, packed=False, backgrounds=behind,
+                      **({"with_ut": True, "with_eval3d": True} if exact else {}))
+
+    def light(v, degree):
+        """The light each Gaussian sends to a camera, as the renderer computes
+        it. In HDR captures the harmonics scale the decoded color, so that the
+        coefficients in the file say exactly the same."""
+        y, m = 0.5 + C0 * P["sh0"][:, 0], (degree + 1) ** 2 - 1
+        s = (sh_basis(P["means"].detach() - v["eye"])[:, :m, None] * P["shN"][:, :m]).sum(1)
+        return tone.decode_torch(y) * (1 + s).clamp_min(0) if linear else linear_of_srgb(y + s)
+
+    def picture(v, degree, exact=rays, behind=None):
+        """Ordinary photos: 3DGS as usual, which blends their sRGB values. HDR:
+        the renderer blends light, so light is blended here too and only the
+        result goes to the logarithmic scale."""
+        if not linear:
+            return splat(v, torch.cat([P["sh0"], P["shN"]], 1), degree, exact, behind)
+        seen, opaque, info = splat(v, light(v, degree), None, exact, None if behind is None else tone.decode_torch(behind))
+        return tone.encode_torch(seen), opaque, info
 
     began, queue, average = time.time(), [], None
     for step in range(iterations):
         queue = queue or rng.permutation(used).tolist()
         v = views[queue.pop()]
-        seen, _, info = picture(v, min(step // 1000, sh_degree))
-        strategy.step_pre_backward(P, opt, state, step, info)
+        exact = rays and step >= iterations // 2
+        seen, _, info = picture(v, min(step // 1000, sh_degree), exact, torch.rand(1, 3, device=device) if rays else None)
+        if not exact:
+            strategy.step_pre_backward(P, opt, state, step, info)
         want = v["image"].to(device)[None]
         loss = 0.8 * (seen - want).abs().mean() + 0.2 * (1 - ssim(seen.permute(0, 3, 1, 2), want.permute(0, 3, 1, 2)))
         loss.backward()
@@ -252,7 +310,8 @@ def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree
         decay.step()
         if len(P["means"]) > most:
             strategy.refine_stop_iter = 0
-        strategy.step_post_backward(P, opt, state, step, info, packed=False)
+        if not exact:
+            strategy.step_post_backward(P, opt, state, step, info, packed=False)
         average = loss.item() if average is None else 0.99 * average + 0.01 * loss.item()
         if (step + 1) % 1000 == 0 or step + 1 == iterations:
             print(f"  {step + 1:6d} of {iterations}, loss {average:.4f}, {len(P['means']):,} Gaussians, {time.time() - began:.0f} s", flush=True)
@@ -260,18 +319,25 @@ def train(frames, points, colors, out, iterations=15000, linear=False, sh_degree
     with torch.no_grad():
         error = lambda i: float(((picture(views[i], sh_degree)[0][0].clamp(0, 1) - views[i]["image"].to(device)) ** 2).mean())
         psnr = {k: float(np.mean([-10 * math.log10(max(error(i), 1e-12)) for i in idx])) if idx else None for k, idx in (("held_out", test), ("trained", used[::8]))}
+        # The capture's light against the photos'. Ordinary captures blend sRGB values in training but light when rendered.
+        ratio, solid = [], []
+        for i in test or used[::8]:
+            (lit, opaque, _), photo = splat(views[i], light(views[i], sh_degree), None), views[i]["image"].to(device)
+            solid.append(float(opaque.mean()))
+            ratio.append(float(lit.mean() / (tone.decode_torch(photo) if linear else linear_of_srgb(photo)).mean()))
+        shown = (test or used)[::max(1, len(test or used) // 4)][:4]
+        preview([(views[i]["image"].numpy(), picture(views[i], sh_degree)[0][0].cpu().numpy()) for i in shown], out / "preview.jpg")
         sh0, shN = P["sh0"].detach(), P["shN"].detach()
-        if linear:  # decode at each Gaussian's mean color; its view dependence to first order
-            y = 0.5 + C0 * sh0.cpu().numpy()
-            sh0 = torch.tensor((tone.decode(y) - 0.5) / C0, dtype=torch.float32)
-            shN = shN.cpu() * torch.tensor(tone.slope(y), dtype=torch.float32)
-        export_splats(P["means"].detach(), P["scales"].detach(), P["quats"].detach(), P["opacities"].detach(), sh0.to(device), shN.to(device),
+        if linear:
+            base = tone.decode_torch(0.5 + C0 * sh0)
+            sh0, shN = (base - 0.5) / C0, base * shN
+        export_splats(P["means"].detach(), P["scales"].detach(), P["quats"].detach(), P["opacities"].detach(), sh0, shN,
                       format="ply", save_to=str(out / "point_cloud.ply"))
     json.dump([{"id": i, "img_name": f["name"], "width": v["size"][0], "height": v["size"][1], "position": f["c2w"][:3, 3].tolist(),
                 "rotation": f["c2w"][:3, :3].tolist(), "fx": float(v["K"][0, 0, 0]), "fy": float(v["K"][0, 1, 1])}
                for i, (f, v) in enumerate(zip(frames, views))], open(out / "cameras.json", "w"))
     result = {"photos": len(used), "held_out": len(test), "iterations": iterations, "gaussians": len(P["means"]), "psnr_held_out": psnr["held_out"],
-              "psnr_trained": psnr["trained"], "linear": linear, "seconds": round(time.time() - began), "device": device,
+              "psnr_trained": psnr["trained"], "light_ratio": float(np.mean(ratio)), "opacity": float(np.mean(solid)), "rays": rays, "linear": linear, "seconds": round(time.time() - began), "device": device,
               "gpu": torch.cuda.get_device_name() if device == "cuda" else None,
               "gpu_memory_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2) if device == "cuda" else None}
     json.dump(result, open(out / "training.json", "w"), indent=2)
@@ -285,6 +351,7 @@ def main():
     ap.add_argument("--video", action="store_true", help="the photos are frames of a video, in order")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--linear", action="store_true")
+    ap.add_argument("--plain", action="store_true", help="plain 3DGS, without the second half that prepares the capture for path tracing")
     ap.add_argument("--iterations", type=int, default=15000)
     ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: only for testing this program")
     args = ap.parse_args()
@@ -294,7 +361,7 @@ def main():
     has_transforms = root.suffix == ".json" or any((root / n).is_file() for n in ("transforms_train.json", "transforms.json"))
     frames, points, colors = (load_transforms if has_transforms else load_colmap)(root)
     print(f"{len(frames)} photos, {len(points):,} points", flush=True)
-    print(json.dumps(train(frames, points, colors, args.out, args.iterations, args.linear, device=args.device), indent=2))
+    print(json.dumps(train(frames, points, colors, args.out, args.iterations, args.linear, not args.plain, device=args.device), indent=2))
 
 
 if __name__ == "__main__":

@@ -10,15 +10,18 @@
 light_aware.py fuses captures without optimization. Real ones are trained,
 with floaters, wrong depth on bare walls and colors that change with the
 view. Here only the training is real: the photos are path traced, so the truth
-is known. Each room is captured four ways:
+is known. Each room is captured six ways:
 
   casual     80 photos of the table, as anyone would take them
   complete   160 more, of everything
   ...-hdr    the same with full dynamic range; the others clip at white
+  ...-plain  plain 3DGS, as most programs train it; the others spend the second
+             half of the training on looking right to a path tracer
 
 The report step asks light_report.py about a white cube at three places, with
 and without a sheet of paper, and compares with the path-traced truth.
-Results: benchmarks/results/light_trained/<room>.csv. Finished steps are kept, so
+Results: benchmarks/results/light_trained/<room>.csv, the training's own numbers and
+a picture of photos (above) and capture (below) next to it. Finished steps are kept, so
 an interrupted run continues where it stopped; --folder NAME starts afresh in
 captures/<room>/NAME and benchmarks/results/light_NAME, for a rehearsal for example.
 """
@@ -26,6 +29,7 @@ import argparse
 import csv
 import json
 import math
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -115,9 +119,36 @@ def train_all(room, args):
         if (out / "training.json").is_file():
             continue
         print(f"{room} {name}: training", flush=True)
-        r = train(*load_transforms(OUT / room / args.folder / "photos" / f"{name}.json"), out, args.iterations, linear=name.endswith("-hdr"),
-                  device=args.device)
-        print(f"{room} {name}: {r['gaussians']:,} Gaussians, PSNR {r['psnr_held_out'] or r['psnr_trained']:.1f} dB, {r['seconds']} s", flush=True)
+        r = train(*load_transforms(OUT / room / args.folder / "photos" / f"{name.removesuffix('-plain')}.json"), out, args.iterations,
+                  linear=name.endswith("-hdr"), rays=not name.endswith("-plain"), device=args.device)
+        print(f"{room} {name}: {r['gaussians']:,} Gaussians, PSNR {r['psnr_held_out'] or r['psnr_trained']:.1f} dB, "
+              f"{r['light_ratio']:.3f} times the light of the photos, {r['seconds']} s", flush=True)
+
+
+def traced_light(room, name, args):
+    """The capture as the path tracer sees it, against the photos it was
+    trained on: light of everything darker than white (mean, median, error)
+    and of what is brighter, and opacity."""
+    from light_report import HEIGHT, WIDTH, load_cameras, photograph, to_linear
+    from train_gaussians import load_transforms, read_image
+    d, hdr = OUT / room / args.folder / name, name.endswith("-hdr")
+    (d / "report").mkdir(exist_ok=True)
+    frames, _, _ = load_transforms(OUT / room / args.folder / "photos" / f"{name.removesuffix('-plain')}.json")
+    views = photograph(d / "report", d / "point_cloud.ply", "linear" if hdr else "srgb", load_cameras(d / "cameras.json"), args.threads)
+    seen, photo, bright = [], [], [0.0, 0.0]
+    for f, v in zip(frames, views):
+        im = read_image(f["path"])[..., :3].astype(float)
+        im = im if hdr else to_linear(im)
+        y, x = np.arange(HEIGHT) * im.shape[0] // HEIGHT, np.arange(WIDTH) * im.shape[1] // WIDTH
+        k = max(1, im.shape[1] // WIDTH)  # mean over the pixel's block
+        block = np.mean([im[np.minimum(y + i, im.shape[0] - 1)][:, np.minimum(x + j, im.shape[1] - 1)] for i in range(k) for j in range(k)], 0)
+        fine = block.max(-1) < 0.9
+        seen.append(v["rgb"][fine].mean(-1))
+        photo.append(block[fine].mean(-1))
+        bright = [bright[0] + v["rgb"][~fine].sum(), bright[1] + block[~fine].sum()]
+    seen, photo = np.concatenate(seen), np.concatenate(photo)
+    return {"mean": float(seen.sum() / photo.sum()), "median": float(np.median(seen / np.maximum(photo, 1e-4))),
+            "error": float(np.abs(seen - photo).sum() / photo.sum()), "bright": float(bright[0] / max(bright[1], 1e-9)), "opacity": float(np.mean([v["opacity"].mean() for v in views]))}
 
 
 def report_all(room, args):
@@ -133,9 +164,14 @@ def report_all(room, args):
                     "--threads", str(args.threads), "--out", str(work / "places")], check=True)
     truth = np.fromfile(work / "places_reference.f32", "<f4").reshape(len(PLACES), -1, 3).mean(1)[:, 1] / white
     rows = []
+    trained = {}
     for name in args.captures:
         d = work / name
         psnr = json.loads((d / "training.json").read_text())
+        trained[name] = {**psnr, "traced": traced_light(room, name, args)}
+        t = trained[name]["traced"]
+        print(f"{room} {name}: path traced, the capture has {t['mean']:.3f} times the light of the photos ({t['bright']:.2f} times where they are "
+              f"brighter than white), opacity {t['opacity']:.3f}", flush=True)
         for k, (place, at) in enumerate(PLACES.items()):
             for with_paper in (False, True):
                 r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if name.endswith("-hdr") else "srgb",
@@ -149,6 +185,9 @@ def report_all(room, args):
                       f"[{q['lo']:.2f}, {q['hi']:.2f}]{'' if q['holds'] else ' MISSES'}", flush=True)
     out = common.RESULTS_DIR / f"light_{args.folder}"
     out.mkdir(parents=True, exist_ok=True)
+    (out / f"{room}_training.json").write_text(json.dumps(trained, indent=2) + "\n")
+    for n in args.captures:
+        shutil.copyfile(work / n / "preview.jpg", out / f"{room}_{n}.jpg")
     with open(out / f"{room}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
@@ -175,7 +214,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rooms", nargs="+")
     ap.add_argument("--steps", nargs="+", choices=list(STEPS), default=["photos", "train", "report"])
-    ap.add_argument("--captures", nargs="+", default=["casual", "casual-hdr", "complete", "complete-hdr"])
+    ap.add_argument("--captures", nargs="+", default=["casual", "casual-hdr", "complete", "complete-hdr", "casual-plain", "complete-plain"])
     ap.add_argument("--folder", default="trained")
     ap.add_argument("--iterations", type=int, default=15000)
     ap.add_argument("--width", type=int, default=640)
