@@ -111,9 +111,9 @@ def fig_subject(rows):
 
 def fig_plan(hdr, clipped):
     style = {"subject": ("more photos of the subject", MUTED, (0, (1, 1.2))), "random": ("random", MUTED, "-"),
-             "surface": ("most new surface (oracle)", ORANGE, "-"), "bracket": ("the same, every photo bracketed", GREEN, "-"),
+             "surface": ("most new surface (oracle)", ORANGE, "-"), "bracket": ("the same, every photo bracketed", ORANGE, (0, (3, 1.2))),
              "response": ("where light would matter", GREEN, "-"), "look ahead": ("where the worst case hides (ours)", BLUE, "-")}
-    fig, axes = plt.subplots(2, 2, figsize=(7.1, 3.5), sharex=True, sharey="row")
+    fig, axes = plt.subplots(2, 2, figsize=(7.1, 3.7), sharex=True, sharey="row")
     for j, (rows, title) in enumerate(((hdr, "Photos with full dynamic range"), (clipped, "Ordinary photos; a short exposure counts as a shot"))):
         steps = sorted({int(r["added"]) for r in rows})
         for s in [k for k in style if any(r["strategy"] == k for r in rows)]:
@@ -124,12 +124,13 @@ def fig_plan(hdr, clipped):
                                 label=label, zorder=5 if s == "look ahead" else 3)
         axes[0, j].set_title(title, fontsize=7.5, loc="left")
         axes[1, j].set_xlabel("shots added to 4 photos of the subject and a sheet of paper")
-        axes[0, j].legend(frameon=False, fontsize=6.6, loc="upper right")
+        axes[1, j].legend(frameon=False, fontsize=6.6, loc="upper right", ncols=1, labelspacing=0.35)
     axes[0, 0].set_ylabel("possible range,\nbrightest / darkest")
     axes[1, 0].set_ylabel("error of the estimate")
     axes[1, 0].yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f}%")
     axes[0, 0].set_ylim(bottom=1)
-    axes[1, 0].set_ylim(bottom=0)
+    axes[1, 0].set_ylim(0, 0.16)
+    axes[1, 0].set_yticks([0, 0.05, 0.10, 0.15])
     for ax in axes.ravel():
         ax.grid(axis="y", color=GRID, lw=0.5)
         ax.tick_params(length=0)
@@ -137,8 +138,8 @@ def fig_plan(hdr, clipped):
     fig.savefig(FIG / "plan.pdf")
 
 
-CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off", "room 0.5 m larger than assumed": "room 0.5 m larger than assumed",
-         "paper 10% darker than assumed": "paper 10% darker than assumed", "glossy": "satin walls, polished floor",
+CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off",
+         "room 0.5 m larger than assumed": "room 0.5 m larger than assumed", "paper 10% darker than assumed": "paper 10% darker than assumed", "glossy": "satin walls, polished floor",
          "clutter": "unseen furniture blocks light", "patterned": "planks, stripes, posters, rug"}
 
 
@@ -221,7 +222,7 @@ def ablation_table(rows):
                 r"& error (\%) & range & error (\%) & range", body, "lrrrr")
 
 
-def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation):
+def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, tolerance):
     """\\newcommand for every number the text quotes."""
     out = {}
     pct = lambda v: f"{100 * v:.0f}"
@@ -238,7 +239,6 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation):
                 out[f"EstBlocks{K}{N}{P}"] = pct(by_room(q, lambda g: col(g, "estimate_blocks").mean()))
                 out[f"Ratio{K}{N}{P}"] = f"{by_room(q, ratio):.1f}"
                 out[f"Hi{K}{N}{P}"] = f"{np.exp(np.median(np.log(col(q, 'hi')))):.1f}"
-    out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
     for name, rows in (("Subject", subject), ("PlanHdr", hdr), ("PlanClip", clipped), ("Elsewhere", elsewhere), ("Stress", stress)):
         a, b = coverage(rows)
         out[f"Holds{name}"], out[f"Of{name}"] = str(a), str(b)
@@ -264,18 +264,29 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation):
             out[f"Acc{C}{N}"] = pct(np.mean(col(q, "accuracy")))
             out[f"StressRatio{C}{N}"] = f"{by_room(q, ratio):.1f}"
     for r in ("clay", "plastic", "metal", "chrome"):
-        for n, N in ((4, "Four"), (12, "Twelve"), (30, "Thirty"), (84, "All")):
+        for n, N in ((4, "Four"), (12, "Twelve"), (30, "Thirty")):
             q = pick(materials, object=r, photos=n)
             if q:
-                out[f"Within{r.capitalize()}{N}"] = pct(np.mean(col(q, "within_1.5")))
-                out[f"BlockHolds{r.capitalize()}{N}"] = pct(np.mean(col(q, "holds")))
+                out[f"MatKnown{r.capitalize()}{N}"] = pct(np.mean(col(q, "known_error")))
+                out[f"MatEst{r.capitalize()}{N}"] = pct(np.mean(col(q, "estimate_error")))
+    for name, which in (("Matte", ("clay", "plastic")), ("Shiny", ("metal", "chrome"))):
+        q = [r for r in materials if r["object"] in which]
+        out[f"MatHolds{name}"] = pct(np.mean(col(q, "holds"))) if q else "??"
+    if tolerance:
+        ok = (col(tolerance, "true_mean") <= col(tolerance, "mean")) & (col(tolerance, "true_tail") <= col(tolerance, "tail")) & \
+             (col(tolerance, "true_paper") <= col(tolerance, "paper"))
+        out.update(TolPass=str(int(ok.sum())), TolAll=str(len(ok)), TolMean=f"{100 * col(tolerance, 'mean').mean():.1f}",
+                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}")
+    q = pick(subject, room="room_partition", photos=84, input="hdr", paper=0)
+    out["PartitionTooBright"] = f"{100 * min(col(q, 'known') - 1):.0f}--{100 * max(col(q, 'known') - 1):.0f}"
+    out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
     return out
 
 
 def teaser(room="room_panels", width=320, spp=1024):
     """The objects as captured, estimated, at both ends of the range, and in truth."""
-    from capture_rooms import CAMERA, OUT, OBJECTS, OBJECT_MATERIALS, read_pfm, scene_xml
+    from capture_rooms import OBJECT_MATERIALS, OBJECTS, OUT, read_pfm, scene_xml
     from light_aware import CELL, LIMIT, study, subject_sets
     from light_bounds import BINARY, consistent_light, run_transport, tile_accuracy, variation
     d = OUT / room / "light_teaser"
@@ -352,7 +363,7 @@ def main():
     FIG.mkdir(exist_ok=True)
     if "teaser" in sys.argv[1:]:
         teaser()
-    data = {k: load(f"light_{k}") for k in ("subject", "plan_hdr", "plan_clipped", "elsewhere", "stress", "materials", "ablation")}
+    data = {k: load(f"light_{k}") for k in ("subject", "plan_hdr", "plan_clipped", "elsewhere", "stress", "materials", "ablation", "tolerance")}
     for k in ("plan_hdr", "plan_clipped"):
         data[k] += load(f"light_{k}_b")
     fig_subject(data["subject"])

@@ -17,7 +17,7 @@ where its lamps are*.
 | Paper 1 | physically based two-way insertion | **"Everything Emits": which Gaussians to light-sample** (C1). Insertion is the application, C4's error attribution the evaluation |
 | C1 core | light hierarchy with SH bounds | **compensated coverage**; the hierarchy is a refinement. The October hierarchy alone loses to plain BSDF sampling in evenly lit rooms |
 | C2 / C3 | contributions | implemented as a ratio (`--field-receivers`), used, not claimed |
-| Paper 2 | - | **light-aware capture**: what light a capture is missing, and which photo or exposure to take next ([NEW_DIRECTION.md](NEW_DIRECTION.md)) |
+| Paper 2 | - | **"What the Walls Know"**, light-aware capture: what light a capture is missing, how wrong an inserted object can look, and which photo or exposure to take next ([LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md)) |
 
 ## Stages from here
 
@@ -29,7 +29,8 @@ where its lamps are*.
 | 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | needs a GPU; [CAPTURES.md](CAPTURES.md) |
 | 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | needs library / arXiv access |
 | 8 | Paper 1: `paper/`, first draft written with synthetic results | after 6 and 7 |
-| 9 | Light-aware capture: tight bound, cluttered scenes, a real room captured twice | feasibility study done |
+| 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on synthetic captures |
+| 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | needs a camera, an afternoon and a GPU |
 
 Venue for paper 1: EGSR 2027 (Lugano, 5-7 July; deadline not announced, a third-party
 calendar estimates mid-April). The Eurographics short-paper deadline, 22 January 2027,
@@ -45,8 +46,8 @@ is only realistic if stage 6 is finished by about 10 January.
    stores outgoing radiance: neural fields, surfels, baked radiance caches, lightmaps. Also
    a mean per region instead of one global mean, for captures that span bright and dark
    rooms. Natural journal extension of paper 1 (CGF, JCGT).
-3. **How well does a casual capture determine an object's lighting?** The two linear
-   programs in NEW_DIRECTION.md. Theory first, and useful to 1 whatever the answer.
+3. **How well does a casual capture determine an object's lighting?** Answered as part of 1:
+   without a known albedo only within a factor of several, with a sheet of paper within a factor of about two.
 4. **GPU version.** Stochastic transparency lost on the CPU and may win on a GPU, where
    sorting is expensive. HPG is co-located with EGSR in 2027.
 

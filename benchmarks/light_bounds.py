@@ -24,7 +24,7 @@ light_report.py applies them to a capture of your own.
 import json
 import os
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import highspy
 import numpy as np
@@ -75,7 +75,9 @@ def paint_segments(p, n, c, spacing, step=0.10, smooth=4, sigma=0.15, smallest=3
     plane and whose radiance is alike. Light changes gradually along a wall,
     paint does not; where a shadow has a sharp edge a segment is cut without
     need, which costs information but no correctness. Noise is smoothed
-    first, across nothing that looks like an edge. -1: too small."""
+    first, across nothing that looks like an edge. Paints that differ by less
+    than about a third can still merge, above all where light changes quickly
+    as well; what that costs shows up in tile_accuracy. -1: too small."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     from scipy.spatial import cKDTree
@@ -279,7 +281,7 @@ class consistent_light:
     def _build(self, tol, edges=None):
         """Variables s, x, t / m, e / m, the excess of large errors and, with
         edges (D, value, weight), one bound per edge on |D x - value|."""
-        from scipy.sparse import coo_matrix, csr_matrix, diags, eye, hstack, vstack
+        from scipy.sparse import coo_matrix, csr_matrix, eye, hstack, vstack
         n, m = self.n, 0 if edges is None else len(edges[1])
         q = n if np.isfinite(tol.tail) else 0
         d = 1 / self.level

@@ -27,7 +27,7 @@ A high-performance **Monte Carlo Path Tracer** with an interactive GUI, built fr
 - Intel OIDN denoiser integration (optional)
 
 ### Verification
-- **55 correctness tests** (`ctest -j4`): χ² goodness-of-fit for every BSDF sampler, sample/pdf consistency for every light, analytic irradiance from rectangle, triangle, sphere, point, sun, sky and environment lights under each strategy, a white furnace test, BVH vs. brute force, Gaussian fields against closed forms and brute force, determinism, and a statistical regression test against stored references
+- **64 correctness tests** (`ctest -j4`): χ² goodness-of-fit for every BSDF sampler, sample/pdf consistency for every light, analytic irradiance from rectangle, triangle, sphere, point, sun, sky and environment lights under each strategy, a white furnace test, BVH vs. brute force, Gaussian fields against closed forms and brute force, itemized light transport against form factors and path tracing, determinism, and a statistical regression test against stored references
 - Runs in CI on Linux and macOS, and under AddressSanitizer + UBSan
 
 ### Measurement
@@ -337,12 +337,18 @@ Reduces ray-scene intersection from **O(n)** to roughly **O(log n)** using:
 - Binned Surface Area Heuristic (SAH) construction (16 bins)
 
 ### Research Direction
-See [docs/RESEARCH_DIRECTION.md](docs/RESEARCH_DIRECTION.md): light sampling
-inside captured Gaussian scenes, where every surface emits. A paper draft is
-in [paper/](paper/). The next problem, finding out what light a capture is
-*missing*, is in [docs/NEW_DIRECTION.md](docs/NEW_DIRECTION.md).
-[docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md) has the prior work it
-is positioned against.
+Two questions about synthetic objects in captured Gaussian scenes; the plan is in
+[docs/RESEARCH_DIRECTION.md](docs/RESEARCH_DIRECTION.md) and the prior work in
+[docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md).
+
+1. **How should rays find the light when every surface emits?** Draft in [paper/](paper/).
+2. **What light is a capture missing, and which photo should come next?** The walls in the photos
+   say how bright an inserted object is, how wrong that can be, and where to point the camera.
+   Guide in [docs/LIGHT_AWARE_CAPTURE.md](docs/LIGHT_AWARE_CAPTURE.md), draft in [paper2/](paper2/). For a trained capture of your own:
+
+   ```bash
+   python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --at X Y Z
+   ```
 
 ### GGX Microfacet Model
 Physically accurate BRDF with:

@@ -1,1 +1,14 @@
 \section{Limitations and conclusion}\label{sec:conclusion}
+\textbf{Synthetic captures.} All results use captures fused from rendered photos, with exact poses and depth. Trained captures have floaters, view-dependent color
+and errors in places no photo constrains. The tolerance that a capture measures on itself is meant to absorb such errors, and Sec.~\ref{sec:stress} supports that, but only a real room can show it.
+\todo{Photograph a room twice, casually and completely, with a matte and a chrome ball as truth; the protocol is in the repository.}
+
+\textbf{What the range covers.} It bounds light that the capture is \emph{missing}, under the assumption that hidden light spreads evenly over patches of $0.6$\,m and leaves them
+diffusely. Finer patches allow worse hiding places and raise the upper limit (Table~\ref{tab:ablation}). A focused spotlight aimed at the object alone would escape. Errors in what the
+capture does show enter only through the tolerance, which is an average over the walls. In our captures small lamps come out up to $11\%$ too bright, and then a narrow range can miss the truth.
+
+\textbf{Rooms.} The method needs visible surfaces that are mostly matte. Outdoors, or among glass and metal, few walls will testify.
+
+A capture knows more about its missing light than it shows. Its walls confine the light nobody photographed well enough to correct an
+inserted object, to say how wrong the correction can be, and to tell the photographer where to point the camera next. And of all the things to
+bring to a capture, a sheet of paper may be the best value.

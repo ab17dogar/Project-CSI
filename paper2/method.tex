@@ -38,38 +38,41 @@ over the object.
 \subsection{Consistent light}\label{sec:consistent}
 Real tiles never satisfy Eq.~\eqref{eq:tile} exactly, and a few not at all: contact shadows,
 edges, a leak in the geometry. Let $e_k = |s_{w(k)} L_k - t_k(x)|$. We call $(s, x)$ consistent if
-\begin{equation}\label{eq:consistent}
-  \sum_k \frac{e_k}{m_k} \le \varepsilon \sum_k \frac{t_k(x)}{m_k}
-  \quad\text{and}\quad e_k \le \kappa_k \, t_k(x) \;\; \forall k ,
-\end{equation}
-a bound on the mean relative error and one on each tile. The fixed weights $1/m_k$ make tiles
-count equally ($m_k$ is the light tile $k$ shows under the current estimate). Tiles that may emit
-count only when they are darker than they should be.
+\begin{align}\label{eq:consistent}
+  \sum_k \frac{e_k}{m_k} &\le \varepsilon \sum_k \frac{t_k(x)}{m_k} ,\\
+  \sum_k \frac{\bigl(e_k - \kappa\, t_k(x)\bigr)_+}{m_k} &\le \tau \sum_k \frac{t_k(x)}{m_k} . \label{eq:tail}
+\end{align}
+The first condition bounds the mean relative error; the fixed weights $1/m_k$ make tiles count equally ($m_k$ is the light
+that tile $k$ shows under the current estimate). The second bounds what \emph{large} errors, above $\kappa$, add up to. Without it, the
+whole error budget could be spent on the few tiles near a bright lamp that is not there. A hard limit per tile would be simpler and wrong: a
+few tiles in corners are far off under the true light, too, and in one of our tests such a limit excluded the truth. Tiles that may emit light themselves count only
+when they are darker than they should be.
 
-The normalization is the important part. Errors relative to a fixed level favor little light, because
+The normalization matters. Errors relative to a fixed level favor little light, because
 less light also means smaller errors. Logarithmic errors are fair but not convex: repeated
 linearization, which we tried first, can stop in a local optimum and then reports an upper limit that is too low, without any warning.
-Dividing by the light of the hypothesis itself is fair, and Eq.~\eqref{eq:consistent} is
+Dividing by the light of the hypothesis itself is fair, and both conditions are
 linear in $(s, x)$ after the usual splitting of absolute values. Everything below is therefore a linear program,
 solved exactly.
 
 \paragraph*{The capture rates itself.}
-How large may $\varepsilon$ be? We fit light to half of the tiles, as described next, and let it predict the other half;
-$\varepsilon$ is the mean relative error of the best prediction and $\kappa$ its $98$th percentile. Whatever
+How large may the errors be? We fit light to half of the tiles, as described next, and let it predict the other half. Of the best prediction,
+$\varepsilon$ is the mean relative error, $\kappa$ the $90$th percentile, and $\tau$ the mean excess over $\kappa$. Whatever
 makes the model wrong for this capture enters here: patterned or glossy surfaces, noise,
-exposure errors, poor geometry. When an assumption fails, $\varepsilon$ should grow and the
-answer should become wider instead of wrong. Sec.~\ref{sec:stress} tests this.
+exposure errors, poor geometry. When an assumption fails, the tolerance should grow and the
+answer should become wider instead of wrong. Secs.~\ref{sec:tolerance} and~\ref{sec:stress} test this.
 
-\subsection{Estimate and certificate}\label{sec:certificate}
+\subsection{Estimate and range}\label{sec:range}
 There are more unknowns than tiles, so the light that fits best fits noise. Two other questions have useful answers.
 The \emph{estimate} is the simplest consistent light: we minimize the total variation of $x$, over
 neighboring patches and between patches and the captured surface next to them, and charge unseen
 lamps for their contrast with the dark. Unseen walls then continue the seen ones, and lamps are few.
-The \emph{certificate} uses no such prior: the darkest and the brightest the object can look,
+The \emph{range} uses no such prior. It runs from the darkest to the brightest the object can look,
 \begin{equation}
   \min / \max \;\; O + G x \quad \text{over all consistent } (s, x),
 \end{equation}
-widened by the factor $1 \mp \varepsilon$, since the known part has errors as well.
+widened by the factor $1 \mp \varepsilon$, since the known part has errors as well. If the true light meets
+Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail}, the object cannot look different from what the range says, whatever hides outside the photos.
 
 \subsection{A sheet of paper}\label{sec:paper}
 Eq.~\eqref{eq:tile} leaves one direction almost free. Walls painted a tenth as bright
@@ -77,17 +80,17 @@ under ten times the light look the same, as long as unknown light dominates the 
 fully: with four photos it typically claims that white walls are dark gray. Any surface
 of known albedo closes that direction. We use the cheapest one, a sheet of white
 paper: one extra photo shows it lying on the table, and it becomes one more tile
-with $\rho = 0.85 \pm 5\%$ and a tight cap $\kappa = 2\varepsilon$, since it is a measurement. Unlike a
+with $\rho = 0.85 \pm 5\%$ and an error of at most $2\varepsilon$, since it is a measurement. Unlike a
 mirror ball~\cite{Debevec1998} it needs no high dynamic range, and it need not lie where the
 object will stand: the walls carry its scale through the room (Sec.~\ref{sec:elsewhere}).
 
 \subsection{Which photo next?}\label{sec:planner}
-The certificate names its own worst cases, the light $x^-$ and $x^+$ behind the two limits. They tell where light could hide that would
+The range names its own worst cases, the light $x^-$ and $x^+$ behind the two limits. They tell where light could hide that would
 matter for \emph{this} object. A candidate photo $v$ would settle the share $a_{vj}$ of unknown $j$
 that lies in its frustum and is not occluded by captured geometry, so a first score is
 $\sum_j a_{vj}\, G_j\, |x^+_j - x^-_j|$. Once one hiding place is excluded the worst case
-moves to another. For the ten best candidates we therefore solve the certificate again with the
-unknowns that the photo would settle fixed to their estimate, and take the photo that leaves the narrowest range.
+moves to another. For the ten best candidates we therefore compute the range again, for the average of the objects, with the
+unknowns that the photo would settle fixed to their estimate, and take the photo that leaves the narrowest one.
 
 Exposures need no separate treatment. Repeating a photo with a short exposure settles
 the clipped surfaces it shows, and competes with new photos in the same units. The
@@ -96,4 +99,4 @@ procedure can stop when the range is as narrow as the application requires.
 \subsection{Implementation}
 The simulation extends a CPU path tracer for Gaussian captures; rays are combined with light samples toward
 bright Gaussians by multiple importance sampling \todo{cite the companion paper on sampling}. The
-programs have $200$--$700$ tiles and $300$--$600$ unknowns and are solved with HiGHS~\cite{Huangfu2018}.
+programs have up to $900$ tiles and $200$--$500$ unknowns and are solved with HiGHS~\cite{Huangfu2018}.

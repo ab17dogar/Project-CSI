@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Tests of benchmarks/light_bounds.py. Needs numpy, scipy and highspy.
+
+    python3 tests/test_light_bounds.py
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
+from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, paint_segments, tiles, tolerance, transport,  # noqa: E402
+                          unseen_cells)
+
+
+def random_room(r):
+    """A random linear world: tiles with paint, noise, a few outliers and a
+    few emitters, and one tile of known albedo."""
+    n, S, X = int(r.integers(30, 80)), int(r.integers(2, 6)), int(r.integers(4, 14))
+    seg, rho = r.integers(0, S, n), r.uniform(0.15, 0.8, S)
+    F, E = r.uniform(0, 1, (n, X)) ** 3 * 0.2, r.uniform(0.05, 0.4, n)
+    x = r.exponential(1.0, X) * (r.random(X) < 0.6)
+    t = E + F @ x
+    error = r.normal(0, 0.03, n)
+    error[r.random(n) < 0.05] *= 6
+    L = rho[seg] * t * (1 + error)
+    suspect = r.random(n) < 0.1
+    L[suspect] *= r.uniform(1, 3, suspect.sum())
+    known = int(np.nonzero(~suspect)[0][0])
+    seg[known], L[known] = S, 0.85 * t[known] * (1 + r.normal(0, 0.02))
+    limits = np.tile([RHO_MIN, RHO_MAX], (n, 1)).astype(float)
+    limits[known] = 0.85 * 0.95, 0.85 * 1.05
+    T = tiles(np.zeros((4 * n, 6), np.float32), 4, np.tile(L[:, None], (1, 3)), seg, suspect, np.zeros((n, 3)), np.zeros((n, 3)), limits)
+    return T, transport(np.tile(E[:, None], (1, 3)), F, X, 0, 0, (1, 1, 1)), x
+
+
+def written_out(T, a, m, tol, g, limit):
+    """The range again, by another library and straight from the equations:
+    unscaled, one inequality at a time."""
+    from scipy.optimize import linprog
+    L, E, F, seg = T.radiance[:, 1], a.known[:, 1], a.response, T.segment
+    n, X = F.shape
+    paints = np.unique(seg)
+    S = len(paints)
+    w, slack = 1 / m.level, 1.0001 * m.slack
+    A, b = [], []
+
+    def at_most(value, s=(), x=0.0, e=None, u=None):
+        v = np.zeros(S + X + 2 * n)
+        for k, c in s:
+            v[k] += c
+        v[S:S + X] += x
+        if e is not None:
+            v[S + X:S + X + n] += e
+        if u is not None:
+            v[S + X + n:] += u
+        A.append(v)
+        b.append(value)
+
+    one = np.eye(n)
+    for k in range(n):
+        p = int(np.searchsorted(paints, seg[k]))
+        at_most(-E[k], s=[(p, -L[k])], x=F[k], e=-one[k])  # t - s L <= e
+        if not T.suspect[k]:
+            at_most(E[k], s=[(p, L[k])], x=-F[k], e=-one[k])  # s L - t <= e
+        at_most(tol.knee * E[k], x=-tol.knee * F[k], e=one[k], u=-one[k])  # e - knee t <= u
+        if T.known[k]:
+            at_most(tol.measured * slack * E[k], x=-tol.measured * slack * F[k], e=one[k])
+    at_most(tol.mean * slack * (w @ E), x=-tol.mean * slack * (w @ F), e=w)
+    at_most(tol.tail * slack * (w @ E), x=-tol.tail * slack * (w @ F), u=w)
+    bounds = [(1 / T.rho[seg == p, 1].min(), 1 / T.rho[seg == p, 0].max()) for p in paints] + [(0, limit)] * X + [(0, None)] * (2 * n)
+    c = np.zeros(S + X + 2 * n)
+    c[S:S + X] = g
+    solve = lambda sign: sign * linprog(sign * c, np.array(A), np.array(b), bounds=bounds, method="highs").fun
+    return solve(1), solve(-1)
+
+
+def test_range_matches_the_equations():
+    from scipy.sparse import csr_matrix
+    for seed in range(25):
+        r = np.random.default_rng(seed)
+        T, a, x = random_room(r)
+        X, tol = len(x), tolerance(0.05, 0.08, 0.012, 0.1)
+        m = consistent_light(T, a, 1, np.full(X, 50.0), tol)
+        estimate = m.simplest((csr_matrix(np.eye(X)), np.zeros(X), np.ones(X)))
+        g = r.uniform(0, 1, X)
+        lo, hi = m.extremes(g)[:2]
+        lo2, hi2 = written_out(T, a, m, tol, g, 50.0)
+        assert abs(lo - lo2) < 1e-6 * hi and abs(hi - hi2) < 1e-6 * hi, (seed, lo, lo2, hi, hi2)
+        assert lo - 1e-9 <= g @ x <= hi + 1e-9, "the true light meets this tolerance, so the range must hold it"
+        assert lo - 1e-6 * hi <= g @ estimate <= hi * (1 + 1e-6), "the estimate is consistent light"
+        # Knowing some of the unknowns can only narrow the range, and leaves no trace.
+        lo3, hi3 = m.extremes(g, [0, 2])[:2]
+        assert lo3 >= lo - 1e-6 * hi and hi3 <= hi * (1 + 1e-6)
+        assert np.allclose(m.extremes(g)[:2], (lo, hi), rtol=1e-6)
+
+
+def test_no_light_fits_a_contradiction():
+    """Two tiles of one paint, equal light, unequal radiance."""
+    from scipy.sparse import csr_matrix
+    n = 2
+    T = tiles(np.zeros((8, 6), np.float32), 4, np.array([[0.1] * 3, [0.3] * 3]), np.zeros(n, int), np.zeros(n, bool), np.zeros((n, 3)), np.zeros((n, 3)))
+    a = transport(np.full((n, 3), 0.4), np.zeros((n, 1)), 1, 0, 0, (1, 1, 1))
+    m = consistent_light(T, a, 1, np.full(1, 50.0))
+    edges = csr_matrix(np.eye(1)), np.zeros(1), np.ones(1)
+    assert m.simplest(edges, budget=0.05) is None
+    assert m.simplest(edges, budget=0.6) is not None
+
+
+def wall(color_of, spacing=0.04):
+    u, v = np.meshgrid(np.arange(0, 3, spacing), np.arange(0, 2, spacing))
+    p = np.stack([u.ravel(), v.ravel(), np.zeros(u.size)], 1)
+    return p, np.tile([0.0, 0.0, 1.0], (len(p), 1)), color_of(p)
+
+
+def test_paint_not_light_cuts_segments():
+    noise = np.random.default_rng(1).normal(1, 0.03, (3750, 3))
+    gradient = lambda p: np.tile((0.1 + 0.2 * p[:, :1]), (1, 3)) * noise  # one paint, light grows sevenfold
+    label = paint_segments(*wall(gradient), 0.04)
+    assert np.bincount(label[label >= 0]).max() > 0.97 * len(label), "a gradient is one paint"
+    stripes = lambda p: gradient(p) * np.where(p[:, :1] % 1.0 < 0.5, 1.0, 0.5)
+    p, n, c = wall(stripes)
+    label = paint_segments(p, n, c, 0.04)
+    dark = p[:, 0] % 1.0 >= 0.5
+    for k in np.unique(label[label >= 0]):
+        share = dark[label == k].mean()
+        assert min(share, 1 - share) < 0.02, "no segment spans two paints"
+
+
+def test_unseen_cells():
+    """A camera at the left looks at a wall in the middle of a box."""
+    y, z = np.meshgrid(np.linspace(0.05, 0.95, 60), np.linspace(0.05, 0.95, 60))
+    p = np.stack([np.full(y.size, 1.0), y.ravel(), z.ravel()], 1)
+    view = {"p": p, "valid": np.ones(len(p), bool), "eye": np.array([0.05, 0.5, 0.5])}
+    n = np.array([20, 10, 10])
+    hidden = unseen_cells([view], (0, 0, 0), (2, 1, 1), n).reshape(n[::-1]).transpose(2, 1, 0)
+    assert not hidden[5, 5, 5] and not hidden[9, 2:8, 2:8].any(), "up to the wall"
+    assert hidden[12:].all(), "behind it"
+    assert hidden[1, 0, 0], "beside the field of view"
+
+
+if __name__ == "__main__":
+    for name, test in [(k, v) for k, v in globals().items() if k.startswith("test_")]:
+        test()
+        print("OK", name)

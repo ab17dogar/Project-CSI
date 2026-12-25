@@ -1,7 +1,10 @@
 # A new problem: what light is a capture missing?
 
-Status: proposal with a feasibility experiment, 25 December 2026. Four targeted
-searches found no prior work ([LITERATURE_REVIEW.md](LITERATURE_REVIEW.md), third
+Status: **chosen and developed further on 25 December 2026; see
+[LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md)**. This page is the original proposal with its
+feasibility experiment. Its open theory question is answered there: the linear programs
+work, once the capture measures its own tolerance and one surface has a known albedo.
+Targeted searches found no prior work ([LITERATURE_REVIEW.md](LITERATURE_REVIEW.md), third and fourth
 check). That is evidence, not proof: see "Before committing".
 
 ## The problem
@@ -124,9 +127,9 @@ appearance of the object subject to these constraints are two linear programs, w
 answer is an interval that needs no B at all. Learned albedo estimates narrow
 [rho_min, 1] and with it the interval.
 
-Not implemented. Whether the interval is narrow enough to be useful is the first
-experiment to run, and the answer is publishable either way: it says how well an
-object's lighting is determined by a casual capture *in principle*.
+Implemented since, with two changes that turned out to be necessary: the errors of real tiles
+need a tolerance (which the capture can measure on itself), and tiles of one paint must share their
+albedo. Results are in [LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md).
 
 ## What would make it a paper
 

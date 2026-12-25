@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
 """Light-aware capture: experiments on synthetic rooms.
 
-    python3 benchmarks/light_aware.py subject room_lamps room_window   # photos of the subject only
-    python3 benchmarks/light_aware.py plan room_partition              # which photo next?
-    python3 benchmarks/light_aware.py clipped room_panels              # lamps clip: do the walls tell?
+    python3 benchmarks/light_aware.py subject   room_lamps room_window  # photos of the subject only
+    python3 benchmarks/light_aware.py plan      room_partition          # which photo next? (--clipped: ordinary photos)
+    python3 benchmarks/light_aware.py elsewhere room_panels             # objects anywhere in the room
+    python3 benchmarks/light_aware.py stress    room_lamps-patterned    # one assumption broken
+    python3 benchmarks/light_aware.py ablation | materials | tolerance  room_uplight
 
 A room (capture_rooms.py) is photographed partly, the photos are fused into
 Gaussians, and light_bounds.py works out which light is consistent with them.
-Errors are measured against a path-traced image of the true room with the
-objects in it, per object. Needs captures/<room>/planning (the photos,
-written by capture_planning.py) and captures/<room>/insertion/truth.pfm.
+Brightness is relative to what a perfect capture would give: the objects path
+traced in the original room. Photos and references are rendered once and kept
+in captures/<room>/planning. Writes benchmarks/results/light_<experiment>/<room>.csv.
 """
 import argparse
 import csv
-import json
 import subprocess
-import time
-from pathlib import Path
 
 import numpy as np
 
 import common
 from capture_planning import room as photo_room
-from capture_rooms import CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply, write_room
-from light_bounds import (BINARY, LUM, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells, variation,
-                          with_paper)
+from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
+                           write_room)
+from light_bounds import (BINARY, LUM, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
+                          variation, with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.3
 FINE = 0.12  # a lamp smaller than this could hide in space counted as seen
@@ -229,7 +229,7 @@ class study:
         return {"tiles": T, "a": a, "b": b, "hull": hull, "photos": list(photos), "g": g, "clusters": cl, "unseen": unseen,
                 "refine": refine, "short": list(short), "pixels": [int(self.views[i]["valid"].sum()) for i in photos]}
 
-    def light(self, st, paper=True, channel=1, certify=True, **kw):
+    def light(self, st, paper=True, channel=1, ranges=True, **kw):
         """The objects under the light consistent with the tiles, per object,
         relative to what a perfect capture gives. The range [lo, hi] is
         widened by the capture's own accuracy: known light has errors too."""
@@ -247,7 +247,7 @@ class study:
         out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ m.x) / t, "K": K, "G": G, "truth": t}
         for key, x in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ m.x)):
             out[key] = self.per_object(np.abs(x - self.truth[:, c])) / t
-        if certify:
+        if ranges:
             e = [m.extremes(g) for g in G]
             out["lo"] = np.array([K[k] + v[0] for k, v in enumerate(e)]) / t * (1 - accuracy)
             out["hi"] = np.array([K[k] + v[1] for k, v in enumerate(e)]) / t * (1 + accuracy)
@@ -519,7 +519,7 @@ def run_elsewhere(s, args):
                                  unseen=st["unseen"], refine=st["refine"], rays=1024, light_samples=64, threads=s.threads)
             K, G = b.known[:, 1].reshape(args.cubes, 6).mean(1), b.response.reshape(args.cubes, 6, -1).mean(1)
             for paper in (False, True):
-                r = s.light(st, paper, certify=False)
+                r = s.light(st, paper, ranges=False)
                 m, acc = r["model"], r["accuracy"]
                 for k in range(args.cubes):
                     lo, hi = m.extremes(G[k])[:2]
@@ -560,7 +560,7 @@ def run_materials(s, args):
         s = study(s.name, args.threads, "_materials", chrome)
         for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8), mixed_set(s, 26)):
             st = s.simulate(s.capture(photos), photos, spp=256, tiles_at_most=400)
-            r = s.light(st, certify=False)
+            r = s.light(st, ranges=False)
             m, acc, b, w = r["model"], r["accuracy"], st["b"], s.weight
             for k in ([1] if chrome else range(3)):
                 rng, est = [], []
@@ -577,7 +577,7 @@ def run_materials(s, args):
                              "holds": np.average((lo <= t) & (t <= hi), weights=v)})
                 q = rows[-1]
                 print(f"{s.name:14s} {len(photos):2d} photos {q['object']:8s} error {q['known_error']:.2f} -> {q['estimate_error']:.2f}, median hi/lo "
-                      f"{q['median_ratio']:.2f}, certified within 1.5: {q['within_1.5']:.2f}, holds {q['holds']:.2f}", flush=True)
+                      f"{q['median_ratio']:.2f}, within 1.5: {q['within_1.5']:.2f}, holds {q['holds']:.2f}", flush=True)
     return rows
 
 
@@ -643,7 +643,7 @@ def run_tolerance(s, args):
         for i, photos in enumerate(subject_sets(s, n, reps)):
             for clipped in (False, True):
                 st = s.simulate(s.capture(photos, clipped), photos, spp=16)
-                r = s.light(st, certify=False)
+                r = s.light(st, ranges=False)
                 T, m = st["tiles"], r["model"]
                 recv = s.dir / "tiles.f32"
                 T.receivers.astype("<f4").tofile(recv)
@@ -664,8 +664,8 @@ def run_tolerance(s, args):
     return rows
 
 
-EXPERIMENTS = {"tolerance": run_tolerance, "ablation": run_ablation, "subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress,
-               "materials": run_materials}
+EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress, "ablation": run_ablation,
+               "materials": run_materials, "tolerance": run_tolerance}
 
 
 def main():

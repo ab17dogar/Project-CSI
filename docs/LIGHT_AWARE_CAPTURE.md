@@ -77,7 +77,6 @@ Keep people out of the pictures, and ask before photographing rooms that are not
 
 ```bash
 pip install numpy scipy matplotlib highspy
-python3 benchmarks/capture_rooms.py room_lamps room_panels room_window room_uplight room_partition room_glow
 python3 benchmarks/light_aware.py subject   room_lamps ...       # photos of the subject only, with and without paper
 python3 benchmarks/light_aware.py plan      room_lamps ...       # which photo next? add --clipped for ordinary photos
 python3 benchmarks/light_aware.py elsewhere room_lamps ...       # objects anywhere in the room
@@ -86,7 +85,9 @@ python3 benchmarks/light_aware.py materials room_lamps ...       # matte against
 python3 paper2/make_figures.py teaser
 ```
 
-Each room takes 3 to 15 minutes per experiment on one CPU core. Results are committed in `benchmarks/results/light_*`.
+The rooms are `room_lamps`, `room_panels`, `room_window`, `room_uplight`, `room_partition` and `room_glow`; the first
+run renders their photos. Each room takes 3 to 15 minutes per experiment on one CPU core. Results are committed in
+`benchmarks/results/light_*`.
 
 | File | What it does |
 |---|---|
@@ -94,6 +95,7 @@ Each room takes 3 to 15 minutes per experiment on one CPU core. Results are comm
 | `benchmarks/light_bounds.py` | tiles, paint segments, consistent light, estimate and range |
 | `benchmarks/light_aware.py` | the planner and all experiments |
 | `benchmarks/light_report.py` | the tool for a trained capture |
+| `tests/test_transport.cpp`, `tests/test_light_bounds.py` | tests; the second is run with `python3 tests/test_light_bounds.py` |
 
 ## What it assumes
 
