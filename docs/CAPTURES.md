@@ -45,7 +45,7 @@ python benchmarks/trained_rooms.py room_window room_lamps room_panels room_parti
 Per room this path traces 240 photos (about half an hour on 4 CPU cores), trains eight captures (photos of the table only and of the whole
 room, each ordinary, with full dynamic range, without distances, and with plain 3DGS) and compares the reports with the truth. It can be interrupted and started again.
 Then, for the first paper, how noisy the ways to sample light are in the captures of the whole room (about 35 minutes per capture, three per room,
-so seven hours for all four rooms; it needs the renderer of commit 888cb9e or later):
+so seven hours for all four rooms; it needs the renderer of commit 2129d8b or later):
 
 ```bash
 python benchmarks/trained_rooms.py room_lamps room_window room_panels room_glow --steps noise --captures complete-hdr complete complete-plain
