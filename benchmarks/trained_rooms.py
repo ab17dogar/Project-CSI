@@ -41,6 +41,7 @@ import numpy as np
 import common
 from capture_rooms import OBJECT_CENTER, OBJECT_MATERIALS, OBJECTS, OUT, interior_poses, render_view, scene_xml, write_room
 
+FIELDS = "room capture place paper truth known estimate lo hi accuracy psnr holds".split()
 PLACES = {"table": (0.05, 0.9, 0.05), "beside": (1.3, 0.6, 0.9), "corner": (-1.2, 1.3, 1.5)}
 FOV, SUBJECT, ROOM = 60.0, 80, 160
 
@@ -181,7 +182,7 @@ def traced_light(room, name, args):
 
 def report_all(room, args):
     from light_aware import PAPER_AT, paper_radiance
-    from light_bounds import BINARY
+    from light_bounds import BINARY, no_surfaces
     from light_report import analyse, load_cameras, white_cube
     white, work = white_of(room), OUT / room / args.folder
     (OUT / room / "planning").mkdir(exist_ok=True)
@@ -203,8 +204,13 @@ def report_all(room, args):
               f"{100 * t['off_90_m']:.1f} cm (90%)", flush=True)
         for k, (place, at) in enumerate(PLACES.items()):
             for with_paper in (False, True):
-                r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if kind(name)[1]["linear"] else "srgb",
-                            PAPER_AT if with_paper else None, paper if with_paper else None, unit=1.0, threads=args.threads)
+                try:
+                    r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if kind(name)[1]["linear"] else "srgb",
+                                PAPER_AT if with_paper else None, paper if with_paper else None, unit=1.0, threads=args.threads)
+                except no_surfaces as e:  # a failed training: no rows, but the other captures still count
+                    trained[name]["report"] = f"failed: {e}"
+                    print(f"{room:14s} {name:13s} {place:7s}{' paper' if with_paper else '      '} FAILED: {e}", flush=True)
+                    continue
                 q = {"room": room, "capture": name, "place": place, "paper": int(with_paper), "truth": truth[k], "known": r["as_captured"][1] / truth[k],
                      "estimate": r["estimate"][1] / truth[k], "lo": r["darkest"][1] / truth[k], "hi": r["brightest"][1] / truth[k],
                      "accuracy": r["accuracy"], "psnr": psnr["psnr_held_out"] or psnr["psnr_trained"]}
@@ -218,7 +224,7 @@ def report_all(room, args):
     for n in args.captures:
         shutil.copyfile(work / n / "preview.jpg", out / f"{room}_{n}.jpg")
     with open(out / f"{room}.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
         w.writerows(rows)
 
