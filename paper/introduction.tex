@@ -1,4 +1,11 @@
 \section{Introduction}\label{sec:intro}
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{noise}
+\caption{Three objects lit by three captured rooms, path traced for the same time with each method. Following BSDF samples until they
+happen to meet a light leaves the most noise where the light is small. Selection by power and the light tree use standard multiple importance sampling,
+with one weight per Gaussian; the other two have one weight per ray. Numbers: relMSE on the objects.}
+\label{fig:noise}
+\end{figure*}
 Radiance fields captured from photographs can light synthetic objects. A path
 tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023}
 can let the capture itself be the light: near-field, view-dependent and
@@ -6,7 +13,7 @@ self-occluding, with no environment map in between. How rays should \emph{find} 
 light has received little attention. Particle ray tracers follow BSDF samples and
 collect whatever they pass~\cite{MoenneLoccoz2024}. Recent insertion and relighting
 systems segment lamps and windows, turn them into explicit emitters, and sample
-those~\cite{GraftRay2026,LiveRelight2026,EAGPT2026}, or replace the field by a set of
+those~\cite{GraftRay2026,LiveRelight2026,EAGPT2026}, hand bright Gaussians to a renderer as emitters~\cite{GaSLight2025}, or replace the field by a set of
 point lights~\cite{ThreeDIS2026} or an environment map~\cite{LightHarmony3D2026}.
 
 The difficulty is specific to captures. In a modelled scene a few surfaces emit, and
@@ -22,17 +29,20 @@ which Gaussians to treat as lights. Our answer is a one-line change motivated by
 compensation~\cite{Karlik2019}: subtract the field's mean radiance before computing
 selection probabilities, and leave everything at or below it to BSDF rays. The
 estimator remains unbiased and needs no lamp segmentation. In our HDR captures it
-light-samples between 4\% and 27\% of the Gaussians.
+light-samples between 4\% and 27\% of the Gaussians. Fig.~\ref{fig:noise} shows the effect.
+
+A second question decides whether light sampling pays off where Gaussians overlap: what one light sample stands for. The
+usual answer gives every light its own weight in multiple importance sampling (MIS). But
+where many Gaussians share a place, each looks badly sampled on its own, and BSDF rays get nearly all of the weight back. We treat the
+chosen Gaussians as one light instead: a light sample is a direction, weighted with the density of all of them on its ray.
 
 Our contributions are:
 \begin{itemize}\itemsep0pt
-\item a compensated light-sampling scheme for radiance fields in which every
-  primitive emits, with per-Gaussian MIS weights from a closed-form direction density
-  (Sec.~\ref{sec:method});
+\item light sampling for radiance fields in which every primitive emits: compensated selection, and
+  one MIS weight per ray from the closed-form density of the lights on it (Sec.~\ref{sec:method});
 \item an equal-time study on five rooms, in HDR and clipped form, that compares it with
-  BSDF sampling, power selection, a light hierarchy and emitter thresholding, and that
-  reports three cheaper evaluation schemes which do \emph{not} pay off
-  (Sec.~\ref{sec:results});
+  BSDF sampling, power selection, a light hierarchy, emitter thresholding and stochastic
+  transparency, and a test of what happens when Gaussians overlap (Sec.~\ref{sec:results});
 \item an attribution of insertion error to its sources (clipped input, lighting
   model, missing shadows) with every method implemented in one renderer and compared
   with path-traced ground truth.
@@ -41,8 +51,10 @@ Our contributions are:
 \paragraph*{Related work.}
 \emph{Sampling many lights.} Light hierarchies~\cite{ContyEstevez2018} cluster explicit
 emitters; spherical-Gaussian lighting tightens their importance for glossy
-receivers~\cite{Tokuyoshi2024}. Emissive volumes can be sampled along
-lines~\cite{Simon2017}. MIS compensation~\cite{Karlik2019} sharpens one technique to
+receivers~\cite{Tokuyoshi2024}. Next event estimation toward emissive volumes~\cite{Villemin2013} can be read as sampling a
+direction. It then collects the emission along the whole ray~\cite{Simon2017}, and the density of the direction is an integral along
+the ray, through a grid~\cite{Huang2021}. We carry this view to the Gaussians of a capture, where the integral has a closed form, and show
+what is at stake: with one weight per Gaussian, light sampling can be worse than none. MIS compensation~\cite{Karlik2019} sharpens one technique to
 account for the others, in its simplest form by subtracting a constant from a tabulated
 density, and was applied to environment maps and path guiding. We transfer it to a field of
 discrete, overlapping, view-dependent emitters, where it decides which of them are lights at
@@ -50,10 +62,10 @@ all.
 \emph{Gaussians in path tracers.} Volumetric primitives with emission and scattering
 have closed-form transmittance~\cite{Condor2025}; stochastic transparency avoids
 sorting~\cite{Sun2025}; inverse renderers trace paths through
-fields~\cite{PTIRGS2026,EAGPT2026}.
+fields~\cite{PTIRGS2026,EAGPT2026}; and radiosity has been adapted to Gaussian surfels~\cite{Jiang2025}.
 \emph{Insertion.} The differential rendering of Debevec~\cite{Debevec1998} is the basis
 of most systems. GraftRay~\cite{GraftRay2026} is closest to our application: it traces
 paths through Gaussians and meshes jointly with fitted area emitters and estimated
 materials. We do not compete with its reconstruction; our question is how to
-sample such scenes when no emitter is given. \todo{All 2025--26 papers above were read
-as abstracts only. Read them in full and check every sentence about them.}
+sample such scenes when no emitter is given. \todo{The 2025--26 papers above and those on emissive volumes~\cite{Villemin2013,Simon2017,Huang2021} were read
+as abstracts and excerpts only. Read them in full and check every sentence about them.}

@@ -1,0 +1,15 @@
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Lamps} & \multicolumn{3}{c}{Window} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & HDR & ordinary & plain & HDR & ordinary & plain \\
+\midrule
+BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+\multicolumn{7}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.89 & 1.03 & 1.02 & 0.55 & 0.98 & 1.02 \\
+\quad light tree & 1.25 & 1.58 & 1.51 & 0.80 & 1.53 & 1.58 \\
+\quad emitters & \textbf{0.85} & 1.08 & 1.02 & \textbf{0.41} & \textbf{0.83} & \textbf{0.97} \\
+\quad comp. & \textbf{0.84} & \textbf{0.96} & \textbf{0.96} & \textbf{0.41} & \textbf{0.84} & \textbf{0.96} \\
+\quad comp.\ + tree & \textbf{0.85} & 1.11 & 1.08 & 0.48 & 1.00 & 1.05 \\
+\bottomrule
+\end{tabular}

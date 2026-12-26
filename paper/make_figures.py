@@ -3,8 +3,9 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_sampling,kappa,insertion,capture_planning} and writes paper/figures/*.pdf (.png for the image grid)
-and paper/tables/*.tex. The image grid needs captures/<room>/insertion/
+Reads benchmarks/results/{rooms_rays,kappa_rays,overlap,noise_images,trained_rays,insertion,capture_planning} and writes
+paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
+tests what the text says about them. The figure of the insertion needs captures/<room>/insertion/
 (benchmarks/insertion_study.py) and is skipped without it.
 """
 import csv
@@ -29,9 +30,12 @@ FIG, TAB = HERE / "figures", HERE / "tables"
 BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
          "room_glow": "Glowing ceiling"}
-METHODS = {"bsdf": "BSDF sampling", "mis_power": "MIS, power", "mis_tree": "MIS, light tree",
-           "emitters": "MIS, emitters by threshold", "comp_power": "MIS, compensated (ours)",
-           "comp_tree": "MIS, compensated + tree (ours)"}
+# How to select a Gaussian, with one MIS weight per Gaussian or per ray.
+SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters by threshold", "comp_power": "compensated",
+          "comp_tree": "compensated + tree"}
+UNITS = {"": "one weight per Gaussian", "_ray": "one weight per ray"}
+METHODS = ["bsdf"] + [m + u for u in UNITS for m in SELECT]
+CHEAPER = {"comp_power_ray_hybrid": "compensated, stochastic bounce rays", "comp_power_ray_sto": "compensated, stochastic bounce and shadow rays"}
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
                      "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
                      "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
@@ -42,35 +46,64 @@ def table(name, file="table.csv"):
         return list(csv.DictReader(f))
 
 
-def sampling_rows():
-    # The uplighter was captured again at more samples per view; its second
-    # run replaces the first.
-    return {(r["scene"], r["method"]): r for run in ("rooms_sampling", "rooms_sampling_uplight") for r in table(run)}
+def sampling_rows(name="rooms_rays"):
+    return {(r["scene"], r["method"]): r for r in table(name)}
+
+
+def seed_errors(name="rooms_rays"):
+    """(scene, method): {seed: error}"""
+    out = defaultdict(dict)
+    for r in table(name, "runs.csv"):
+        out[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
+    return out
+
+
+def number(v):
+    return f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
+
+
+def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
+    """Lines of a table of errors relative to BSDF sampling, row(scene, method), with more methods at the end.
+    At equal time (key="ratio") or equal sample counts ("per_sample"). Methods without results are left out."""
+    known = [m for m in [*METHODS, *more] if all(row(s, m) for s in scenes)]
+    best = {s: min(float(row(s, m)["ratio"]) for m in known) for s in scenes}
+    # Bold, at equal time: the lowest, and those whose interval reaches it.
+    bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
+    cell = lambda s, m: (r"\textbf{%s}" if bold(s, m) else "%s") % number(float(row(s, m)[key]))
+    line = lambda name, m: name + " & " + " & ".join(cell(s, m) for s in scenes) + r" \\"
+    lines = [line("BSDF sampling", "bsdf")]
+    for u, title in UNITS.items():
+        if "mis_power" + u in known:
+            lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
+            lines += [line(r"\quad " + label(SELECT[m]) + (r" \emph{(ours)}" if m + u == "comp_power_ray" else ""), m + u) for m in SELECT if m + u in known]
+    return lines + [line(r"\quad " + name, m) for m, name in more.items() if m in known]
 
 
 def fig_sampling():
     rows = sampling_rows()
-    names = list(METHODS)
-    fig, axes = plt.subplots(1, 5, figsize=(7.1, 1.75), sharey=True)
+    fig, axes = plt.subplots(1, 5, figsize=(7.1, 2.55), sharey=True)
+    at = {m: i + 1.25 * (i > 0) + 1.25 * (i > 5) for i, m in enumerate(METHODS)}  # a gap before each group
     for ax, (room, title) in zip(axes, ROOMS.items()):
-        for i, m in enumerate(names):
+        for m, y in at.items():
             r = rows[(f"{room}/hdr", m)]
             v, lo, hi = (float(r[k]) for k in ("ratio", "lo", "hi"))
-            c = BLUE if m.startswith("comp") else MUTED
-            ax.plot([lo, hi], [i, i], color=c, lw=2, solid_capstyle="round", zorder=2)
-            ax.plot(v, i, "o", color=c, ms=5, mec="white", mew=0.8, zorder=3)
-            ax.annotate(f"{v:.3f}" if v < 0.1 else f"{v:.2f}", (hi, i), xytext=(4, 0), textcoords="offset points",
-                        va="center", fontsize=6.3, color=INK_2)
+            c = BLUE if m == "comp_power_ray" else MUTED
+            ax.plot([lo, hi], [y, y], color=c, lw=2, solid_capstyle="round", zorder=2)
+            ax.plot(v, y, "o", color=c, ms=4.6, mec="white", mew=0.8, zorder=3)
+            ax.annotate(number(v), (hi, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=6.3, color=INK_2)
         ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
         ax.set_xscale("log")
-        ax.set_xlim(0.012, 7)
-        ax.set_xticks([0.1, 1], ["0.1", "1"])
+        ax.set_xlim(0.005, 9)
+        ax.set_xticks([0.01, 0.1, 1], ["0.01", "0.1", "1"])
         ax.minorticks_off()
         ax.set_title(title, fontsize=7.5, loc="left")
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
-        ax.set_ylim(len(names) - 0.4, -0.6)
-    axes[0].set_yticks(range(len(names)), [METHODS[m] for m in names])
+        ax.set_ylim(max(at.values()) + 0.6, -0.6)
+    axes[0].set_yticks(list(at.values()), ["BSDF sampling"] + [SELECT[m.removesuffix("_ray")] + (" (ours)" if m == "comp_power_ray" else "") for m in METHODS[1:]])
+    for u, first in (("", "mis_power"), ("_ray", "mis_power_ray")):
+        axes[0].annotate("MIS, " + UNITS[u], (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
+                         ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
     fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2)
     fig.tight_layout(pad=0.4, w_pad=0.8)
     fig.savefig(FIG / "sampling.pdf")
@@ -121,6 +154,29 @@ def fig_planning():
     fig.savefig(FIG / "planning.png", dpi=220)
 
 
+def fig_noise():
+    """One render per method after the same time (noise_images.py); trained captures come first if there are any."""
+    names = ["room_lamps_complete-hdr", "room_lamps_hdr", "room_window_hdr", "room_uplight_hdr"]
+    folders = [RESULTS / "noise_images" / n for n in names if (RESULTS / "noise_images" / n / "errors.json").is_file()]
+    cols = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "mis_tree": "Light tree", "emitters_ray": "Emitters by threshold",
+            "comp_power_ray": "Compensated (ours)", "reference": "Reference"}
+    shape = plt.imread(folders[0] / "reference.png").shape
+    height = 7.1 / len(cols) * shape[0] / shape[1]
+    fig, axes = plt.subplots(len(folders), len(cols), figsize=(7.1, height * len(folders) + 0.16), squeeze=False)
+    for i, d in enumerate(folders):
+        errors = json.loads((d / "errors.json").read_text())
+        for j, (m, label) in enumerate(cols.items()):
+            axes[i][j].imshow(plt.imread(d / f"{m}.png"), interpolation="nearest", aspect="auto")
+            axes[i][j].set_axis_off()
+            if i == 0:
+                axes[i][j].set_title(label, fontsize=7, loc="left", pad=3)
+            text = f"{errors[m]:.2g}" if m in errors else ROOMS["_".join(d.name.split("_")[:2])] + (", trained" if "complete" in d.name else "")
+            axes[i][j].text(0.98, 0.04, text, transform=axes[i][j].transAxes, ha="right", fontsize=6.5, color="white",
+                            bbox=dict(facecolor="black", alpha=0.55, lw=0, pad=1.2))
+    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(folders) + 0.16), wspace=0.02, hspace=0.03)
+    fig.savefig(FIG / "noise.png", dpi=450)
+
+
 def fig_insertion():
     def display(x, stops):
         x = np.clip(x * 2.0 ** stops, 0, 1)
@@ -148,36 +204,31 @@ def fig_insertion():
 def tex_tables():
     rows = sampling_rows()
     scenes = [f"{r}/hdr" for r in ROOMS] + [f"{r}/ldr" for r in list(ROOMS)[:4]]
-    best = {s: min(float(rows[(s, m)]["ratio"]) for m in METHODS) for s in scenes}
-    lines = [r"\begin{tabular}{l" + "r" * len(scenes) + "}", r"\toprule",
-             r" & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\",
-             r"\cmidrule(lr){2-6}\cmidrule(lr){7-10}",
-             " & " + " & ".join(ROOMS[s.split("/")[0]].replace("Glowing ceiling", "Glow") for s in scenes) + r" \\", r"\midrule"]
-    for m, label in METHODS.items():
-        cells = []
-        for s in scenes:
-            r = rows[(s, m)]
-            v = float(r["ratio"])
-            txt = f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
-            # Bold: the lowest, and those whose interval reaches it.
-            cells.append(rf"\textbf{{{txt}}}" if float(r["lo"]) <= best[s] else txt)
-        lines.append(label.replace("(ours)", r"\emph{(ours)}") + " & " + " & ".join(cells) + r" \\")
-    (TAB / "sampling.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+    for key, name in (("ratio", "sampling"), ("per_sample", "samples")):
+        lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
+                 r" & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\",
+                 r"\cmidrule(lr){2-6}\cmidrule(lr){7-10}",
+                 " & " + " & ".join(ROOMS[s.split("/")[0]].replace("Glowing ceiling", "Glow") for s in scenes) + r" \\", r"\midrule",
+                 *ratio_lines(lambda s, m: rows.get((s, m)), scenes, more=CHEAPER, key=key)]
+        (TAB / f"{name}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
-    shortcuts = {"comp_tree": "exact", "comp_tree_single": "single", "comp_tree_hybrid": "hybrid", "comp_tree_sto": "stochastic"}
-    s3 = [f"{r}/hdr" for r in ("room_lamps", "room_panels", "room_window", "room_glow")]
-    lines = [r"\begin{tabular}{lrrrr}", r"\toprule", " & " + " & ".join(ROOMS[s.split('/')[0]].replace("Glowing ceiling", "Glow") for s in s3) + r" \\", r"\midrule"]
-    for m, label in shortcuts.items():
-        lines.append(label + " & " + " & ".join(f"{float(rows[(s, m)]['relmse']) / float(rows[(s, 'comp_tree')]['relmse']):.2f} "
-                                                f"({float(rows[(s, m)]['spp']) / float(rows[(s, 'comp_tree')]['spp']):.2f})" for s in s3) + r" \\")
-    (TAB / "evaluation.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
-
-    k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for run in ("kappa", "kappa_uplight") for r in table(run)}
-    order = ["kappa_0.25", "kappa_0.5", "comp_tree", "kappa_2", "kappa_4", "kappa_8"]
+    k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for r in table("kappa_rays")}
+    order = ["kappa_0.25_ray", "kappa_0.5_ray", "comp_power_ray", "kappa_2_ray", "kappa_4_ray", "kappa_8_ray"]
     lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule", r"$\kappa$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 \\", r"\midrule"]
     for room in dict.fromkeys(x[0] for x in k):
         lines.append(ROOMS[room] + " & " + " & ".join(f"{k[(room, m)]:.3f}" for m in order) + r" \\")
     (TAB / "kappa.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+    # The lamps as N overlapping Gaussians each; the first scene is the fused capture itself.
+    o, met = sampling_rows("overlap"), json.loads((RESULTS / "overlap" / "lights.json").read_text())
+    cases = list(dict.fromkeys(x[0] for x in o))
+    lines = [r"\begin{tabular}{@{}lrrrr@{}}", r"\toprule", r" & discs & " + " & ".join(rf"$N={c.split('/')[0].split('_')[1]}$" for c in cases[1:]) + r" \\", r"\midrule",
+             "lights on a ray & " + " & ".join(f"{met[c.split('/')[0]]['per_ray']:.0f}" for c in cases) + r" \\"]
+    for key, title in (("ratio", "Equal time"), ("per_sample", "Equal samples")):
+        lines.append(rf"\multicolumn{{{1 + len(cases)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
+        for m, label in (("comp_power", UNITS[""]), ("comp_power_ray", UNITS["_ray"] + r" \emph{(ours)}")):
+            lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
+    (TAB / "overlap.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
     ins = {(r["capture"], r["input"], r["lighting"]): r for run in ("insertion", "insertion_uplight") for r in table(run)}
     label = {("hdr", "field"): "Field (ours)", ("hdr", "envmap"): "Environment map", ("hdr", "bright"): "Bright Gaussians only",
@@ -195,11 +246,10 @@ def tex_tables():
 
 
 TRAINED = {"complete-hdr": "HDR", "complete": "ordinary", "complete-plain": "plain"}
-SHORT = {"bsdf": "BSDF sampling", "mis_power": "MIS, power", "mis_tree": "MIS, light tree", "emitters": "MIS, emitters",
-         "comp_power": r"Compensated \emph{(ours)}", "comp_tree": r"Comp.\ + tree \emph{(ours)}"}
+SHORT = {"power": "power", "light tree": "light tree", "emitters by threshold": "emitters", "compensated": "comp.", "compensated + tree": "comp.\\ + tree"}
 
 
-def trained_rows(folder="trained_sampling"):
+def trained_rows(folder):
     """(room, capture, method): its row and its error for every seed, for the
     captures trained by 3DGS (trained_rooms.py --steps noise)."""
     rows, runs = {}, defaultdict(dict)
@@ -222,27 +272,83 @@ def trained_table(rows, runs):
     """The main comparison again, in trained captures, and the numbers for the text."""
     rooms = [r for r in ROOMS if any(k[0] == r for k in rows)]
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
-    best = {s: min(float(rows[(*s, m)]["ratio"]) for m in METHODS) for s in scenes}
     ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
              " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
-             " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule"]
-    for m in METHODS:
-        cells = []
-        for s in scenes:
-            v, lo = float(rows[(*s, m)]["ratio"]), float(rows[(*s, m)]["lo"])
-            txt = f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
-            cells.append(rf"\textbf{{{txt}}}" if lo <= best[s] else txt)
-        lines.append(SHORT[m] + " & " + " & ".join(cells) + r" \\")
+             " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule", *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, SHORT.get)]
     (TAB / "trained.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
     print("trained captures, error at equal time [95% interval]:")
-    for a, b in (("comp_power", "bsdf"), ("comp_tree", "bsdf"), ("mis_power", "bsdf"), ("mis_tree", "bsdf"), ("emitters", "bsdf"),
-                 ("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")):
-        print(f"  {a + ' / ' + b:24s}" + "  ".join("{:.2f} [{:.2f}, {:.2f}]".format(*compare(runs, s, a, b)) for s in scenes))
-    print("  " + "samples per pixel".ljust(24) + "  ".join(f"{s[0][5:]} {s[1]}" for s in scenes))
+    pairs = [(m, "bsdf") for m in METHODS[1:]] + [("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")]
+    pairs += [("comp_power_ray", x) for x in ("comp_power", "mis_power_ray", "emitters_ray", "comp_tree_ray")]
+    for a, b in pairs:
+        if all((*s, m) in rows for s in scenes for m in (a, b)):
+            print(f"  {a + ' / ' + b:32s}" + "  ".join("{:.2f} [{:.2f}, {:.2f}]".format(*compare(runs, s, a, b)) for s in scenes))
+    print("  " + "samples per pixel".ljust(32) + "  ".join(f"{s[0][5:]} {s[1]}" for s in scenes))
     for m in METHODS:
-        print(f"  {m:24s}" + "  ".join(f"{float(rows[(*s, m)]['spp']):.0f}".ljust(17) for s in scenes))
+        if (*scenes[0], m) in rows:
+            print(f"  {m:32s}" + "  ".join(f"{float(rows[(*s, m)]['spp']):.0f}".ljust(17) for s in scenes))
+
+
+def study_numbers():
+    """The numbers of Sec. 5.1 to 5.3, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
+    two, times = lambda v: f"{v:.2f}", lambda v: f"{v:.0f}" if v >= 9.95 else f"{v:.1f}"
+    gmean = lambda v: float(np.exp(np.mean(np.log(v))))
+    hdr, ldr = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in list(ROOMS)[:4]]
+    lamps, panels, window, uplight, glow = hdr
+    rows, seeds = sampling_rows(), seed_errors()
+    ratio = lambda s, a, b="bsdf": compare(seeds, (s,), a, b)[0]
+    out = {}
+
+    def span(name, a, b, scenes=(*hdr, *ldr)):
+        v = [ratio(s, a, b) for s in scenes]
+        out[name + "Low"], out[name + "High"] = two(min(v)), two(max(v))
+
+    ours = "comp_power_ray"
+    out |= {"Gain" + n: times(1 / ratio(s, ours)) for n, s in (("Lamps", lamps), ("Panels", panels), ("Window", window), ("Uplighter", uplight))}
+    out["OursGlow"] = two(ratio(glow, ours))
+    out |= {"OursClippedLamps" + n: two(v) for n, v in zip(("", "Low", "High"), compare(seeds, (ldr[0],), ours, "bsdf"))}
+    out["OursClippedLampsSample"] = two(float(rows[ldr[0], ours]["per_sample"]))
+    # The exceptions are named in the text; check_claims.py tests that there are no others.
+    eight = [s for s in (*hdr, *ldr) if s != ldr[0]]
+    span("Ours", ours, "bsdf", eight)
+    span("Standard", ours, "mis_power", eight)
+    span("Comp", "comp_power", "mis_power")
+    span("CompRay", ours, "mis_power_ray")
+    span("Ray", ours, "comp_power", [*hdr, ldr[1], ldr[3]])
+    out["RayClippedLamps"] = two(ratio(ldr[0], ours, "comp_power"))
+    out |= {"RayPlain" + n: two(ratio(s, "mis_power_ray", "mis_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]))}
+    out["TreeGlow"] = two(ratio(glow, "mis_tree"))
+    out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
+    span("TreeComp", "comp_tree", "mis_tree")
+    span("TreeOurs", "comp_tree_ray", ours)
+    out |= {"TreeGaussian" + n: two(ratio(s, "comp_tree", "comp_power")) for n, s in (("Lamps", lamps), ("Panels", panels))}
+    span("Emitters", ours, "emitters_ray", [f"{r}/{k}" for r in list(ROOMS)[:3] for k in ("hdr", "ldr")])
+    out |= {"Emitters" + n: two(ratio(s, ours, "emitters_ray")) for n, s in (("Uplighter", uplight), ("ClippedUplighter", ldr[3]))}
+    out |= {n: two(gmean([ratio(s, ours) for s in v])) for n, v in (("ClippingBefore", hdr[:4]), ("ClippingAfter", ldr))}
+    span("Stochastic", "comp_power_ray_sto", ours)
+    span("Hybrid", "comp_power_ray_hybrid", ours)
+    out["StochasticSamples"] = f"{100 * gmean([float(rows[s, 'comp_power_ray_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
+
+    out["LightsFused"] = f"{json.loads((RESULTS / 'overlap' / 'lights.json').read_text())['room_lamps']['per_ray']:.0f}"
+    seeds = seed_errors("overlap")
+    hundred, thousand = "lamps_100/hdr", "lamps_1000/hdr"
+    out |= {"OverlapGain" + n: times(ratio(s, "comp_power", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
+    out |= {"Overlap" + n: two(ratio(thousand, a)) for n, a in (("Gaussian", "comp_power"), ("Power", "mis_power"), ("Emitters", "emitters"), ("Ray", ours))}
+    out["OverlapSample"] = two(float(sampling_rows("overlap")[thousand, "comp_power"]["per_sample"]))
+
+    # Trained captures, one weight per Gaussian, and the same method in the fused captures.
+    seeds = seed_errors()
+    out |= {"Fused" + n: times(1 / ratio(s, "comp_power")) for n, s in (("Lamps", lamps), ("Window", window))}
+    _, trained = trained_rows("trained_sampling")
+    scenes = list(dict.fromkeys(k[:2] for k in trained))
+    ratios = lambda a, b="bsdf", where=scenes: [compare(trained, s, a, b)[0] for s in where]
+    for name, v in (("TrOurs", ratios("comp_power")), ("TrPower", ratios("comp_power", "mis_power")),
+                    ("TrSelection", [ratios(a, where=[("room_lamps", "complete-hdr")])[0] for a in ("mis_power", "emitters", "comp_power", "comp_tree")])):
+        out[name + "Low"], out[name + "High"] = two(min(v)), two(max(v))
+    out["TrTreeMax"] = two(max(ratios("mis_tree")))
+    out |= {"Tr" + n: times(1 / ratios("comp_power", where=[(r, "complete-hdr")])[0]) for n, r in (("Lamps", "room_lamps"), ("Window", "room_window"))}
+    return out
 
 
 def main():
@@ -251,17 +357,19 @@ def main():
     tex_tables()
     fig_sampling()
     fig_planning()
+    fig_noise()
     fig_insertion()
     info = [json.loads(f.read_text()) for f in sorted((RESULTS / "light_trained").glob("*_training.json"))]
     info = [d[c] for d in info for c in TRAINED]
     light = [d["traced"]["mean"] for d in info]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {
-        "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
+        **study_numbers(), "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
         "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
         "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
-    rows, runs = trained_rows()
-    if rows:
-        trained_table(rows, runs)
+    rows, runs = trained_rows("trained_rays")
+    if not rows:  # the first study, before one weight per ray
+        rows, runs = trained_rows("trained_sampling")
+    trained_table(rows, runs)
     print("wrote", FIG, "and", TAB)
 
 

@@ -1,0 +1,23 @@
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-10}
+ & Lamps & Panels & Window & Uplighter & Glow & Lamps & Panels & Window & Uplighter \\
+\midrule
+BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+\multicolumn{10}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.038 & 0.15 & 0.19 & 0.31 & 0.83 & 0.90 & 0.57 & 0.72 & 0.35 \\
+\quad light tree & 0.025 & 0.11 & 0.18 & 0.28 & 0.75 & 0.87 & 0.47 & 0.69 & 0.32 \\
+\quad emitters by threshold & 0.018 & 0.074 & 0.11 & 0.51 & 1.01 & 0.97 & 0.23 & 0.67 & 0.65 \\
+\quad compensated & 0.019 & 0.074 & 0.12 & 0.23 & 0.70 & 0.75 & 0.28 & 0.54 & 0.27 \\
+\quad compensated + tree & 0.012 & 0.056 & 0.11 & 0.22 & 0.56 & 0.69 & 0.26 & 0.50 & 0.24 \\
+\multicolumn{10}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.014 & 0.086 & 0.11 & 0.21 & 0.70 & 0.93 & 0.42 & 0.60 & 0.24 \\
+\quad light tree & 0.010 & 0.066 & 0.10 & 0.19 & 0.58 & 0.88 & 0.35 & 0.55 & 0.22 \\
+\quad emitters by threshold & 0.007 & 0.043 & 0.082 & 0.50 & 1.01 & 0.97 & 0.19 & 0.68 & 0.65 \\
+\quad compensated \emph{(ours)} & 0.007 & 0.043 & 0.075 & 0.16 & 0.57 & 0.83 & 0.22 & 0.46 & 0.18 \\
+\quad compensated + tree & 0.005 & 0.032 & 0.072 & 0.14 & 0.43 & 0.78 & 0.21 & 0.44 & 0.16 \\
+\quad compensated, stochastic bounce rays & 0.008 & 0.047 & 0.084 & 0.18 & 0.63 & 0.95 & 0.25 & 0.53 & 0.21 \\
+\quad compensated, stochastic bounce and shadow rays & 0.011 & 0.054 & 0.086 & 0.18 & 0.65 & 0.96 & 0.27 & 0.53 & 0.20 \\
+\bottomrule
+\end{tabular}

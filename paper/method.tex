@@ -16,18 +16,16 @@ and passes a fraction $T = \prod_i (1-\alpha_i)$ of what lies behind. All
 estimators below are unbiased for this model. Its gap to the splatting model that
 trained the capture is a property of the capture, not of the estimator.
 
-\paragraph*{Per-Gaussian multiple importance sampling.}
-Equation~(\ref{eq:model}) is a sum over Gaussians, so each can be treated as its
-own light. Light sampling picks Gaussian $i$ with probability $P_i(x)$, draws a
+\paragraph*{Sampling a Gaussian.}
+Light sampling picks Gaussian $i$ with probability $P_i(x)$, draws a
 point from $\mathcal N(\mu_i,\Sigma_i)$ and connects $x$ to it. The density of the
 resulting direction is a line integral with a closed form,
 \begin{equation}
   p_i(\omega) = \int_0^\infty \mathcal N(x+t\omega;\mu_i,\Sigma_i)\,t^2\,dt ,
 \end{equation}
-given in Appendix~\ref{sec:appendix}. The sample estimates term $i$ alone, attenuated
-by the \emph{other} Gaussians in front of it. A ray drawn from the BSDF with density
-$p_b$ passes many Gaussians, and each of its terms receives its own power-heuristic
-weight~\cite{Veach1995} $w_i = p_b^2 / (p_b^2 + (P_i p_i)^2)$.
+given in Appendix~\ref{sec:appendix}. BSDF sampling draws $\omega$ with density $p_b$, and multiple importance
+sampling (MIS) with the power heuristic~\cite{Veach1995} combines the two. Two questions remain: which Gaussians to
+draw, and what one light sample stands for.
 
 \section{Light Sampling Where Everything Emits}\label{sec:method}
 
@@ -38,7 +36,7 @@ lamps, panels or a window, the actual emitters are $0.1$--$2\%$ of the Gaussians
 $38$--$46\%$ of the power. Selecting by power therefore spends more than half of all
 shadow rays on walls, floor and furniture. These are large and dim, and BSDF sampling already finds
 them with low variance. The shadow rays are wasted twice: they carry little
-light, and evaluating $P_i$ for every dim Gaussian a BSDF ray crosses costs time.
+light, and evaluating the light density of every dim Gaussian a BSDF ray crosses costs time.
 
 We let light sampling cover only what BSDF sampling handles badly. MIS
 compensation~\cite{Karlik2019} sharpens the density of one technique to account for
@@ -50,9 +48,9 @@ times its opacity, and $L_i$ the luminance of its view-independent radiance, let
   \tilde L_i = \max(0,\, L_i - \kappa \bar L),
   \label{eq:coverage}
 \end{equation}
-and use $\tilde L_i$ in place of $L_i$ in every selection probability. A Gaussian
-with $\tilde L_i = 0$ is never light-sampled, has $P_i = 0$, and keeps weight $1$
-on BSDF rays. The estimator stays unbiased for any $\kappa \ge 0$; $\kappa = 0$ is
+and use $\tilde L_i$ in place of $L_i$ in every selection probability. The set
+$\mathcal C = \{i : \tilde L_i > 0\}$ is what we treat as lights. All other light is left to BSDF rays, with weight one.
+The estimator stays unbiased for any $\kappa \ge 0$; $\kappa = 0$ is
 plain MIS. We use $\kappa = 1$ throughout.
 
 Compared with segmenting lamps and sampling
@@ -60,8 +58,35 @@ those~\cite{GraftRay2026,EAGPT2026}, Eq.~(\ref{eq:coverage}) needs no emitter ma
 and no threshold, and it covers strong \emph{secondary} sources, such as a
 patch of ceiling lit by an uplighter that the object cannot see.
 
-\subsection{A light hierarchy over the covered Gaussians}
-The hierarchy holds the covered Gaussians only: 6k to 37k of the roughly 139k in our
+\subsection{One weight per ray}\label{sec:unit}
+Equation~(\ref{eq:model}) is a sum over Gaussians, so the obvious choice is to treat each Gaussian of $\mathcal C$ as its
+own light, as one does with a mesh of many small emitters. A light sample then estimates term $i$ alone, attenuated
+by the \emph{other} Gaussians in front of it, and on a BSDF ray every Gaussian gets its own weight,
+$p_b^2 / (p_b^2 + (P_i p_i)^2)$.
+
+But a ray hits one emitter of a mesh and many Gaussians of a capture. If a lamp consists of $N$ Gaussians in the same
+place, each has about $1/N$ of the lamp's light samples. For large $N$ every $P_i p_i$ falls below $p_b$, and BSDF
+rays keep nearly all of the weight, although light samples cover the lamp as a whole. The estimator turns back into
+BSDF sampling, at a higher price.
+
+We therefore treat $\mathcal C$ as \emph{one} light. A light sample is a direction. Its density counts every
+Gaussian that could have produced it,
+\begin{equation}
+  p_L(\omega) = \sum_{i \in \mathcal C} P_i\,p_i(\omega),
+  \label{eq:raydensity}
+\end{equation}
+occluded ones included, since samples are drawn from them too. It collects what all of $\mathcal C$ emits along the ray,
+$\sum_{i \in \mathcal C} T_i\,\alpha_i\,c_i(\omega)$, and the same light on a BSDF ray gets the weight
+$p_b^2 / (p_b^2 + p_L^2)$. If $N$ equal Gaussians replace one and share its probability, $p_L$ does not change. Emissive volumes
+on grids are sampled in the same spirit: the emission is collected along the whole ray~\cite{Simon2017}, and the density of its direction is
+integrated along it~\cite{Huang2021}. Gaussians need no grid, because Appendix~\ref{sec:appendix} gives each integral in closed form.
+
+The price is a second traversal that sums the density, but it visits $\mathcal C$ only. A BSDF ray needs it only when it has
+met a light, and only for the lights behind the surface it ends on, because it has met the others already. The two ideas thus
+depend on each other: if every Gaussian were a light, the density would run over the whole capture.
+
+\subsection{A light hierarchy}
+Instead of by power, lights can be chosen by their estimated contribution at $x$, with a hierarchy over $\mathcal C$: 6k to 37k of the roughly 139k Gaussians in our
 HDR rooms. We build it with binned splits that
 minimize power times surface area~\cite{ContyEstevez2018} and descend it with a
 node importance made of three factors: squared distance, clamped by the node's size;
@@ -70,12 +95,10 @@ times its power-weighted spherical harmonics evaluated toward $x$; and a conserv
 bound on the receiver cosine that is zero exactly when the node's box lies below the
 horizon. MIS weights recompute $P_i$ by walking from the leaf to the root.
 
-\subsection{Cheaper evaluation, and why it does not pay}\label{sec:evaluation}
-A BSDF ray crosses many Gaussians and evaluates $P_i p_i$ for each. We tested three
-unbiased shortcuts: \emph{single}, which draws one Gaussian in proportion to its
-composited contribution and evaluates one weight; \emph{stochastic}, which
-replaces compositing by stochastic transparency~\cite{Sun2025} for bounce and shadow
-rays; and \emph{hybrid}, stochastic bounce rays with exact shadow rays.
+\subsection{Cheaper evaluation}\label{sec:evaluation}
+Compositing collects and sorts all Gaussians on a ray. Stochastic transparency~\cite{Sun2025} instead stops at Gaussian
+$i$ with probability $\alpha_i$, which is unbiased and needs neither. We test it for bounce and shadow rays
+(\emph{stochastic}), and for bounce rays with exact shadow rays (\emph{hybrid}).
 
 \section{Relighting the Capture}\label{sec:insertion}
 An inserted object must also change the capture. Following differential

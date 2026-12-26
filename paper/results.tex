@@ -7,15 +7,17 @@ small lamps (\emph{Lamps}), six ceiling panels (\emph{Panels}), a window
 (\emph{Uplighter}), and a uniformly glowing ceiling (\emph{Glow}), a control in which
 light sampling should not help. An HDR version keeps radiance; a clipped version
 saturates every view at 1 after exposing for the walls, as photographs do.
-These captures are idealized; Sec.~\ref{sec:trained} repeats the main comparison on trained ones. Three objects (rough plastic, clay, rough metal) stand on a table.
+Three objects (rough plastic, clay, rough metal) stand on a table. These captures are idealized; Sec.~\ref{sec:overlap} lets
+Gaussians overlap, and Sec.~\ref{sec:trained} turns to trained captures.
 
 \paragraph*{Protocol.}
 All methods run in the same CPU renderer. We report relMSE~\cite{Rousselle2011} on
 the inserted objects only, because everywhere else the camera sees the field directly
-and all methods do the same work. Each number is the mean of 8 seeds at 2\,s per
+and all methods do the same work. Each number is the mean of 16 seeds at 2\,s per
 $160\times120$ render on 4 cores, against a reference whose own variance is measured
-and subtracted. Methods are interleaved within each seed, and intervals are 95\%
-bootstrap intervals over paired seeds.
+and subtracted. Intervals are 95\% bootstrap intervals over paired seeds. The seeds form the outer
+loop, and each runs all methods on all captures, because the speed of a shared machine drifts, and not by the same factor
+for every method: with all seeds of a capture in a row, two runs disagreed by more than their intervals.
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
@@ -31,70 +33,74 @@ is better). Bold: the best method and those whose 95\% interval reaches it.}
 \end{figure*}
 
 \subsection{What to light-sample}
-Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} give the main result.
-\emph{BSDF sampling}, the way particle ray tracers light meshes from a capture, fails
-when the light is small: with MIS and compensation its error drops $44\times$ in
-\emph{Lamps} and $11\times$ in \emph{Panels}.
+Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way particle ray
+tracers light meshes from a capture, fails when the light is small. Our method, compensated selection with one weight per
+ray, divides its error by \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window} and
+\GainUplighter{} in \emph{Uplighter}, and is ahead even in \emph{Glow} ($\OursGlow\times$). It loses only in clipped \emph{Lamps}
+($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$), where no light sampling beats BSDF sampling:
+the light samples still lower the error per sample ($\OursClippedLampsSample\times$), but by less than they cost.
 
-\emph{Standard MIS} helps in HDR but is fragile. Power selection loses to BSDF sampling
-in \emph{Glow} and in clipped \emph{Lamps}. The light hierarchy is the clearest warning.
-It has a lower error \emph{per sample} than power selection in every case, but
-evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the number of
-samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($1.75\times$)
-and in two clipped rooms ($1.89\times$, $1.44\times$). The table shows it with median splits;
-building it with the cost-based splits of Sec.~\ref{sec:method} did not help (geometric mean over the
-nine captures $0.62$, against $0.60$).
+\emph{Compensation} improves on selection by power in all nine captures, with one weight per Gaussian
+($\CompLow$--$\CompHigh\times$) as well as with one per ray ($\CompRayLow$--$\CompRayHigh\times$), each interval below $1$.
 
-\emph{Compensation} improves on standard MIS with power selection in all nine cases, by
-$0.44$--$0.86\times$, each with its interval below $1$, and is the only light-sampling
-method in the table that never loses to BSDF sampling. It improves the light hierarchy even more
-($0.31$--$0.60\times$), since most selection probabilities no longer need
-evaluating. On top of compensation the hierarchy helps where small sources are at
-different distances (\emph{Lamps} $0.73\times$, \emph{Panels} $0.87\times$, HDR), and
-costs more than it gains in three of the four clipped captures (up to $1.29\times$).
-Compensated power selection is therefore our recommendation. It is also the simplest
-method: one subtraction, no hierarchy.
+\emph{One weight per ray} improves compensated selection again, to $\RayLow$--$\RayHigh\times$ in seven captures. In clipped
+\emph{Window} it changes nothing, and in clipped \emph{Lamps} it costs more than it gains ($\RayClippedLamps\times$). It helps although
+discs cover the lamps side by side here, because even so the ray of a light sample meets many of them
+(\LightsFused{} lights in \emph{Lamps}). It relies on compensation: with
+every Gaussian as a light the density runs over the whole capture, and in clipped \emph{Lamps} and \emph{Window} the
+error rises ($\RayPlainLamps\times$, $\RayPlainWindow\times$).
 
-\emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at
-which the photographs clip. This stands for methods that segment lamps, with a perfect mask. When
-lamps are the light, it is as good as compensated power selection in three HDR rooms
-(ratios $1.03$--$1.10$, intervals containing $1$) and better in clipped \emph{Panels}
-($1.31\times$ in its favour). When the objects see only a bright patch of ceiling
-(\emph{Uplighter}), compensation has half its error ($0.49\times$, $0.44\times$),
-because the patch is not a lamp. It is also lower in clipped \emph{Lamps} and \emph{Window}
-($0.77\times$, $0.90\times$). Compensation decides from the radiance alone and
-needs neither a mask nor a threshold.
+\emph{The light hierarchy} is the clearest warning. With standard MIS it has a lower error \emph{per sample} than
+power selection in every capture, but evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the
+number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in three of the four
+clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
+$\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. With one weight per Gaussian it then beats
+selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
+distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). We therefore recommend selection by
+power, which is also simpler.
 
-\emph{Clipping} removes most of the benefit. With lamps saturated at the
-exposure of the walls, the error of compensated MIS relative to BSDF sampling rises from
-a geometric mean of $0.10$ to $0.51$ over the four rooms that we clip. Light sampling
-and high dynamic range capture belong together.
+\emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This
+stands for methods that segment lamps, with a perfect mask, and we give it one weight per ray as well. Where lamps or a
+window light the objects, either can be ahead: our error is $\EmittersLow$--$\EmittersHigh$ times theirs. When the objects see
+only a bright patch of ceiling (\emph{Uplighter}), it is about a third ($\EmittersUplighter\times$, clipped
+$\EmittersClippedUplighter\times$), because the patch is not a lamp. Compensation decides from the radiance alone and needs
+neither a mask nor a threshold.
 
-The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): between $1$ and $8$ the error changes
-by about a third at most, mostly downward. We keep $\kappa=1$, the value that MIS compensation
-suggests, to avoid tuning on our own test scenes.
+\emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
+BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfter$ over the four rooms that we clip. Light sampling and high dynamic
+range capture belong together.
+
+\emph{Stochastic transparency} does not pay here. It renders only \StochasticSamples\% more samples in the same time, and it replaces the
+blended light of a ray by that of one Gaussian, which adds noise. Its error is higher than with exact compositing in all nine
+captures ($\StochasticLow$--$\StochasticHigh\times$, for bounce rays alone $\HybridLow$--$\HybridHigh\times$).
+We expect the trade-off to differ on GPUs, where sorting is relatively more expensive.
+
+The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): from $1$ to $4$ the error changes by less than a quarter, and at $8$ it
+is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes.
 
 \begin{table}[t]\centering\footnotesize
-\caption{Sensitivity to $\kappa$: relMSE relative to BSDF sampling, compensated + tree, HDR, $1.5$\,s per render.}
+\caption{Sensitivity to $\kappa$: relMSE of our method relative to BSDF sampling, HDR, $1.5$\,s per render.}
 \label{tab:kappa}
 \input{tables/kappa}
 \end{table}
 
 \begin{table}[t]\centering\footnotesize
-\caption{Cheaper evaluations of compensated + tree: relMSE at equal time relative to
-exact evaluation (in brackets: samples relative to exact).}
-\label{tab:evaluation}
-\input{tables/evaluation}
+\caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
+that the ray of a light sample meets, and the relMSE of compensated selection relative to BSDF sampling.}
+\label{tab:overlap}
+\input{tables/overlap}
 \end{table}
 
-\subsection{Cheaper evaluation}
-Table~\ref{tab:evaluation}: all three shortcuts render more samples
-in the same time, and none has lower error than exact evaluation. In \emph{Glow}, where
-light sampling matters least, \emph{single} and \emph{hybrid} come within 5\%.
-Stochastic transparency suffers most. Lamps consist of overlapping Gaussians, so
-the transmittance of a shadow ray to one of them is fractional, and replacing it by $0$ or
-$1$ adds variance to the brightest samples. We expect the trade-off to differ on GPUs,
-where sorting is relatively more expensive.
+\subsection{Lamps made of overlapping Gaussians}\label{sec:overlap}
+Fusion covers a lamp with discs side by side. Training is free to pile Gaussians up. To isolate the effect, we replace each
+of the two lamps by $N$ Gaussians of its radiance and about its size, on top of each other, and change nothing else
+(Table~\ref{tab:overlap}).
+
+With one weight per Gaussian the benefit fades as $N$ grows. At $N=1000$ a sample is hardly better than one of BSDF sampling
+($\OverlapSample\times$), and it has to weigh about a thousand lights, so that the error at equal time is \OverlapGaussian{} times as high. Power
+selection and thresholded emitters fail alike ($\OverlapPower\times$, $\OverlapEmitters\times$): the weights are at fault, not the
+selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=100$ and by \OverlapGainThousand{} at $N=1000$, where it
+still has $\OverlapRay\times$ the error of BSDF sampling.
 
 \subsection{Trained captures}\label{sec:trained}
 The captures above were fused, not trained. We therefore train captures of \emph{Lamps} and \emph{Window} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
@@ -102,7 +108,22 @@ photos of the whole room ($640\times480$, $64$ samples per pixel), and insert th
 \emph{HDR} photos the second half of the training evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does, and uses sparse distances. HDR photos are
 compared on a logarithmic scale, while light is blended linearly. Path traced, all six captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
 error of \TrPixelError\% per pixel.
-\todo{Table and findings: the equal-time study of these six captures (10 seeds, 20\,s each) is running; results in benchmarks/results/trained\_sampling.}
+
+\begin{table}[t]\centering\footnotesize
+\caption{Trained captures, one weight per Gaussian: relMSE at equal time relative to BSDF sampling, on the inserted objects (10 seeds, $20$\,s per
+render on 7 cores).}
+\label{tab:trained}
+\input{tables/trained}
+\end{table}
+
+Table~\ref{tab:trained} repeats the main comparison with one weight per Gaussian. The ranking carries over: compensated selection has a
+lower error than BSDF sampling in all six captures ($\TrOursLow$--$\TrOursHigh\times$), and than selection by power
+($\TrPowerLow$--$\TrPowerHigh\times$), each interval below $1$. The light hierarchy without compensation is worse than BSDF sampling in
+five of the six, by up to $\TrTreeMax\times$. The size of the gain does not carry over. With HDR photos the error of compensated
+selection is \TrLamps{} times lower than that of BSDF sampling in \emph{Lamps}, against \FusedLamps{} times in the fused capture, and
+\TrWindow{} times in \emph{Window}, against \FusedWindow. In \emph{Lamps} every other way to select Gaussians gains as little
+($\TrSelectionLow$--$\TrSelectionHigh\times$, the hierarchy without compensation nothing), as with the overlapping lamps of Sec.~\ref{sec:overlap}.
+\todo{Repeat with one weight per ray, on the trained captures of four rooms (benchmarks/trained\_rooms.py --steps noise), and count the light-sampled Gaussians per ray there.}
 
 \subsection{Where insertion error comes from}
 \begin{table*}[t]\centering\footnotesize

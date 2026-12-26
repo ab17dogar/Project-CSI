@@ -2,17 +2,19 @@
 A radiance field captured from photographs can light synthetic objects placed inside
 it. Path tracing such a scene raises a sampling problem that modelled scenes do not
 have: \emph{every} captured surface emits, so the question is not only how to choose
-among many lights, but what should count as a light. We treat each Gaussian of a 3D
-Gaussian splatting capture as a potential light with an exact multiple importance
-sampling weight, and show that standard choices are poor: selection by power wastes
-shadow rays on large dim surfaces, and a light hierarchy can be up to $1.9\times$ worse
-than sampling no lights at all. A one-line change fixes this. Subtracting the field's
+among many lights, but what should count as a light. We sample the Gaussians of a 3D
+Gaussian splatting capture as lights and show that standard choices are poor.
+Selection by power wastes shadow rays on large dim surfaces, a light hierarchy can be
+up to $\TreeMax\times$ worse than sampling no lights at all, and weighing each Gaussian on its own
+fails where many of them overlap. Two simple changes fix this. Subtracting the field's
 mean radiance before computing selection probabilities leaves dim surfaces to BSDF
-sampling and keeps the estimator unbiased. Over nine captures of five rooms, in high
-dynamic range and clipped, it has lower error than standard multiple importance
-sampling at equal time in every case ($0.44$--$0.86\times$) and never loses to BSDF
-sampling. It needs no segmentation of lamps, and halves the error of sampling segmented
-lamps when the dominant source is an indirectly lit surface. We use it to insert objects into captures
-with shadows and reflected light, and attribute the remaining error to its sources.
+sampling. Treating the remaining Gaussians on a ray as one light, whose direction density
+has a closed form, makes the weights independent of how many Gaussians form a lamp.
+The estimator stays unbiased. In eight of nine captures of five rooms, in high dynamic
+range and clipped, it has lower error at equal time than BSDF sampling ($\OursLow$--$\OursHigh\times$) and than
+standard multiple importance sampling ($\StandardLow$--$\StandardHigh\times$). In the ninth, a room whose small lamps are
+clipped, no light sampling pays off. The method needs no segmentation of lamps, and has about a third of the error of sampling
+segmented lamps when the dominant source is an indirectly lit surface. We use it to insert objects into captures with shadows and reflected
+light, and attribute the remaining error to its sources.
 \todo{One sentence on trained captures when Sec.~\ref{sec:trained} is complete.}
 \end{abstract}

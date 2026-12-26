@@ -1,20 +1,26 @@
 \section{Limitations and Conclusion}\label{sec:conclusion}
 \paragraph*{Limitations.}
 Most captures in this study are fused: exact geometry, one Gaussian per 3\,cm, no
-floaters, and no view-dependent colour. The trained ones of Sec.~\ref{sec:trained} have all of these, but come from rendered photos of two rooms with exact poses.
-\todo{Adjust when its results are in.} Receivers are treated as diffuse. Compensation uses one global mean;
-a mean per region could adapt to captures that span bright and dark rooms. Our renderer
+floaters, and no view-dependent colour. The trained ones of Sec.~\ref{sec:trained} have all of these, but come from rendered photos of two rooms with exact poses,
+and we have measured them with one weight per Gaussian only.
+\todo{Adjust when the results with one weight per ray are in.} Receivers are treated as diffuse. Compensation uses one global mean;
+a mean per region could adapt to captures that span bright and dark rooms. We take a light sample at every path vertex, also where it costs
+more than it gains. Efficiency-aware MIS~\cite{Grittmann2022}, which chooses sample counts by estimated cost and variance, could decide that for
+each capture. Our renderer
 runs on a CPU, and the relative cost of probabilities, sorting and shadow rays differs on a GPU.
 Emitter thresholding stands in for published systems that also reconstruct
-emitters; we compare sampling strategies, not those systems.
+emitters; we compare sampling strategies, not those systems. We do not compare with path guiding~\cite{Mueller2017} either, which
+learns from its samples where light comes from, while we read it from the capture.
 
 \paragraph*{Conclusion.}
 When everything emits, deciding what \emph{not} to sample as a light matters more than
-sampling the rest cleverly. Subtracting the mean radiance is enough to make next event
-estimation inside a capture safe: in our captures it never lost to BSDF sampling, and
-its error was $11$ to $44$ times lower where the light sources are small.
-It applies to any representation that stores outgoing radiance on every surface, such as
-neural fields, surfels, or baked radiance caches.
+sampling the rest cleverly, and lights that overlap have to be weighed together. Subtracting the mean radiance and summing
+the light density along each ray are enough to make next event estimation inside a capture pay off: in our fused captures
+its error is \GainWindow{} to \GainLamps{} times lower than that of BSDF sampling where lamps, panels or a window light the objects,
+provided that the capture has the dynamic range to show them. With clipped lamps little is left of this, and in one of our rooms light sampling
+costs more than it gains.
+The first idea applies to any representation that stores outgoing radiance on every surface, such as
+neural fields, surfels, or baked radiance caches, and the second to any whose primitives overlap.
 
 The study also points to a question that better sampling cannot answer. Clipped lamps leave
 objects up to $39\%$ too dark under every lighting model we tried, and nothing in a finished render reveals it.
