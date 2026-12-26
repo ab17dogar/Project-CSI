@@ -43,7 +43,7 @@ evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves
 samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($1.75\times$)
 and in two clipped rooms ($1.89\times$, $1.44\times$). The table shows it with median splits;
 building it with the cost-based splits of Sec.~\ref{sec:method} did not help (geometric mean over the
-nine captures $0.63$, against $0.60$).
+nine captures $0.62$, against $0.60$).
 
 \emph{Compensation} improves on standard MIS with power selection in all nine cases, by
 $0.44$--$0.86\times$, each with its interval below $1$, and is the only light-sampling
@@ -67,7 +67,7 @@ needs neither a mask nor a threshold.
 
 \emph{Clipping} removes most of the benefit. With lamps saturated at the
 exposure of the walls, the error of compensated MIS relative to BSDF sampling rises from
-a geometric mean of $0.10$ to $0.52$ over the four rooms that we clip. Light sampling
+a geometric mean of $0.10$ to $0.51$ over the four rooms that we clip. Light sampling
 and high dynamic range capture belong together.
 
 The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): between $1$ and $8$ the error changes

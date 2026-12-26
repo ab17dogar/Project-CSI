@@ -4,11 +4,12 @@
 
 ```bash
 python3 paper/make_figures.py     # tables and figures from benchmarks/results/
+python3 paper/check_claims.py     # does the text still say what the data show?
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 ```
 
 Every number in the tables is generated from committed result files; numbers in the
-text were copied from them. The insertion figure also needs the renders in `captures/`,
+text were copied from them and are checked by `check_claims.py`. The insertion figure also needs the renders in `captures/`,
 which are not committed (`benchmarks/capture_rooms.py`, then
 `benchmarks/insertion_study.py`).
 
