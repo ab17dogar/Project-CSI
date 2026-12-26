@@ -42,8 +42,8 @@ estimate, and the possible range, all relative to the truth. At this size they m
 python benchmarks/trained_rooms.py room_window room_lamps room_panels room_partition room_glow
 ```
 
-Per room this path traces 240 photos (about half an hour on 4 CPU cores), trains six captures (photos of the table only and of the whole
-room, each ordinary and with full dynamic range, and the ordinary ones once more with plain 3DGS) and compares the reports with the truth. It can be interrupted and started again.
+Per room this path traces 240 photos (about half an hour on 4 CPU cores), trains eight captures (photos of the table only and of the whole
+room, each ordinary, with full dynamic range, without distances, and with plain 3DGS) and compares the reports with the truth. It can be interrupted and started again.
 Then, for the first paper, on the captures of the whole room (about an hour per capture, two captures per room):
 
 ```bash
@@ -83,8 +83,17 @@ path tracer, though. 3DGS draws an approximation of each Gaussian on the screen,
 a black background may be half transparent. `train_gaussians.py` therefore spends the second half of the training on evaluating the Gaussians along rays, in front of
 random backgrounds. `--plain` turns that off.
 
-**What was tested without a GPU:** the photos, the poses from COLMAP (camera positions right to a millimetre in the textured room), the file formats and conventions
-between trainer and renderer, and the reports. The training itself has only run on a CPU at toy size. Its settings are the usual ones and may need tuning.
+**What was tested.** The synthetic rooms were trained on an H200 and on an RTX 5000 Ada: 15,000 steps take 60 to 90 seconds and less than 1 GB of GPU memory. Poses from
+COLMAP were right to a millimetre in a textured room. Training from your own photos uses the same code, but has not been tried with real photos yet.
+
+### Walls need distances
+
+The most important lesson of the first real trainings: a capture can reproduce every photo and still have its walls in the wrong place, because a bare wall looks the same
+at any depth. From photos of the table alone, surfaces ended up half a metre off (median); with distances they are 2 to 3 cm off. So give the training distances if you can:
+
+- **A phone or tablet with a depth sensor**, and an app that exports poses and depth maps. `train_gaussians.py DATASET` reads
+  [nerfstudio's format](https://docs.nerf.studio/quickstart/data_conventions.html): a `transforms.json` whose frames name a `depth_file_path` (16-bit PNG in millimetres, 0 where unknown).
+- **Without one**, `--photos` uses the distances of the points COLMAP matched. There are none on bare walls, so tape printed pages, posters or newspaper to them.
 
 ## Which captures the papers need
 

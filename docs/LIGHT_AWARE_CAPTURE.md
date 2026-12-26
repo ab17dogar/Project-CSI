@@ -93,7 +93,8 @@ but without the errors of real training.
 This is the experiment the paper needs most. One room, an afternoon.
 
 1. **Prepare.** A room with matte walls and one or two lamps. COLMAP needs detail to find the camera positions, so choose a room with posters, books and
-   furniture, or tape some printed pages to bare walls. Lay a sheet of white office paper flat on the table.
+   furniture, or tape some printed pages to bare walls. A phone with a
+   depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). Lay a sheet of white office paper flat on the table.
    Lock focus, white balance and exposure for the whole session (expose for the walls; lamps may clip).
 2. **Casual capture.** 60 to 100 photos as anyone would take them: around the table, each overlapping the last by two thirds. Leave the paper where it is, and
    keep your own shadow off it.

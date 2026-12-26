@@ -7,6 +7,10 @@
 DATASET holds a transforms.json (nerfstudio's format; also what
 make_dataset.py and trained_rooms.py write) or a COLMAP reconstruction
 (images/ and sparse/0/). With --photos the poses are found first, by COLMAP.
+Distances matter as much as photos: a bare wall looks the same at any depth.
+The training uses those of the points COLMAP matched, and depth maps if the
+frames of transforms.json name them (depth_file_path: .png in millimetres, or
+.npy), as exports from phones with a depth sensor do.
 --linear: the photos are linear HDR (.npy or .pfm) and nothing clips.
 
 Writes to --out:
@@ -73,11 +77,39 @@ def load_transforms(root):
         # From x right, y up, z backward to x right, y down, z forward.
         c2w = np.array(f["transform_matrix"], float) @ np.diag([1.0, -1.0, -1.0, 1.0])
         frames.append({"name": image.stem, "path": image, "c2w": c2w, "fx": get("fl_x"), "fy": get("fl_y"), "cx": get("cx"), "cy": get("cy"),
-                       "angle_x": get("camera_angle_x")})
+                       "angle_x": get("camera_angle_x"), "depth": root / f["depth_file_path"] if f.get("depth_file_path") else None})
     cloud = next((root / n for n in (data.get("ply_file_path", ""), "points3d.ply", "sparse_pc.ply") if n and (root / n).is_file()), None)
-    if cloud is None:
-        sys.exit(f"{path} names no point cloud (ply_file_path)")
-    return frames, *read_points(cloud)
+    points, colors = read_points(cloud) if cloud else (np.zeros((0, 3), np.float32), np.zeros((0, 3), np.float32))
+    points, colors = add_depth_maps(frames, points, colors, data.get("depth_unit_scale_factor", 1e-3))
+    if not len(points):
+        sys.exit(f"{path} names neither a point cloud (ply_file_path) nor depth maps (depth_file_path)")
+    return frames, points, colors
+
+
+def add_depth_maps(frames, points, colors, unit, each=400, seed=0):
+    """Random pixels of the frames' depth maps (distances along the viewing
+    axis, 0 where unknown) as further points, and which photo saw which."""
+    rng, p, c, n = np.random.default_rng(seed), [points], [colors], len(points)
+    for f in frames:
+        if f["depth"] is None:
+            continue
+        if f["depth"].suffix == ".npy":
+            z = np.load(f["depth"]).astype(np.float32)
+        else:
+            from PIL import Image
+            z = np.asarray(Image.open(f["depth"])).astype(np.float32) * unit
+        im = read_image(f["path"])[..., :3]
+        H, W = im.shape[:2]
+        fx = f["fx"] or 0.5 * W / math.tan(f["angle_x"] / 2)
+        row, col = np.nonzero(np.isfinite(z) & (z > 0))
+        k = rng.choice(len(row), min(each, len(row)), replace=False)
+        row, col = row[k], col[k]
+        x, y, z = (col + 0.5) * W / z.shape[1], (row + 0.5) * H / z.shape[0], z[row, col]
+        q = np.stack([(x - (f["cx"] or W / 2)) / fx * z, (y - (f["cy"] or H / 2)) / (f["fy"] or fx) * z, z], 1)
+        p.append((q @ f["c2w"][:3, :3].T + f["c2w"][:3, 3]).astype(np.float32))
+        c.append(im[y.astype(int), x.astype(int)])
+        f["samples"], n = slice(n, n + len(k)), n + len(k)
+    return np.concatenate(p), np.concatenate(c)
 
 
 def load_colmap(root):
@@ -86,7 +118,7 @@ def load_colmap(root):
     if sparse is None:
         sys.exit(f"{root} has neither a transforms.json nor a COLMAP reconstruction")
     rec = pycolmap.Reconstruction(str(sparse))
-    frames = []
+    frames, row = [], {i: k for k, i in enumerate(rec.points3D)}
     for im in rec.images.values():
         cam = rec.cameras[im.camera_id]
         if "PINHOLE" not in str(cam.model):
@@ -95,7 +127,8 @@ def load_colmap(root):
         w2c = np.vstack([pose.matrix(), [0, 0, 0, 1]])
         K = cam.calibration_matrix()
         frames.append({"name": Path(im.name).stem, "path": root / "images" / im.name, "c2w": np.linalg.inv(w2c), "fx": K[0, 0], "fy": K[1, 1],
-                       "cx": K[0, 2], "cy": K[1, 2], "angle_x": None})
+                       "cx": K[0, 2], "cy": K[1, 2], "angle_x": None,
+                       "samples": np.array([row[p.point3D_id] for p in im.points2D if p.has_point3D()], int)})
     points = list(rec.points3D.values())
     return frames, np.array([p.xyz for p in points], np.float32), np.array([p.color for p in points], np.float32) / 255
 
@@ -262,7 +295,8 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
             q = (points[f["samples"]] - f["c2w"][:3, 3]) @ f["c2w"][:3, :3]
             x, y = K[0][0] * q[:, 0] / q[:, 2] + K[0][2], K[1][1] * q[:, 1] / q[:, 2] + K[1][2]
             ok = (q[:, 2] > 0.05) & (x >= 0) & (x < w) & (y >= 0) & (y < h)
-            views[-1]["samples"] = [torch.tensor(a[ok], device=device) for a in (y.astype(np.int64), x.astype(np.int64), q[:, 2].astype(np.float32))]
+            if ok.any():
+                views[-1]["samples"] = [torch.tensor(a[ok], device=device) for a in (y.astype(np.int64), x.astype(np.int64), q[:, 2].astype(np.float32))]
     test = list(range(hold_out // 2, len(views), hold_out)) if hold_out and len(views) >= 2 * hold_out else []
     used = [i for i in range(len(views)) if i not in test]
     centers = np.array([f["c2w"][:3, 3] for f in frames])
