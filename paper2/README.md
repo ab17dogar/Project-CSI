@@ -5,6 +5,8 @@
 ```bash
 python3 paper2/make_figures.py          # plots, tables and every number in the text, from benchmarks/results/light_*
 python3 paper2/make_figures.py teaser   # also the first figure; renders for a few minutes and needs captures/
+python3 paper2/check_claims.py          # does the text still say what the data show?
+python3 paper2/update_guide.py          # the same numbers in docs/LIGHT_AWARE_CAPTURE.md
 cd paper2 && pdflatex main && bibtex main && pdflatex main && pdflatex main
 ```
 
@@ -15,7 +17,9 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
 
 ## Before submission
 
-- [ ] **Trained captures of the synthetic rooms** ([commands](../docs/CAPTURES.md#step-1-the-synthetic-rooms-trained)). Real training, exact truth.
+- [x] **Trained captures of the synthetic rooms** ([commands](../docs/CAPTURES.md#step-1-the-synthetic-rooms-trained)). Real training, exact truth: two rooms, Sec. "Trained captures".
+      More rooms would make the averages firmer.
+- [ ] **The planner section with the current estimate.** Its experiments are being rerun; until then its numbers are those of the earlier estimate.
 - [ ] **A real room, captured twice.** Everything here is synthetic. The [protocol](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)
       takes an afternoon, a camera and a GPU for training. This decides whether the paper stands.
 - [ ] **Read the related work in full**, first AIR (arXiv 2612.08726), Manifold Sampling (SIGGRAPH Asia 2024) and Zhang et al. (ICCV 2013). Entries

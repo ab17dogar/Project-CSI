@@ -45,18 +45,20 @@ the range of what the walls still allow (brightest over darkest):
 
 | Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
 |---|---:|---:|---:|---:|
-| 4 photos of the table, HDR | 29% | **5%** | 5.9 | **2.4** |
-| 4 photos, ordinary | 50% | **8%** | 8.0 | **3.0** |
+| 4 photos of the table, HDR | 29% | **8%** | 5.9 | **2.4** |
+| 4 photos, ordinary | 50% | **3%** | 8.0 | **3.0** |
 | 8 photos, ordinary | 45% | **6%** | 4.5 | **1.9** |
-| 24 photos, ordinary | 43% | **8%** | 3.5 | **1.8** |
+| 24 photos, ordinary | 43% | **5%** | 3.5 | **1.9** |
 
 - **The range is honest.** Over all experiments it holds the truth in 3,240 of 3,348 cases. In each exception
   the light the capture *already shows* was too bright; missing light never escaped the range.
 - **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
   24 without it. It also helps objects elsewhere in the room, 0.9 to 2.5 m from where it lay: with four HDR photos the range narrows
-  from 8.6 to 4.7.
+  from 8.5 to 4.7.
 - **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
-  11% error of its own instead of 5%, and the range grows from 2.1 to 6.2. All 168 such cases hold.
+  11% error of its own instead of 5%, and the range grows from 2.1 to 6.3. All 168 such cases hold.
+- **Not every estimate helps.** Where nothing clips and a lamp is already in the photos, little is missing, and the estimate can add light that is
+  not there: in the lamp room with four HDR photos the error grows from 12% to 19%.
 - **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
 
 | Shots added | 0 | 1 | 2 | 4 | 6 |
@@ -65,6 +67,19 @@ the range of what the walls still allow (brightest over darkest):
 | **HDR: ours** | 2.55 | 1.79 | 1.68 | 1.39 | 1.23 |
 | Ordinary: the oracle, every photo bracketed | 3.43 | 3.78 | 3.49 | 2.32 | 2.02 |
 | **Ordinary: ours** | 3.43 | 2.63 | 2.31 | 1.81 | 1.54 |
+
+**Trained captures.** Two of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos ([results](../benchmarks/results/light_trained)).
+The range holds in 96 of 96 cases. Average over a white cube at three places, with a sheet of paper:
+
+| Capture | Error as captured | Error of the estimate | Range |
+|---|---:|---:|---:|
+| 80 photos of the table, HDR | 18% | **4%** | 9.6 |
+| 80 photos of the table, ordinary | 54% | **22%** | 8.7 |
+| the whole room, ordinary | 34% | **19%** | 2.5 |
+| the whole room, HDR | 4% | **4%** | 1.6 |
+
+Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. Give the training distances if you can
+([why](CAPTURES.md#walls-need-distances)).
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
 measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
@@ -85,8 +100,8 @@ positions in the capture's coordinates instead.) The report says how bright a wh
 it could be, and what to photograph next ("stand where you took IMG_012 and turn 48 degrees up"). `map.png` shows
 the places from above.
 
-**The tool has been tested on synthetic captures only**: rotated, rescaled, sRGB-encoded and clipped as real ones are,
-but without the errors of real training.
+**The tool has been tested on two trained captures of synthetic rooms** (from rendered photos, eight ways of training each) and on synthetic captures that were
+rotated, rescaled, sRGB-encoded and clipped as real ones are. A room captured with a real camera is still to come, see the protocol below.
 
 ### Protocol for a room of your own
 

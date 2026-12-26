@@ -28,7 +28,8 @@ Bars: everything the walls allow. Dots: our estimate. Black: the capture as it i
 
 Fig.~\ref{fig:subject} and Table~\ref{tab:subject} show the main result. Four photos of the table light the objects with an error of
 \KnownErrHdrFour\%, and \KnownErrClipFour\% if the photos clip. The estimate from the \emph{same} photos and one of a sheet of paper is off by \EstHdrFourPaper\% and
-\EstClipFourPaper\%. More photos of the subject do not solve the problem: with all $24$, the capture still misses \KnownHdrTwentyFour\% and \KnownClipTwentyFour\% of the
+\EstClipFourPaper\%; averaged over $2$ to $24$ photos, by \EstFewHdr\% and \EstFewClip\%. It is not always an improvement. In the lamp room with full dynamic range, one lamp is already in the photos, little is missing, and
+the estimate adds light that is not there (\LampsKnown\% becomes \LampsEst\%). More photos of the subject do not solve the problem: with all $24$, the capture still misses \KnownHdrTwentyFour\% and \KnownClipTwentyFour\% of the
 light, because it is not where the camera points. The estimate is not limited to the mean brightness. For blocks of $13 \times 13$ pixels, which include reflections and
 shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%, and from \KnownBlocksClipFour\% to \EstBlocksClipFourPaper\%.
 
@@ -36,7 +37,7 @@ shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%,
 times as bright as the darkest. The sheet of paper brings this down to \RatioHdrFourPaper{}, and from \RatioClipFour{} to \RatioClipFourPaper{} for ordinary photos.
 One photo of the sheet thus does more than twenty more photos of the table, which without paper reach \RatioHdrTwentyFour{} and \RatioClipTwentyFour{}. The estimate itself changes only a little; what the paper buys is certainty.
 
-\paragraph*{Does the range hold?} In \HoldsSubject{} of \OfSubject{} cases here, and in \HoldsAll{} of \OfAll{} in all experiments of this section together. In every single exception the
+\paragraph*{Does the range hold?} In \HoldsSubject{} of \OfSubject{} cases here, and in \HoldsAll{} of \OfAll{} in all experiments with fused captures together. In every single exception the
 light that the capture \emph{already shows} is too much: our unoptimized captures enlarge their light sources a little, and the objects start out \MissKnownLow--\MissKnownHigh\% too bright. The range covers light that is missing, not light that is
 wrong. Missing light never escaped it.
 
@@ -123,7 +124,9 @@ fused captures above, and their ranges are wider.
 
 Table~\ref{tab:ablation} compares simpler ways to complete the light from four photos. Giving unseen surfaces the mean radiance of the seen ones helps a little when nothing clips, and leaves most of
 the error when lamps do. The light that explains the walls best is worse than the simplest light that explains them well enough. If every tile may have its own paint, only one fact remains, that no wall reflects more than it
-receives. The estimate then is about as good, so it owes most to this fact and to the preference for simple light. But the range is five times as wide: shared paint is what lets the walls \emph{exclude} light.
+receives. The estimate then is better where nothing clips and much worse where lamps do, and the range is five times as wide: shared paint is what lets the walls \emph{exclude} light.
+How closely the estimate has to fit matters little. At the full tolerance $\varepsilon$, at the error that predicted best (ours), and halfway between, it is off by \SetToleranceAll\%, \SetFittedAll\% and \SetHalfwayAll\% over all captures of
+Fig.~\ref{fig:subject}. The first is too dark for ordinary photos (by \SetBiasToleranceClip\%), the second too bright for photos with full dynamic range (by \SetBiasFittedHdr\%).
 Smaller tiles narrow the range because there are more of them. Smaller patches widen it considerably, since light can then hide in smaller places. The range is relative to the
 size of hidden sources one is willing to consider; we use $0.6$\,m throughout.
 

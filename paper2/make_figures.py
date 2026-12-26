@@ -435,6 +435,20 @@ def main():
     if data["ablation"]:
         ablation_table(data["ablation"])
     numbers(*data.values())
+    settings = pick(load("light_estimates"), paper=1)
+    with open(HERE / "numbers.tex", "a") as f:
+        for kind, tag in (("hdr", "Hdr"), ("clipped", "Clip")):  # 2 to 24 photos of the table, not one lucky number of them
+            few = [r for r in pick(data["subject"], input=kind, paper=1) if r["photos"] <= 24]
+            for key, name in (("known", "Known"), ("estimate", "Est")):
+                f.write(f"\\newcommand{{\\{name}Few{tag}}}{{{100 * np.mean([by_room(pick(few, photos=n), lambda g: off(g, key)) for n in (2, 4, 8, 24)]):.0f}}}\n")
+        lamps = [r for r in pick(data["subject"], input="hdr", photos=4) if r["room"] == "room_lamps"]
+        f.write(f"\\newcommand{{\\LampsKnown}}{{{100 * off(pick(lamps, paper=0), 'known'):.0f}}}\n\\newcommand{{\\LampsEst}}{{{100 * off(pick(lamps, paper=1), 'estimate'):.0f}}}\n")
+        for key in ("tolerance", "fitted", "halfway"):
+            for kind, tag in ((None, "All"), ("hdr", "Hdr"), ("clipped", "Clip")):
+                q = settings if kind is None else pick(settings, input=kind)
+                bias = by_room(q, lambda g: col(g, "estimate_" + key).mean() - 1)
+                f.write(f"\\newcommand{{\\Set{key.capitalize()}{tag}}}{{{100 * by_room(q, lambda g: off(g, 'estimate_' + key)):.0f}}}\n"
+                        f"\\newcommand{{\\SetBias{key.capitalize()}{tag}}}{{{abs(100 * bias):.0f}}}\n")
     rows, info = load_trained()
     if rows:
         trained_table(rows, info)

@@ -19,7 +19,8 @@ exposure, --paper-srgb 212 208 199 (0 to 255, away from 255).
 Reads the .ply every 3DGS trainer writes, and the cameras as cameras.json
 (reference implementation) or transforms.json (nerfstudio). Writes a report,
 report.json and map.png to --out. Method and limits: light_bounds.py and
-docs/LIGHT_AWARE_CAPTURE.md. It has been tested on synthetic captures only.
+docs/LIGHT_AWARE_CAPTURE.md. Tested on captures trained from rendered photos,
+not yet with a real camera.
 """
 import argparse
 import json

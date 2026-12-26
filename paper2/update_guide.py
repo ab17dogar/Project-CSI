@@ -1,0 +1,67 @@
+"""Writes the findings in docs/LIGHT_AWARE_CAPTURE.md from benchmarks/results: python3 paper2/update_guide.py"""
+import re
+import make_figures as m
+import numpy as np
+s=m.load('light_subject'); e=m.load('light_elsewhere'); h=m.load('light_plan_hdr')+m.load('light_plan_hdr_b'); c=m.load('light_plan_clipped')+m.load('light_plan_clipped_b'); st=m.load('light_stress')
+off=lambda q,k: f"{100*m.by_room(q,lambda g:m.off(g,k)):.0f}%"; rng=lambda q: f"{m.by_room(q,m.ratio):.1f}"
+S=lambda n,k,p: m.pick(s,photos=n,input=k,paper=p)
+rows="\n".join(f"| {lab} | {off(S(n,k,1),'known')} | **{off(S(n,k,1),'estimate')}** | {rng(S(n,k,0))} | **{rng(S(n,k,1))}** |" for lab,n,k in (("4 photos of the table, HDR",4,'hdr'),("4 photos, ordinary",4,'clipped'),("8 photos, ordinary",8,'clipped'),("24 photos, ordinary",24,'clipped')))
+al=s+h+c+e+st; R=lambda r,k,n: f"{m.by_room(m.pick(r,strategy=k,added=n),m.ratio):.2f}"
+plan="\n".join(f"| {lab} | "+" | ".join(R(r,k,n) for n in (0,1,2,4,6))+" |" for lab,r,k in (("HDR: most new surface (an oracle)",h,'surface'),("**HDR: ours**",h,'look ahead'),("Ordinary: the oracle, every photo bracketed",c,'bracket'),("**Ordinary: ours**",c,'look ahead')))
+hold=f"{m.coverage(al)[0]:,} of {m.coverage(al)[1]:,}"
+EL=lambda p: rng(m.pick(e,photos=4,input='hdr',paper=p))
+P=lambda case,n: m.pick(st,case=case,photos=n)
+trained, _ = m.load_trained()
+T = lambda name, p: m.pick(trained, capture=name, paper=p)
+real = "\n".join(f"| {lab} | {off(T(k,1),'known')} | **{off(T(k,1),'estimate')}** | {rng(T(k,1))} |" for lab, k in (
+    ("80 photos of the table, HDR", "casual-hdr"), ("80 photos of the table, ordinary", "casual"), ("the whole room, ordinary", "complete"), ("the whole room, HDR", "complete-hdr")))
+lamps = lambda k, p: off(m.pick(S(4, "hdr", p), room="room_lamps"), k)
+text=f'''## What we found
+
+Six synthetic rooms with different lights, 84 photos each, path-traced truth. Error of an inserted object's brightness, and
+the range of what the walls still allow (brightest over darkest):
+
+![Four ordinary photos; the object as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
+
+| Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
+|---|---:|---:|---:|---:|
+{rows}
+
+- **The range is honest.** Over all experiments it holds the truth in {hold} cases. In each exception
+  the light the capture *already shows* was too bright; missing light never escaped the range.
+- **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
+  24 without it. It also helps objects elsewhere in the room, {min(m.col(e,'distance')):.1f} to {max(m.col(e,'distance')):.1f} m from where it lay: with four HDR photos the range narrows
+  from {EL(0)} to {EL(1)}.
+- **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
+  {100*np.mean(m.col(P('patterned',4),'accuracy')):.0f}% error of its own instead of {100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}%, and the range grows from {rng(P('as assumed',4))} to {rng(P('patterned',4))}. All {len(st)} such cases hold.
+- **Not every estimate helps.** Where nothing clips and a lamp is already in the photos, little is missing, and the estimate can add light that is
+  not there: in the lamp room with four HDR photos the error grows from {lamps('known', 0)} to {lamps('estimate', 1)}.
+- **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
+
+| Shots added | 0 | 1 | 2 | 4 | 6 |
+|---|---:|---:|---:|---:|---:|
+{plan}
+
+**Trained captures.** Two of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos ([results](../benchmarks/results/light_trained)).
+The range holds in {m.coverage(trained)[0]} of {len(trained)} cases. Average over a white cube at three places, with a sheet of paper:
+
+| Capture | Error as captured | Error of the estimate | Range |
+|---|---:|---:|---:|
+{real}
+
+Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. Give the training distances if you can
+([why](CAPTURES.md#walls-need-distances)).
+
+What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
+measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
+rays aimed at every unseen patch (no gain). Two limits to keep in mind: the range assumes hidden light spread over patches of at least 0.6 m,
+and with smaller patches it gets wider; and for single pixels, above all on mirrors, it is less reliable than for whole objects.
+
+'''
+p = m.ROOT / 'docs' / 'LIGHT_AWARE_CAPTURE.md'
+d = p.read_text()
+i=d.find('## What we found'); j=d.index('## Use it on your own capture')
+d=(d[:i] if i>=0 else d[:j])+text+d[j:]
+q4=(rng(S(4,'hdr',0)),rng(S(4,'hdr',1)),rng(S(24,'hdr',0)))
+d=re.sub(r'narrows the range \(brightest over darkest\) from [\d.]+ to [\d.]+; twenty more photos of the subject narrow it to [\d.]+\.',f'narrows the range (brightest over darkest) from {q4[0]} to {q4[1]}; twenty more photos of the subject narrow it to {q4[2]}.',d)
+p.write_text(d)
