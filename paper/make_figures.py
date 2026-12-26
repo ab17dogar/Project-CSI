@@ -34,7 +34,8 @@ ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window"
 SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters by threshold", "comp_power": "compensated",
           "comp_tree": "compensated + tree"}
 UNITS = {"": "one weight per Gaussian", "_ray": "one weight per ray"}
-METHODS = ["bsdf"] + [m + u for u in UNITS for m in SELECT]
+BASE = {"bsdf": "BSDF sampling", "bsdf_sto": "BSDF sampling, stochastic rays"}
+METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT]
 CHEAPER = {"comp_power_ray_hybrid": "compensated, stochastic bounce rays", "comp_power_ray_sto": "compensated, stochastic bounce and shadow rays"}
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
                      "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
@@ -71,7 +72,7 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
     cell = lambda s, m: (r"\textbf{%s}" if bold(s, m) else "%s") % number(float(row(s, m)[key]))
     line = lambda name, m: name + " & " + " & ".join(cell(s, m) for s in scenes) + r" \\"
-    lines = [line("BSDF sampling", "bsdf")]
+    lines = [line(name, m) for m, name in BASE.items() if m in known]
     for u, title in UNITS.items():
         if "mis_power" + u in known:
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
@@ -82,7 +83,8 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
 def fig_sampling():
     rows = sampling_rows()
     fig, axes = plt.subplots(1, 5, figsize=(7.1, 2.55), sharey=True)
-    at = {m: i + 1.25 * (i > 0) + 1.25 * (i > 5) for i, m in enumerate(METHODS)}  # a gap before each group
+    shown = [m for m in METHODS if all((f"{room}/hdr", m) in rows for room in ROOMS)]
+    at = {m: i + 1.25 * (m not in BASE) + 1.25 * m.endswith("_ray") for i, m in enumerate(shown)}  # a gap before each group
     for ax, (room, title) in zip(axes, ROOMS.items()):
         for m, y in at.items():
             r = rows[(f"{room}/hdr", m)]
@@ -100,7 +102,7 @@ def fig_sampling():
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
         ax.set_ylim(max(at.values()) + 0.6, -0.6)
-    axes[0].set_yticks(list(at.values()), ["BSDF sampling"] + [SELECT[m.removesuffix("_ray")] + (" (ours)" if m == "comp_power_ray" else "") for m in METHODS[1:]])
+    axes[0].set_yticks(list(at.values()), [BASE.get(m) or SELECT[m.removesuffix("_ray")] + (" (ours)" if m == "comp_power_ray" else "") for m in shown])
     for u, first in (("", "mis_power"), ("_ray", "mis_power_ray")):
         axes[0].annotate("MIS, " + UNITS[u], (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
                          ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
@@ -273,14 +275,19 @@ def trained_table(rows, runs):
     rooms = [r for r in ROOMS if any(k[0] == r for k in rows)]
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
     ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
+    wide = len(scenes) > 6  # over both columns of the page, with full names
+    lights = {(f.parent.name, c): v["per_ray"] for f in (RESULTS / "trained_rays").glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
              " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
-             " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule", *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, SHORT.get)]
+             " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule",
+             *(["lights on a ray & " + " & ".join(f"{lights[s]:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
+             *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, *((str, CHEAPER) if wide else (SHORT.get,)))]
     (TAB / "trained.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
     print("trained captures, error at equal time [95% interval]:")
     pairs = [(m, "bsdf") for m in METHODS[1:]] + [("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")]
-    pairs += [("comp_power_ray", x) for x in ("comp_power", "mis_power_ray", "emitters_ray", "comp_tree_ray")]
+    pairs += [("comp_power_ray", x) for x in ("bsdf_sto", "comp_power", "mis_power", "mis_power_ray", "emitters_ray", "comp_tree_ray")]
+    pairs += [("comp_power_ray_sto", x) for x in ("bsdf_sto", "comp_power_ray")] + [("comp_power_ray_hybrid", "comp_power_ray")]
     for a, b in pairs:
         if all((*s, m) in rows for s in scenes for m in (a, b)):
             print(f"  {a + ' / ' + b:32s}" + "  ".join("{:.2f} [{:.2f}, {:.2f}]".format(*compare(runs, s, a, b)) for s in scenes))
@@ -344,6 +351,7 @@ def study_numbers():
     scenes = list(dict.fromkeys(k[:2] for k in trained))
     ratios = lambda a, b="bsdf", where=scenes: [compare(trained, s, a, b)[0] for s in where]
     for name, v in (("TrOurs", ratios("comp_power")), ("TrPower", ratios("comp_power", "mis_power")),
+                    ("TrStochastic", ratios("bsdf_sto")), ("TrBoth", ratios("comp_power_sto", "bsdf_sto")),
                     ("TrSelection", [ratios(a, where=[("room_lamps", "complete-hdr")])[0] for a in ("mis_power", "emitters", "comp_power", "comp_tree")])):
         out[name + "Low"], out[name + "High"] = two(min(v)), two(max(v))
     out["TrTreeMax"] = two(max(ratios("mis_tree")))

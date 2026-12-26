@@ -119,7 +119,8 @@ render on 7 cores).}
 Table~\ref{tab:trained} repeats the main comparison with one weight per Gaussian. The ranking carries over: compensated selection has a
 lower error than BSDF sampling in all six captures ($\TrOursLow$--$\TrOursHigh\times$), and than selection by power
 ($\TrPowerLow$--$\TrPowerHigh\times$), each interval below $1$. The light hierarchy without compensation is worse than BSDF sampling in
-five of the six, by up to $\TrTreeMax\times$. The size of the gain does not carry over. With HDR photos the error of compensated
+five of the six, by up to $\TrTreeMax\times$. Stochastic transparency makes BSDF sampling a little better here ($\TrStochasticLow$--$\TrStochasticHigh\times$).
+With it on both sides, compensated selection stays ahead in all six ($\TrBothLow$--$\TrBothHigh\times$). The size of the gain does not carry over. With HDR photos the error of compensated
 selection is \TrLamps{} times lower than that of BSDF sampling in \emph{Lamps}, against \FusedLamps{} times in the fused capture, and
 \TrWindow{} times in \emph{Window}, against \FusedWindow. In \emph{Lamps} every other way to select Gaussians gains as little
 ($\TrSelectionLow$--$\TrSelectionHigh\times$, the hierarchy without compensation nothing), as with the overlapping lamps of Sec.~\ref{sec:overlap}.

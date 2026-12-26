@@ -93,6 +93,10 @@ six = list(dict.fromkeys(x[:2] for x in trained))
 for b, name in (("bsdf", "BSDF sampling"), ("mis_power", "selection by power")):
     v = versus("comp_power", b, six, trained)
     claim(f"compensated selection beats {name} in all six", len(six) == 6 and len(where(v, below)) == 6, show(v))
+v = versus("bsdf_sto", "bsdf", six, trained)
+claim("stochastic transparency makes BSDF sampling a little better in all six", len(where(v, below)) == 6 and min(x[0] for x in v.values()) > 0.9, show(v))
+v = versus("comp_power_sto", "bsdf_sto", six, trained)
+claim("with stochastic transparency on both sides compensated selection beats BSDF sampling in all six", len(where(v, below)) == 6, show(v))
 v = versus("mis_tree", scenes=six, data=trained)
 claim("the hierarchy without compensation is worse than BSDF sampling in five of six", len(where(v, above)) == 5, show(v))
 
