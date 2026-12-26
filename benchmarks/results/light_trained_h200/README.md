@@ -1,7 +1,7 @@
 # Trained captures, H200 run of 26 December 2026
 
 `room_window` and `room_lamps`, 240 photos each at 640 x 480 and 64 samples per pixel, 15,000 iterations on an NVIDIA H200 NVL.
-Trained with commit 23cd0db, reported with b5218f2. Later trainers (from 3f9dd9c on) differ.
+Trained with commit 2fc9f99, reported with 9b4ac0b. Later trainers (from 5eea11d on) differ.
 
 - **The HDR captures are not reliable.** The training was unstable: Gaussians in `room_lamps` reached a radiance of 15,600 where the
   photos reach 136. `room_lamps casual-hdr` shows no room at all, so it has no rows in the csv. The others are kept as they came out.
