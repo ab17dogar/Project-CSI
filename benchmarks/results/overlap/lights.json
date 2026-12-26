@@ -1,0 +1,26 @@
+{
+  "room_lamps": {
+    "per_ray": 27.367,
+    "useful": 0.991,
+    "lit": 20106,
+    "gaussians": 138692
+  },
+  "lamps_10": {
+    "per_ray": 20.211,
+    "useful": 0.986,
+    "lit": 28937,
+    "gaussians": 138514
+  },
+  "lamps_100": {
+    "per_ray": 96.268,
+    "useful": 0.993,
+    "lit": 425,
+    "gaussians": 138694
+  },
+  "lamps_1000": {
+    "per_ray": 975.067,
+    "useful": 1.0,
+    "lit": 2038,
+    "gaussians": 140494
+  }
+}
