@@ -254,6 +254,10 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     T = make_tiles(g, share, VOXEL, size=TILE)
     if paper is not None:
         q = move(paper)
+        # Captured surfaces are off by a centimetre or two. The sheet lies on the captured table, not in it.
+        on = (np.abs(g["p"] - q)[:, [0, 2]].max(1) < 0.1) & (np.abs(g["p"][:, 1] - q[1]) < 0.12) & (g["n"][:, 1] > 0.9)
+        if on.sum() >= 3:
+            q[1] = np.percentile(g["p"][on, 1], 80)
         if paper_radiance is None:  # the sheet is part of the capture
             on = (np.linalg.norm(g["p"] - q, axis=1) < 0.09) & (g["n"][:, 1] > 0.95)
             if on.sum() < 5:
@@ -274,7 +278,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
     for c in range(3):
         m = consistent_light(T, a, c, limit, tol)
-        x = m.simplest(variation(a, hull, g, c))
+        x = m.estimate(variation(a, hull, g, c))
         dark, bright, x0, x1 = m.extremes(G)
         known[c], best[c] = K[c], K[c] + G @ x
         low[c], high[c] = (K[c] + dark) * (1 - accuracy), (K[c] + bright) * (1 + accuracy)

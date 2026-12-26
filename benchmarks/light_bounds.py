@@ -225,6 +225,7 @@ class tolerance:
     knee: float = np.inf      # errors above this are large, and
     tail: float = np.inf      # what they exceed it by may average this
     measured: float = np.inf  # for a tile of known albedo
+    fit: float = np.inf       # mean error at which the simplest light predicts other tiles best
 
 
 class consistent_light:
@@ -355,15 +356,28 @@ class consistent_light:
             return None
         return None if h.getModelStatus() == done[1] else np.array(h.getSolution().col_value)
 
+    def estimate(self, edges):
+        """The consistent light that predicts best: the simplest at the error
+        that did so in cross-validation. The tolerance itself is looser, as it
+        has to admit the true light, and the simplest light within it is too
+        dark."""
+        t, mean = self.tol, self.tol.fit
+        while mean < t.mean:
+            x = self.simplest(edges, budget=tolerance(mean, t.knee, t.tail, t.measured))
+            if x is not None:
+                return x
+            mean *= 1.15
+        return self.simplest(edges)
+
     def simplest(self, edges, passes=3, budget=None):
         """edges: (D, value, weight), rows of D x - value whose weighted
-        absolute sum is minimized. With a budget, that mean error is the only
-        condition, and None means no light meets it; without one, the
-        tolerance is relaxed until some light does."""
+        absolute sum is minimized. With a budget (a mean error or a tolerance)
+        that is the only condition, and None means no light meets it; without
+        one, the tolerance is relaxed until some light does."""
         slack = 1.0
         for _ in range(passes):
             while True:
-                tol = tolerance(budget) if budget is not None else self._relaxed(slack)
+                tol = self._relaxed(slack) if budget is None else budget if isinstance(budget, tolerance) else tolerance(budget)
                 h = self._build(tol, edges)
                 if self.basis is not None and len(self.basis.col_status) == h.getNumCol():
                     h.setBasis(self.basis)  # the last solution is close
@@ -427,9 +441,10 @@ def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, **k
     pooled = {k: np.concatenate(v) for k, v in held.items() if len(v) == folds}
     if not pooled:  # nothing explains this capture
         return tolerance(1.0, 1.0, 1.0, 2.0)
-    e = pooled[min(pooled, key=lambda k: pooled[k].mean())]
+    best = min(pooled, key=lambda k: pooled[k].mean())
+    e = pooled[best]
     large = float(np.percentile(e, knee))
-    return tolerance(float(e.mean()), large, float(np.maximum(e - large, 0).mean()), 2 * float(e.mean()))
+    return tolerance(float(e.mean()), large, float(np.maximum(e - large, 0).mean()), 2 * float(e.mean()), best)
 
 
 def variation(a, hull, g, channel):
