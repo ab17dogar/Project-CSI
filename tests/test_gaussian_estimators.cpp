@@ -1,6 +1,7 @@
 // Gaussian fields: which Gaussians light sampling covers (MIS compensation,
 // thresholds), how the light tree is built, the cheaper evaluations of bounce
-// and shadow rays, the baseline lighting models and the receiver mode.
+// and shadow rays, one MIS weight per Gaussian or per ray, the baseline
+// lighting models and the receiver mode.
 #include "test_framework.h"
 #include "test_helpers.h"
 
@@ -25,6 +26,7 @@ const ray kDown(point3(0, 0.01, 0), vec3(0, -1, 0));
 using eval = gaussian_field::evaluation;
 using sel = gaussian_field::selection;
 using tree = gaussian_field::tree_build;
+using unit = gaussian_field::mis_unit;
 
 std::vector<float> constant_sh(const color &c) {
   return {static_cast<float>((c.x() - 0.5) / kC0), static_cast<float>((c.y() - 0.5) / kC0),
@@ -129,8 +131,8 @@ TEST(field_stochastic_hits_follow_compositing_weights) {
   CHECK(rays >= 8, "enough rays through the field");
 }
 
-// Every evaluation, coverage and tree build must give the radiance of a
-// quadrature of the field's own trace().
+// Every evaluation, coverage, tree build and unit of the MIS weights must give
+// the radiance of a quadrature of the field's own trace().
 TEST(field_estimators_are_unbiased) {
   seed_thread_rng(21, 5);
   auto f = mixed_field();
@@ -148,6 +150,7 @@ TEST(field_estimators_are_unbiased) {
     sel s;
     tree b;
     double compensation, threshold;
+    unit u = unit::gaussian;
   };
   const setting settings[] = {
       {"single", eval::single, sel::tree, tree::median, 0, 0},
@@ -161,12 +164,21 @@ TEST(field_estimators_are_unbiased) {
       {"compensated, single", eval::single, sel::tree, tree::cost, 1, 0},
       {"lamps only", eval::exact, sel::power, tree::median, 0, 5},
       {"nothing covered", eval::exact, sel::tree, tree::median, 0, 1e6},
+      {"rays, power", eval::exact, sel::power, tree::median, 0, 0, unit::ray},
+      {"rays, compensated", eval::exact, sel::power, tree::cost, 1, 0, unit::ray},
+      {"rays, compensated tree", eval::exact, sel::tree, tree::cost, 1, 0, unit::ray},
+      {"rays, stochastic", eval::stochastic, sel::power, tree::cost, 1, 0, unit::ray},
+      {"rays, hybrid", eval::hybrid, sel::tree, tree::cost, 0, 0, unit::ray},
+      {"rays, single", eval::single, sel::power, tree::cost, 1, 0, unit::ray},
+      {"rays, lamps only", eval::exact, sel::power, tree::median, 0, 5, unit::ray},
+      {"rays, nothing covered", eval::exact, sel::tree, tree::median, 0, 1e6, unit::ray},
   };
   for (const setting &c : settings) {
     f->set_evaluation(c.e);
     f->set_selection(c.s);
     f->set_tree_build(c.b);
     f->set_light_coverage(c.compensation, c.threshold);
+    f->set_mis_unit(c.u);
     auto w = th::make_world(1);
     w->objects.push_back(floor_quad(rho));
     w->pointLights.push_back(std::make_shared<PointLight>(lamp, color(1, 1, 1), I));
@@ -183,6 +195,107 @@ TEST(field_estimators_are_unbiased) {
                    c.name << " [" << th::strategy_name(st) << "] channel " << k);
     }
   }
+}
+
+// One weight per ray: the density of a light sample's direction is the sum
+// over all Gaussians that could have produced it. Directions of samples,
+// counted in bins over the sphere, follow direction_pdf.
+TEST(field_direction_pdf_is_the_density_of_light_samples) {
+  seed_thread_rng(5, 17);
+  auto f = mixed_field();
+  f->set_mis_unit(unit::ray);
+  const point3 x(0.1, 0, -0.1);
+  const vec3 n(0, 1, 0);
+  const int nt = 45, np = 90, sub = 10, samples = 400000;
+  for (sel s : {sel::power, sel::tree})
+    for (double kappa : {0.0, 1.0}) {
+      f->set_selection(s);
+      f->set_light_coverage(kappa, 0);
+      std::vector<double> observed(static_cast<size_t>(nt * np), 0.0), expected(observed);
+      double kept = 0;
+      for (int k = 0; k < samples; ++k) {
+        light_sample ls;
+        const double u[4] = {random_double(), random_double(), random_double(), random_double()};
+        if (!f->sample_emission(x, n, random_double(), u, ls))
+          continue;
+        CHECK(ls.whole_ray, "the sample stands for a whole ray");
+        CHECK_NEAR(ls.pdf, f->direction_pdf(x, ls.wi, n), 1e-9 * ls.pdf, "reported density");
+        CHECK(ls.pdf >= f->emission_pdf(ls.field_index, x, ls.wi, n) * (1 - 1e-9),
+              "all Gaussians on the ray count: " << ls.pdf << " against " << f->emission_pdf(ls.field_index, x, ls.wi, n) << " of Gaussian " << ls.field_index << " alone");
+        if (tf::current_test_failed())
+          return;
+        const int a = std::min(nt - 1, static_cast<int>(std::acos(std::min(1.0, std::max(-1.0, ls.wi.y()))) / PI * nt));
+        const int b = std::min(np - 1, static_cast<int>((std::atan2(ls.wi.z(), ls.wi.x()) / (2 * PI) + 0.5) * np));
+        observed[static_cast<size_t>(a * np + b)] += 1;
+        ++kept;
+      }
+      double total = 0;
+      for (int i = 0; i < nt * sub; ++i)
+        for (int j = 0; j < np * sub; ++j) {
+          const double th = PI * (i + 0.5) / (nt * sub), ph = 2 * PI * ((j + 0.5) / (np * sub) - 0.5);
+          const vec3 w(std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph));
+          const double m = f->direction_pdf(x, w, n) * std::sin(th) * (PI / (nt * sub)) * (2 * PI / (np * sub));
+          expected[static_cast<size_t>((i / sub) * np + j / sub)] += samples * m;
+          total += m;
+        }
+      CHECK_NEAR(total, kept / samples, 0.005, "the density integrates to the share of valid samples");
+      double stat = 0;
+      int bins = 0;
+      for (size_t k = 0; k < observed.size(); ++k)
+        if (expected[k] >= 10.0) {
+          stat += (observed[k] - expected[k]) * (observed[k] - expected[k]) / expected[k];
+          ++bins;
+        }
+      const double z = (stat - bins) / std::sqrt(2.0 * bins);
+      CHECK(bins > 200, "enough populated bins: " << bins);
+      CHECK(z < 6.0, "chi-square z = " << z << " over " << bins << " bins");
+    }
+}
+
+// A lamp made of many overlapping Gaussians, as training makes them, partly
+// behind a dark plate and next to a second one that hides more of them. With
+// one weight per Gaussian, light sampling barely helps; with one per ray it
+// does. All agree on the light.
+TEST(field_ray_weights_survive_overlapping_lamps) {
+  seed_thread_rng(9, 4);
+  auto f = std::make_shared<gaussian_field>();
+  for (int i = 0; i < 600; ++i) {
+    const bool hidden = i % 3 == 0;
+    f->add(vec3((hidden ? 1.2 : 0.3) + random_double(-0.02, 0.02), 1.6 + random_double(-0.02, 0.02), random_double(-0.02, 0.02)),
+           vec3(random_double(0.03, 0.05), random_double(0.03, 0.05), random_double(0.03, 0.05)), kIdentity,
+           random_double(0.3, 0.95), constant_sh(color(50, 40, 30)).data(), 0);
+  }
+  f->add(vec3(0, 3, 0), vec3(4, 0.05, 4), kIdentity, 0.95, constant_sh(color(0.3, 0.3, 0.3)).data(), 0);
+  f->build();
+  f->set_light_coverage(1, 0);
+  auto dark = std::make_shared<lambertian>(color(0, 0, 0));
+  auto w = th::make_world(1);
+  w->objects.push_back(floor_quad(0.6));
+  w->objects.push_back(std::make_shared<quad>(point3(0.29, 1.3, -1), vec3(0, 0, 2), vec3(2, 0, 0), dark)); // cuts through the light of the first
+  w->field = f;
+  w->prepare();
+  path_tracer_settings ps;
+  ps.max_depth = 1;
+  auto run = [&](unit u, LightStrategy s, eval e, int n) {
+    f->set_mis_unit(u);
+    f->set_evaluation(e);
+    ps.strategy = s;
+    return th::estimate_radiance(*w, kDown, ps, n);
+  };
+  const th::estimate bsdf = run(unit::gaussian, LightStrategy::BSDF, eval::exact, 400000);
+  const th::estimate each = run(unit::gaussian, LightStrategy::MIS, eval::exact, 100000);
+  const auto agrees = [&](const th::estimate &e, const char *what) {
+    CHECK_NEAR(e.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(e.std_error.x(), bsdf.std_error.x()), what);
+  };
+  agrees(each, "one weight per Gaussian");
+  for (eval e : {eval::exact, eval::stochastic, eval::hybrid}) {
+    const th::estimate whole = run(unit::ray, LightStrategy::MIS, e, 100000);
+    agrees(whole, "one weight per ray");
+    CHECK(whole.std_error.x() * 2 < each.std_error.x(),
+          "noise per ray " << whole.std_error.x() << " against per Gaussian " << each.std_error.x());
+  }
+  // BSDF sampling had four times the samples.
+  CHECK(each.std_error.x() > 0.7 * 2 * bsdf.std_error.x(), "per Gaussian, light sampling barely helps here");
 }
 
 // Coverage: selection probabilities sum to 1 over the covered Gaussians, are

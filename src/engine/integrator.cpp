@@ -136,10 +136,20 @@ color trace_path(const ray &camera_ray, const world &scene,
         mis.normal = prev_receiver_n;
         pmis = &mis;
       }
+      // The weight is per Gaussian, or one for the whole ray.
+      const bool whole_ray =
+          pmis && scene.field->mis_unit_mode() == gaussian_field::mis_unit::ray;
       if (depth == 0)
         scene.field->trace(r, t_min, hit_surface ? rec.t : INF, le, transmittance);
       else
-        scene.field->trace_bounce(r, t_min, hit_surface ? rec.t : INF, le, transmittance, pmis);
+        scene.field->trace_bounce(r, t_min, hit_surface ? rec.t : INF, le, transmittance,
+                                  whole_ray ? nullptr : pmis);
+      if (whole_ray && !is_black(le)) {
+        const double light_pdf =
+            mis.light_pmf * scene.field->direction_pdf(mis.origin, r.direction(), mis.normal);
+        if (light_pdf > 0.0)
+          le *= mis.nee_only ? 0.0 : sampling::power_heuristic(mis.bsdf_pdf, light_pdf);
+      }
       L += beta * le;
       beta *= transmittance;
       if (is_black(beta))
@@ -210,7 +220,22 @@ color trace_path(const ray &camera_ray, const world &scene,
           const double cos_i =
               mat->is_phase_function() ? 1.0 : abs_dot(ls.wi, rec.normal);
           const color f = mat->eval(rec, wo, ls.wi) * cos_i;
-          if (!is_black(f) && shadow_ray(rec, ls, eps, shadow, t_max) &&
+          if (ls.whole_ray) {
+            // Everything the field shows along the sampled direction, up to
+            // the next surface: the same quantity a BSDF ray would collect.
+            if (!is_black(f)) {
+              ++counters.shadow;
+              shadow = ray(spawn_origin(rec, ls.wi, eps), ls.wi);
+              hit_record behind;
+              color le;
+              scene.field->trace_light_sample(
+                  shadow, t_min, scene.hit(shadow, t_min, INF, behind) ? behind.t : INF, le);
+              const double light_pdf = pmf * ls.pdf;
+              const double w =
+                  combine ? sampling::power_heuristic(light_pdf, mat->pdf(rec, wo, ls.wi)) : 1.0;
+              L += beta * f * le * (w / light_pdf);
+            }
+          } else if (!is_black(f) && shadow_ray(rec, ls, eps, shadow, t_max) &&
               (++counters.shadow, !scene.hit_any(shadow, t_min, t_max))) {
             const double light_pdf = pmf * ls.pdf;
             double w = 1.0;

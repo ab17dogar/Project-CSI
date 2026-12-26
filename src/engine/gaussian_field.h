@@ -141,6 +141,31 @@ public:
     vec3 normal{0, 0, 0};    // receiver normal used by light sampling (or zero)
   };
 
+  /**
+   * What one MIS weight stands for.
+   *   gaussian  every Gaussian is its own light: a light sample brings back
+   *             the light of the Gaussian it was drawn from, and on a BSDF
+   *             ray each Gaussian i is weighted with its own P_i p_i(w).
+   *             Fails where many Gaussians overlap, as in trained captures:
+   *             with a small share of the light samples each of them looks
+   *             badly covered, and BSDF rays keep nearly all of the weight,
+   *             though the light samples cover the lamp as a whole.
+   *   ray       the field is one light: a light sample is a direction with
+   *             the density of all Gaussians that could have produced it,
+   *             sum_i P_i p_i(w), and brings back everything the field emits
+   *             along it. BSDF rays are weighted as a whole.
+   * Both are unbiased.
+   */
+  enum class mis_unit { gaussian, ray };
+  void set_mis_unit(mis_unit m) { mis_unit_ = m; }
+  mis_unit mis_unit_mode() const { return mis_unit_; }
+  // sum_i P_i p_i(w): the density of a light sample's direction w from x
+  // (receiver normal n, or zero), over the Gaussians light sampling covers.
+  double direction_pdf(const point3 &x, const vec3 &w, const vec3 &n = vec3(0, 0, 0)) const;
+  // What the field emits along the ray of such a light sample: exact, or one
+  // stochastic hit if bounce rays and shadow rays are stochastic.
+  void trace_light_sample(const ray &r, double t_min, double t_max, color &radiance) const;
+
   // Baselines: Gaussians dimmer than this emit nothing toward other
   // surfaces (bounce rays); they still block. 0 keeps every Gaussian.
   void set_bounce_emission_threshold(double t) { bounce_threshold_ = t; }
@@ -189,6 +214,8 @@ public:
    * li = alpha_i c_i (the term's radiance without the transmittance in
    * front of it), pdf = P_i p_i(wi) and field_index. False if the sampled
    * direction meets the Gaussian behind x or below the 1/255 cut-off.
+   * With mis_unit::ray the pdf is direction_pdf(x, wi, n), li is not set and
+   * whole_ray is true.
    */
   // n: the receiver's normal, for the light hierarchy's horizon bound (zero
   // if the receiver transmits or has none).
@@ -269,6 +296,10 @@ private:
   // (t_min, t_max) with alpha >= kMinAlpha, in no particular order.
   void collect(const point3 &o, const vec3 &d, double t_min, double t_max,
                std::vector<hit> &out) const;
+  // The same for any tree over Gaussians: found(t, alpha, |M d|^2, index).
+  template <class F>
+  void visit(const std::vector<node> &nodes, const std::vector<int> &order, const point3 &o,
+             const vec3 &d, double t_min, double t_max, F &&found) const;
   // Builds a tree over `order` into `nodes`. weight: per-Gaussian cost weight
   // of the binned build (null: every Gaussian counts 1).
   static int build_node(std::vector<node> &nodes, std::vector<int> &order,
@@ -293,6 +324,7 @@ private:
   std::vector<int> order_;
   int degree_ = 0;
   evaluation evaluation_ = evaluation::exact;
+  mis_unit mis_unit_ = mis_unit::gaussian;
   transfer transfer_ = transfer::linear;
   double gain_ = 1.0;
   double bounce_threshold_ = 0.0;
@@ -317,7 +349,8 @@ private:
   // W = sum w_i, Q = sum w_i (2 pi / |det M_i|)^2 M_i^T M_i (6 entries; the
   // projected area of Gaussian i toward w is sqrt(w^T Q_i w)), and the
   // luminance SH coefficients summed with weights o_i * mean projected area.
-  std::vector<float> g_lum_dc_, g_det_;
+  std::vector<float> g_lum_dc_;
+  std::vector<double> g_det_;
   std::vector<float> g_lum_sh_; // luminance of each SH coefficient, (degree + 1)^2 per Gaussian
   std::vector<float> node_w_, node_q_, node_sh_, node_shw_;
 

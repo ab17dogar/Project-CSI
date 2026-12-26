@@ -140,7 +140,7 @@ int main(int argc, char **argv) {
   bool logFlip = true;
   // Camera overrides (multi-view dataset export) and geometry output
   string lookFromArg, lookAtArg, upArg, geometryPrefix, fieldSampler;
-  string fieldEval, fieldTree, fieldLighting, fieldProbe;
+  string fieldEval, fieldTree, fieldLighting, fieldProbe, fieldMis;
   double fieldCompensation = 0.0, fieldNeeThreshold = 0.0, fieldThreshold = 1.0;
   double receiverOffset = -1.0;
   int fieldPoints = 0;
@@ -207,6 +207,13 @@ int main(int argc, char **argv) {
       if (!gaussian_field::parse_evaluation(fieldEval, unused)) {
         cerr << "Unknown field evaluation '" << fieldEval
              << "' (exact, single, stochastic, hybrid)" << endl;
+        return 4;
+      }
+    } else if (a == "--field-mis" && i + 1 < argc) {
+      fieldMis = argv[++i];
+      if (fieldMis != "gaussian" && fieldMis != "ray") {
+        cerr << "Unknown unit of the field's MIS weights '" << fieldMis << "' (gaussian, ray)"
+             << endl;
         return 4;
       }
     } else if (a == "--field-tree" && i + 1 < argc) {
@@ -304,6 +311,8 @@ int main(int argc, char **argv) {
           << "  --field-compensation K  Light-sample Gaussians by max(0, L - K mean L)\n"
           << "  --field-nee-threshold T Light-sample only Gaussians with L >= T\n"
           << "  --field-tree B     Light tree build: median, cost\n"
+          << "  --field-mis U      One MIS weight per: gaussian (each is its own light),\n"
+          << "                     ray (the field is one light; for overlapping Gaussians)\n"
           << "  --field-eval E     Bounce rays through the field: exact, single,\n"
           << "                     stochastic, hybrid (same expected value)\n"
           << "  --field-lighting M What lights objects: field, or a baseline: envmap\n"
@@ -420,6 +429,8 @@ int main(int argc, char **argv) {
                                            : gaussian_field::tree_build::median);
     if (fieldCompensation > 0.0 || fieldNeeThreshold > 0.0)
       f.set_light_coverage(fieldCompensation, fieldNeeThreshold);
+    if (fieldMis == "ray")
+      f.set_mis_unit(gaussian_field::mis_unit::ray);
     if (!g_quiet.load())
       cerr << "Field: mean radiance " << f.mean_radiance() << ", " << f.sampled_gaussians()
            << " of " << f.size() << " Gaussians light-sampled\n";

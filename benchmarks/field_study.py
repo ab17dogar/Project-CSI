@@ -33,6 +33,7 @@ from capture_rooms import read_pfm
 
 COMP = ["--field-compensation", 1, "--field-tree", "cost"]
 STO = ["--field-eval", "stochastic"]
+RAY = ["--field-mis", "ray"]
 METHODS = {  # WHITE is replaced by the radiance that photographs clip at
     "bsdf": ["--integrator", "bsdf"],
     "mis_power": [],
@@ -46,12 +47,24 @@ METHODS = {  # WHITE is replaced by the radiance that photographs clip at
     "emitters_sto": ["--field-nee-threshold", "WHITE"] + STO,
     "comp_power_sto": COMP + STO,
     "comp_tree_sto": COMP + ["--field-sampler", "tree"] + STO,
+    "mis_power_ray": RAY,
+    "mis_tree_ray": ["--field-sampler", "tree"] + RAY,
+    "emitters_ray": ["--field-nee-threshold", "WHITE"] + RAY,
+    "comp_power_ray": COMP + RAY,
+    "comp_tree_ray": COMP + ["--field-sampler", "tree"] + RAY,
+    "comp_power_ray_sto": COMP + RAY + STO,
+    "comp_tree_ray_sto": COMP + ["--field-sampler", "tree"] + RAY + STO,
+    "comp_power_ray_hybrid": COMP + RAY + ["--field-eval", "hybrid"],
     "comp_tree_hybrid": COMP + ["--field-sampler", "tree", "--field-eval", "hybrid"],
     "comp_tree_single": COMP + ["--field-sampler", "tree", "--field-eval", "single"],
 }
 for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
     METHODS[f"kappa_{k}"] = ["--field-compensation", k, "--field-tree", "cost", "--field-sampler", "tree"]
-REFERENCE = METHODS["comp_tree"]
+    METHODS[f"kappa_{k}_ray"] = ["--field-compensation", k, "--field-tree", "cost"] + RAY
+# One MIS weight per Gaussian and one per ray (_ray), for every way to select.
+MAIN = ["bsdf"] + [m + w for w in ("", "_ray") for m in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")] + [
+    "comp_power_ray_sto", "comp_power_ray_hybrid"]
+REFERENCE = METHODS["comp_power_ray"]
 
 
 def bootstrap_ratio(a, b, rng, n=10000):
@@ -63,7 +76,7 @@ def bootstrap_ratio(a, b, rng, n=10000):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scenes", nargs="+", type=Path)
-    ap.add_argument("--methods", nargs="*", default=list(METHODS))
+    ap.add_argument("--methods", nargs="*", default=MAIN, choices=METHODS)
     ap.add_argument("--time", type=float, default=2.0)
     ap.add_argument("--seeds", type=int, default=6)
     ap.add_argument("--ref-time", type=float, default=30.0, help="total, over --ref-parts renders")

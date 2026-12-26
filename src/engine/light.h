@@ -22,6 +22,9 @@ struct light_sample {
   double pdf = 0.0;   // solid-angle density (delta lights: 1 by convention)
   bool is_delta = false;
   int field_index = -1; // Gaussian the sample came from (Gaussian fields)
+  // The sample is a direction and li is not set: its light is everything the
+  // Gaussian field shows along wi (gaussian_field::mis_unit::ray).
+  bool whole_ray = false;
 };
 
 /**

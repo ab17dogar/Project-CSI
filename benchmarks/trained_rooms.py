@@ -243,8 +243,8 @@ def noise_study(room, args):
             xml = OUT / room / args.folder / name / f"{room}_{name}.xml"
             xml.write_text(scene_xml(OBJECT_MATERIALS, f'<GaussianField file="point_cloud.ply" transfer="{transfer}"/>' + OBJECTS))
             scenes.append(str(xml))
-    subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "20", "--seeds", "10",
-                    "--ref-time", "600", "--name", f"{args.folder}_sampling/{room}"], check=True)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "10", "--seeds", "10",
+                    "--ref-time", "600", "--name", f"{args.folder}_rays/{room}"], check=True)
 
 
 STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study}

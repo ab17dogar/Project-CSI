@@ -264,6 +264,17 @@ Gaussians with L >= T instead, which is what methods that segment lamps do.
 structure, holds covered Gaussians only, and can be built with binned splits that
 minimize power times area. The acceleration structure itself now uses a binned SAH.
 
+**One weight per Gaussian, or per ray** (`--field-mis gaussian|ray`). By default every
+Gaussian is its own light, weighted with its own density P_i p_i(w). That fails where many
+Gaussians overlap, as they do in trained captures: each has a small share of the light
+samples, so each alone looks badly covered and BSDF rays keep nearly all of the weight,
+although the light samples cover the lamp as a whole. With `ray` the field is one light. A
+light sample is a direction, its density is the sum of P_i p_i(w) over *all* covered
+Gaussians on the ray (occluded ones included, since samples are drawn from them too), and it
+brings back everything the field emits along the ray up to the next surface. BSDF rays get
+one weight with the same density. Both are unbiased. `benchmarks/overlap_study.py` shows the
+difference.
+
 **Evaluation of bounce and shadow rays** (`--field-eval`): `exact`; `single` (one
 Gaussian, drawn by contribution, stands for the ray's sum, so one MIS weight per ray);
 `stochastic` (stochastic transparency for bounce and shadow rays); `hybrid` (stochastic
@@ -353,7 +364,9 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 | Test | Checks |
 |---|---|
 | `field_stochastic_hits_follow_compositing_weights` | stochastic transparency stops at Gaussian i with probability T_i alpha_i; exclusion |
-| `field_estimators_are_unbiased` | 11 combinations of evaluation, selection, tree build, compensation and threshold, under each strategy, against quadrature |
+| `field_estimators_are_unbiased` | 19 combinations of evaluation, selection, tree build, compensation, threshold and unit of the MIS weights, under each strategy, against quadrature |
+| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; power and tree selection, with and without compensation |
+| `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians, half behind a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
 | `field_receivers_measure_irradiance` | closed-form irradiance of a captured floor, and its shadow |
