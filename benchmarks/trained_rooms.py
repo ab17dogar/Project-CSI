@@ -48,12 +48,12 @@ FOV, SUBJECT, ROOM = 60.0, 80, 160
 
 def kind(name):
     """The data set a capture is trained on, and how: HDR, for rays, with
-    distances. HDR goes without 3DGS's opacity resets: with them the walls of
-    casual captures ended up 25 to 48 cm off (median), without 11 to 12 cm."""
+    distances, with 3DGS's opacity resets. The resets throw away where the
+    first points were: without distances, surfaces ended up 25 and 48 cm off
+    with them and 11 and 12 cm without, and HDR lamps turned out too dark."""
     base, *options = name.split("-")
-    hdr = "hdr" in options
-    return base + "-hdr" * hdr, {"linear": hdr, "rays": "plain" not in options, "resets": not hdr,
-                                 "depth": 0.0 if {"plain", "nodepth"} & set(options) else 0.2}
+    hdr, plain = "hdr" in options, "plain" in options
+    return base + "-hdr" * hdr, {"linear": hdr, "rays": not plain, "depth": 0.0 if plain or "nodepth" in options else 0.2, "resets": plain}
 
 
 def load_photos(room, folder, name):
