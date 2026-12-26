@@ -139,6 +139,7 @@ public:
     double light_pmf = 0.0;  // probability of picking the field as the light
     bool nee_only = false;   // light sampling only: weight 0 where it covers
     vec3 normal{0, 0, 0};    // receiver normal used by light sampling (or zero)
+    bool near_lights = false; // light sampling also draws from Gaussians nearer than t_min
   };
 
   /**

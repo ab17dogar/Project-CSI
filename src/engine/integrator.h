@@ -14,6 +14,7 @@ struct path_tracer_settings {
   LightStrategy strategy = LightStrategy::MIS;
   bool field_receivers = false; // see config::fieldReceivers
   double receiver_offset = 6.0;
+  double receiver_clear = 0.0;
   bool skip_first_emission = false; // leave out light emitted by the first hit
 };
 

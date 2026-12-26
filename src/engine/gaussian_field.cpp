@@ -1223,10 +1223,12 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
       T *= 1.0 - h.alpha;
     }
     if (!is_black(lights)) {
-      // Those behind the surface the ray ends on count too.
+      // Those behind the surface the ray ends on count too, and those it skipped.
+      const auto add = [&](double, double, double, int i) { pdf += density(i); };
       if (t_max < INF)
-        visit(light_nodes_, light_leaves_, o, d, t_max, INF,
-              [&](double, double, double, int i) { pdf += density(i); });
+        visit(light_nodes_, light_leaves_, o, d, t_max, INF, add);
+      if (mis->near_lights)
+        visit(light_nodes_, light_leaves_, o, d, 0.0, t_min, add);
       radiance += ray_weight(*mis, pdf) * lights;
     }
     transmittance = T;

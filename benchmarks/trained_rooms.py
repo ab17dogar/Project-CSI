@@ -6,6 +6,7 @@
     python3 benchmarks/trained_rooms.py room_window --steps train           # NVIDIA GPU
     python3 benchmarks/trained_rooms.py room_window --steps report          # CPU, about ten minutes
     python3 benchmarks/trained_rooms.py room_window --steps noise           # CPU: the sampling study of the first paper
+    python3 benchmarks/trained_rooms.py room_window --steps insertion pictures      # CPU: its insertion study
 
 light_aware.py fuses captures without optimization. Real ones are trained,
 with floaters, wrong depth on bare walls and colors that change with the
@@ -25,7 +26,9 @@ and without a sheet of paper, and compares with the path-traced truth.
 Results: benchmarks/results/light_trained/<room>.csv, the training's own numbers and
 a picture of photos (above) and capture (below) next to it. The noise step compares
 ways to sample the light (field_study.py) in the captures of the whole room and looks at
-the lights themselves; results: benchmarks/results/trained_rays. Finished steps are kept, so
+the lights themselves; results: benchmarks/results/trained_rays. The insertion step puts
+objects into these captures and compares with the path-traced truth (insertion_study.py), and the
+pictures step renders them larger, to look at; results: benchmarks/results/trained_insertion. Finished steps are kept, so
 an interrupted run continues where it stopped; --folder NAME starts afresh in
 captures/<room>/NAME and benchmarks/results/light_NAME, for a rehearsal for example.
 """
@@ -253,7 +256,30 @@ def noise_study(room, args):
     (common.RESULTS_DIR / f"{args.folder}_rays" / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
-STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study}
+def insertion(room, args, pictures=False):
+    """Paper 1: objects in the trained captures of the whole room, against the path-traced room with the objects."""
+    names = [n for n in args.captures if n.startswith("complete")]
+    d = OUT / room / args.folder / "insertion"
+    d.mkdir(exist_ok=True)
+    for f in ("capture.json", "truth.xml", "room.xml"):
+        shutil.copyfile(OUT / room / f, d / f)
+    for name in names:  # 1 is white in the captures; the gain brings them to the room's own units
+        field = f'<GaussianField file="../{name}/point_cloud.ply" transfer="{"linear" if kind(name)[1]["linear"] else "srgb"}" gain="{white_of(room)}"/>'
+        (d / f"{name}.xml").write_text(scene_xml(OBJECT_MATERIALS, field + OBJECTS))
+        (d / f"{name}_empty.xml").write_text(scene_xml("", field))
+    how, where = ["--receiver-spp", "32"], f"{args.folder}_insertion/{room}"
+    cases = [f"{n}_field" for n in names] + [f"{n}_envmap" for n in names if n != "complete-plain"]
+    if pictures:
+        how = ["--width", "400", "--time", "50", "--truth-time", "120", "--receiver-spp", "12", "--pictures"]
+        where, cases = where + "/pictures", [c for c in cases if c in ("complete-hdr_field", "complete-hdr_envmap", "complete_field")]
+    subprocess.run([sys.executable, str(Path(__file__).with_name("insertion_study.py")), str(d), *how, "--name", where, "--models", *cases], check=True)
+
+
+def pictures(room, args):
+    insertion(room, args, pictures=True)
+
+
+STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study, "insertion": insertion, "pictures": pictures}
 
 
 def main():

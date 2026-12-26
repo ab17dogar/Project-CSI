@@ -454,6 +454,52 @@ TEST(field_receivers_measure_irradiance) {
   CHECK(shadow.mean.x() == 0.0, "an inserted object shadows it, though it hides the floor");
 }
 
+// Receivers in a trained surface: within the clear distance the field neither
+// blocks nor lights them, although light sampling still draws from Gaussians
+// there. Every estimator must then find what an uncovered receiver gets.
+TEST(field_receivers_see_past_their_own_surface) {
+  auto make = [&](bool covered, unit u, eval e, double ceiling_y) {
+    auto w = th::make_world(1);
+    auto f = std::make_shared<gaussian_field>();
+    f->add(vec3(0, 0, 0), vec3(3, 0.001, 3), kIdentity, 0.99, constant_sh(color(0, 0, 0)).data(), 0);
+    f->add(vec3(1, 1.2, 0), vec3(0.4, 0.4, 0.3), kIdentity, 0.95, constant_sh(color(6, 6, 6)).data(), 0);
+    if (covered) // in front of the lamp, beside the camera ray, and drawn as often by light sampling
+      for (const double z : {-0.03, 0.0, 0.03})
+        f->add(vec3(0.06, 0.06, z), vec3(0.012, 0.012, 0.012), kIdentity, 0.95,
+               constant_sh(color(2000, 2000, 2000)).data(), 0);
+    f->build();
+    f->set_mis_unit(u);
+    f->set_evaluation(e);
+    w->field = f;
+    if (ceiling_y > 0) // geometry counts at any distance
+      w->objects.push_back(std::make_shared<quad>(point3(-1, ceiling_y, -1), vec3(0, 0, 2), vec3(2, 0, 0),
+                                                  std::make_shared<lambertian>(color(0, 0, 0))));
+    w->prepare();
+    return w;
+  };
+  path_tracer_settings ps;
+  ps.max_depth = 1;
+  ps.field_receivers = true;
+  ps.receiver_offset = 0.0;
+  const ray r(point3(0, 1.0, 0), vec3(0, -1, 0));
+  const double open = th::estimate_radiance(*make(false, unit::ray, eval::exact, 0), r, ps, 400000).mean.x();
+  CHECK(open > 0.05, "the lamp lights an uncovered receiver");
+  const double hidden = th::estimate_radiance(*make(true, unit::ray, eval::exact, 0), r, ps, 40000).mean.x();
+  CHECK(std::abs(hidden - open) > 0.1 * open, "without a clear distance its own surface changes the light");
+  ps.receiver_clear = 0.15;
+  for (const unit u : {unit::gaussian, unit::ray})
+    for (const eval e : {eval::exact, eval::stochastic, eval::hybrid})
+      for (const LightStrategy s : kStrategies) {
+        ps.strategy = s;
+        const th::estimate x = th::estimate_radiance(*make(true, u, e, 0), r, ps, 150000);
+        CHECK_NEAR(x.mean.x(), open, 4.5 * x.std_error.x() + 4e-3 * open,
+                   "strategy " << static_cast<int>(s) << ", unit " << static_cast<int>(u) << ", evaluation " << static_cast<int>(e));
+      }
+  ps.strategy = LightStrategy::MIS;
+  const th::estimate shadow = th::estimate_radiance(*make(true, unit::ray, eval::exact, 0.02), r, ps, 2000);
+  CHECK(shadow.mean.x() == 0.0, "an object within the clear distance still blocks");
+}
+
 // Captures trained on photographs store sRGB values: decoded, they light a
 // scene exactly like a field that stores the linear radiance.
 TEST(field_srgb_transfer_decodes_stored_colours) {

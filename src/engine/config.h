@@ -60,6 +60,10 @@ public:
   // and without inserted objects, relights the capture.
   bool fieldReceivers = false;
   double receiverOffset = 6.0; // lift off the surface, in Gaussian thicknesses
+  // The capture neither blocks nor lights a receiver from nearer than this. A
+  // trained surface is several layers thick, and its own layers would hide the
+  // light. Geometry counts at any distance, so contact shadows remain.
+  double receiverClear = 0.0;
 
   // Enable OIDN AI denoiser (default true if available)
   bool enableDenoiser = true;

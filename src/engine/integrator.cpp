@@ -65,6 +65,7 @@ path_tracer_settings settings_from_config(const config &cfg) {
   s.strategy = cfg.lightStrategy;
   s.field_receivers = cfg.fieldReceivers;
   s.receiver_offset = cfg.receiverOffset;
+  s.receiver_clear = cfg.receiverClear;
   return s;
 }
 
@@ -100,6 +101,10 @@ color trace_path(const ray &camera_ray, const world &scene,
     else
       ++counters.bounce;
     const bool receiver = depth == 0 && settings.field_receivers;
+    // Rays that leave a receiver do not see the field right around it.
+    const auto field_from = [&](int d) {
+      return settings.field_receivers && d == 0 ? std::max(t_min, settings.receiver_clear) : t_min;
+    };
     bool hit_surface;
     if (receiver) {
       // The captured surface the camera sees, as a white diffuse receiver.
@@ -134,12 +139,14 @@ color trace_path(const ray &camera_ray, const world &scene,
         mis.light_pmf = lights->pmf(prev_p, prev_n, scene.fieldLight);
         mis.nee_only = !use_bsdf_hits;
         mis.normal = prev_receiver_n;
+        mis.near_lights = field_from(depth - 1) > t_min;
         pmis = &mis;
       }
       if (depth == 0)
         scene.field->trace(r, t_min, hit_surface ? rec.t : INF, le, transmittance);
       else
-        scene.field->trace_bounce(r, t_min, hit_surface ? rec.t : INF, le, transmittance, pmis);
+        scene.field->trace_bounce(r, field_from(depth - 1), hit_surface ? rec.t : INF, le,
+                                  transmittance, pmis);
       L += beta * le;
       beta *= transmittance;
       if (is_black(beta))
@@ -223,14 +230,15 @@ color trace_path(const ray &camera_ray, const world &scene,
                   pmf * scene.field->direction_pdf(rec.p, ls.wi, receiver_n, reach);
               if (light_pdf > 0.0 && reach[0] - 2.0 * eps < end) {
                 color le;
-                scene.field->trace_light_sample(shadow, t_min,
+                scene.field->trace_light_sample(shadow, field_from(depth),
                                                 std::min(end, reach[1] + 2.0 * eps), le);
                 const double w =
                     combine ? sampling::power_heuristic(light_pdf, mat->pdf(rec, wo, ls.wi)) : 1.0;
                 L += beta * f * le * (w / light_pdf);
               }
             }
-          } else if (!is_black(f) && shadow_ray(rec, ls, eps, shadow, t_max) &&
+          } else if (!is_black(f) && (ls.field_index < 0 || ls.dist > field_from(depth)) &&
+                     shadow_ray(rec, ls, eps, shadow, t_max) &&
               (++counters.shadow, !scene.hit_any(shadow, t_min, t_max))) {
             const double light_pdf = pmf * ls.pdf;
             double w = 1.0;
@@ -241,7 +249,7 @@ color trace_path(const ray &camera_ray, const world &scene,
             // A Gaussian light sample's own Gaussian emits, it does not block.
             const double visible =
                 scene.field && !scene.fieldProxy
-                    ? scene.field->visibility(shadow, t_min, t_max, ls.field_index)
+                    ? scene.field->visibility(shadow, field_from(depth), t_max, ls.field_index)
                     : 1.0;
             L += beta * f * ls.li * (w * visible / light_pdf);
           }

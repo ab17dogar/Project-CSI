@@ -142,7 +142,7 @@ int main(int argc, char **argv) {
   string lookFromArg, lookAtArg, upArg, geometryPrefix, fieldSampler;
   string fieldEval, fieldTree, fieldLighting, fieldProbe, fieldMis;
   double fieldCompensation = 0.0, fieldNeeThreshold = 0.0, fieldThreshold = 1.0;
-  double receiverOffset = -1.0;
+  double receiverOffset = -1.0, receiverClear = 0.0;
   int fieldPoints = 0;
   bool fieldReceivers = false;
   double fovOverride = -1.0;
@@ -244,6 +244,8 @@ int main(int argc, char **argv) {
       fieldReceivers = true;
     } else if (a == "--receiver-offset" && i + 1 < argc) {
       receiverOffset = atof(argv[++i]);
+    } else if (a == "--receiver-clear" && i + 1 < argc) {
+      receiverClear = atof(argv[++i]);
     } else if (a == "--field-sampler" && i + 1 < argc) {
       fieldSampler = argv[++i];
       gaussian_field::selection unused;
@@ -321,6 +323,8 @@ int main(int argc, char **argv) {
           << "                     points (--field-points N)\n"
           << "  --field-receivers  Light received by the captured surfaces (white\n"
           << "                     diffuse), for relighting the capture by ratio\n"
+          << "                     (--receiver-clear D: the capture does not block\n"
+          << "                     it within D, for trained captures)\n"
           << "  --field-sampler S  Gaussian light selection: power, tree,\n"
           << "                     tree-distance or tree-emitter (ablations)\n"
           << "  --geometry-out P   Write P_depth.pfm (z-depth) and P_normal.pfm\n"
@@ -446,6 +450,10 @@ int main(int argc, char **argv) {
     if (fieldPoints > 0)
       cfg.fieldPointLights = fieldPoints;
     cfg.fieldReceivers = fieldReceivers;
+    if (receiverClear > 0.0) { // instead of the lift
+      cfg.receiverClear = receiverClear;
+      cfg.receiverOffset = 0.0;
+    }
     if (receiverOffset >= 0.0)
       cfg.receiverOffset = receiverOffset;
     if (!fieldProbe.empty()) {

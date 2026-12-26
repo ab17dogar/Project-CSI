@@ -3,10 +3,9 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_rays,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,capture_planning} and writes
+Reads benchmarks/results/{rooms_rays,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,trained_insertion,capture_planning} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
-tests what the text says about them. The figure of the insertion needs captures/<room>/insertion/
-(benchmarks/insertion_study.py) and is skipped without it.
+tests what the text says about them.
 """
 import csv
 import json
@@ -22,7 +21,6 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "benchmarks"))
-from capture_rooms import read_pfm  # noqa: E402
 from plot_convergence import AXIS, GRID, INK, INK_2, MUTED  # noqa: E402
 
 RESULTS = ROOT / "benchmarks" / "results"
@@ -207,27 +205,27 @@ def fig_noise():
 
 
 def fig_insertion():
-    def display(x, stops):
-        x = np.clip(x * 2.0 ** stops, 0, 1)
-        return np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)
-    folder = lambda r: next((f for f in (ROOT / "captures" / r / n for n in ("insertion_400", "insertion")) if (f / "truth.pfm").is_file()), None)
-    rooms = [r for r in ("room_lamps", "room_panels", "room_window") if folder(r)]
+    """Objects in trained captures: the pictures that insertion_study.py saved."""
+    rooms = [r for r in ROOMS if (RESULTS / "trained_insertion" / r / "pictures" / f"{r}_truth.png").is_file()]
     if not rooms:
-        return print("no insertion renders; skipping the image grid")
-    cols = [("truth", "Ground truth"), ("hdr_field", "Capture + objects"), ("hdr_field_composite", "+ relit capture (ours)"),
-            ("hdr_envmap_composite", "Environment map"), ("ldr_field_composite", "Ours, clipped capture")]
+        return print("no pictures of trained captures with objects; skipping the image grid")
+    cols = [("truth", "Ground truth"), ("complete-hdr_field", "Trained capture + objects"), ("complete-hdr_field_composite", "+ relit capture (ours)"),
+            ("complete-hdr_envmap_composite", "Environment map"), ("complete_field_composite", "Ours, ordinary photos")]
     fig, axes = plt.subplots(len(rooms), len(cols), figsize=(7.1, 1.09 * len(rooms) + 0.16), squeeze=False)
     for i, room in enumerate(rooms):
-        d = folder(room)
-        stops = json.loads((d.parent / "capture.json").read_text())["exposure_stops"] + {"room_panels": 1.4}.get(room, 0.6)
         for j, (name, label) in enumerate(cols):
-            img = np.load(d / f"{name}.npy") if name.endswith("composite") else read_pfm(d / f"{name}.pfm")
-            axes[i][j].imshow(display(img, stops), interpolation="nearest")
+            axes[i][j].imshow(plt.imread(RESULTS / "trained_insertion" / room / "pictures" / f"{room}_{name}.png"), interpolation="nearest")
             axes[i][j].set_axis_off()
             if i == 0:
                 axes[i][j].set_title(label, fontsize=7, loc="left", pad=3)
     fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (1.09 * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
     fig.savefig(FIG / "insertion.png", dpi=450)
+
+
+def insertion_rows():
+    """(room, input, lighting): row, in the fused captures (input hdr, ldr) and in the trained ones (complete-hdr, complete, complete-plain)."""
+    files = [RESULTS / "insertion" / "table.csv", RESULTS / "insertion_uplight" / "table.csv", *(RESULTS / "trained_insertion").glob("room_*/table.csv")]
+    return {(r["capture"], r["input"], r["lighting"]): r for f in files if f.is_file() for r in csv.DictReader(open(f))}
 
 
 def tex_tables():
@@ -259,18 +257,22 @@ def tex_tables():
             lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
     (TAB / "overlap.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
-    ins = {(r["capture"], r["input"], r["lighting"]): r for run in ("insertion", "insertion_uplight") for r in table(run)}
-    label = {("hdr", "field"): "Field (ours)", ("hdr", "envmap"): "Environment map", ("hdr", "bright"): "Bright Gaussians only",
+    ins = insertion_rows()
+    fused = {("hdr", "field"): "Field (ours)", ("hdr", "envmap"): "Environment map", ("hdr", "bright"): "Bright Gaussians only",
              ("hdr", "points_64"): "64 point lights", ("hdr", "points_1024"): "1024 point lights",
              ("ldr", "field"): "Field, clipped capture", ("ldr", "envmap"): "Environment map, clipped"}
+    trained = {("complete-hdr", "field"): "Field (ours), HDR photos", ("complete-hdr", "envmap"): "Environment map, HDR photos",
+               ("complete", "field"): "Field, ordinary photos", ("complete", "envmap"): "Environment map, ordinary photos", ("complete-plain", "field"): "Field, plain 3DGS"}
     rooms = [r for r in ROOMS if (r, "hdr", "field") in ins]
-    lines = [r"\begin{tabular}{l" + "rr" * len(rooms) + "}", r"\toprule",
+    cell = lambda r, case: f"{float(ins[(r, *case)]['object_relmse']):.3f} & {float(ins[(r, *case)]['influence_ratio_rmse']):.2f}" if (r, *case) in ins else "& "
+    lines = [r"\begin{tabular}{@{}l" + "rr" * len(rooms) + "@{}}", r"\toprule",
              " & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
-             " & " + " & ".join("obj. & infl." for _ in rooms) + r" \\", r"\midrule"]
-    lines.append("Ignoring the objects & " + " & ".join(f"-- & {float(ins[(r, 'hdr', 'field')]['influence_no_relighting']):.2f}" for r in rooms) + r" \\")
-    for (kind, model), text in label.items():
-        lines.append(text + " & " + " & ".join(f"{float(ins[(r, kind, model)]['object_relmse']):.3f} & {float(ins[(r, kind, model)]['influence_ratio_rmse']):.2f}"
-                                               for r in rooms) + r" \\")
+             " & " + " & ".join("obj. & infl." for _ in rooms) + r" \\", r"\midrule",
+             "Ignoring the objects & " + " & ".join(f"-- & {float(ins[(r, 'hdr', 'field')]['influence_no_relighting']):.2f}" for r in rooms) + r" \\"]
+    for title, label in (("Fused captures", fused), ("Trained captures", trained)):
+        if any((r, *case) in ins for r in rooms for case in label):
+            lines.append(rf"\multicolumn{{{1 + 2 * len(rooms)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
+            lines += [rf"\quad {text} & " + " & ".join(cell(r, case) for r in rooms) + r" \\" for case, text in label.items()]
     (TAB / "insertion.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
