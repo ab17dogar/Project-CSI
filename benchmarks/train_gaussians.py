@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train a 3D Gaussian capture from photos. Needs an NVIDIA GPU (environment-gpu.yml).
+"""Train a 3D Gaussian capture from photos, on an NVIDIA GPU (environment-gpu.yml) or, in hours, on a CPU (--device cpu).
 
     python3 benchmarks/train_gaussians.py --photos my_photos/ --out captures/my_room     # your own photos
     python3 benchmarks/train_gaussians.py DATASET --out captures/my_room                 # photos with known poses
@@ -197,44 +197,129 @@ def sh_basis(d):
     return torch.stack([-a * y, a * z, -a * x, b * x * y, -b * y * z, 0.31539156525252005 * (3 * z * z - 1), -b * x * z, 0.5 * b * (x * x - y * y)], -1)
 
 
+def cpu_library():
+    """splat_cpu.cpp, compiled when it is first needed or has changed."""
+    import ctypes
+    import subprocess
+    source = Path(__file__).with_name("splat_cpu.cpp")
+    lib = source.parents[1] / "build" / "splat_cpu.so"
+    if not lib.is_file() or lib.stat().st_mtime < source.stat().st_mtime:
+        lib.parent.mkdir(exist_ok=True)
+        subprocess.run(["g++", "-O3", "-march=native", "-ffast-math", "-fopenmp", "-std=c++17", "-shared", "-fPIC", str(source), "-o", str(lib)], check=True)
+    return ctypes.CDLL(str(lib))
+
+
+def composite_on_cpu(shape, opacity, color, box, size, camera, behind):
+    """Pictures of sorted Gaussians, H x W x C, and their opacity, H x W x 1 (splat_cpu.cpp)."""
+    import ctypes
+    import torch
+    lib, (w, h), rays = cpu_library(), size, shape.shape[1] == 12
+    at = lambda x: None if x is None else ctypes.c_void_p(x.data_ptr())
+
+    class composite(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, shape, opacity, color):
+            image, opaque = torch.empty(h, w, color.shape[1]), torch.empty(h, w)
+            lib.splat_forward(len(shape), w, h, color.shape[1], rays, at(box), at(shape), at(opacity), at(color), at(camera), at(behind), at(image), at(opaque))
+            ctx.save_for_backward(shape, opacity, color)
+            return image, opaque[..., None]
+
+        @staticmethod
+        def backward(ctx, by_image, by_opaque):
+            saved = ctx.saved_tensors
+            out = [torch.empty_like(x) for x in saved]
+            by = [torch.zeros(h, w, saved[2].shape[1]) if by_image is None else by_image.contiguous(), torch.zeros(h, w) if by_opaque is None else by_opaque.contiguous()]
+            lib.splat_backward(len(box), w, h, saved[2].shape[1], rays, at(box), *(at(x) for x in saved), at(camera), at(behind), *(at(x) for x in by), *(at(x) for x in out))
+            return tuple(out)
+
+    return composite.apply(shape.contiguous(), opacity.contiguous(), color.contiguous())
+
+
+def blur_on_cpu(v, g):
+    """1 x C x H x W weighted by g along both axes, where g fits in: a separable convolution (splat_cpu.cpp)."""
+    import ctypes
+    import torch
+    lib, (c, h, w), m = cpu_library(), v.shape[1:], len(g)
+    at = lambda x: ctypes.c_void_p(x.data_ptr())
+
+    class blur(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, v):
+            out, v = torch.empty(1, c, h - m + 1, w - m + 1), v.contiguous()
+            lib.blur_forward(c, h, w, m, at(g), at(v), at(out))
+            return out
+
+        @staticmethod
+        def backward(ctx, by):
+            out, by = torch.empty(1, c, h, w), by.contiguous()
+            lib.blur_backward(c, h, w, m, at(g), at(by), at(out))
+            return out
+
+    return blur.apply(v)
+
+
 def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, height, sh_degree, backgrounds=None, with_eval3d=False, **_):
-    """The same picture as gsplat's rasterization, without CUDA and thousands
-    of times slower: only for testing this file."""
+    """gsplat's rasterization without CUDA: the same projection, limits and
+    order (ProjectionEWA3DGSFused.cu), with splat_cpu.cpp for the pixels."""
     import torch
     from gsplat.cuda._torch_impl import _eval_sh_bases_fast
     from gsplat.utils import normalized_quat_to_rotmat
     R, t, K = viewmats[0, :3, :3], viewmats[0, :3, 3], Ks[0]
     p = means @ R.T + t
     z = p[:, 2]
-    front = z > 0.05
-    zc = torch.where(front, z, torch.ones_like(z))
+    zc = torch.where(z > 0.01, z, torch.ones_like(z))
     xy = torch.stack([K[0, 0] * p[:, 0] / zc + K[0, 2], K[1, 1] * p[:, 1] / zc + K[1, 2]], 1)[None]
-    zero = torch.zeros_like(zc)
-    J = torch.stack([torch.stack([K[0, 0] / zc, zero, -K[0, 0] * p[:, 0] / zc ** 2], 1),
-                     torch.stack([zero, K[1, 1] / zc, -K[1, 1] * p[:, 1] / zc ** 2], 1)], 1)
-    M = J @ R @ normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1)) * scales[:, None, :]
-    S = M @ M.transpose(1, 2) + 0.3 * torch.eye(2)
-    d = torch.nn.functional.normalize(means - torch.linalg.inv(viewmats[0])[:3, 3], dim=-1)
-    n = (sh_degree + 1) ** 2 if sh_degree is not None else 0
-    rgb = ((_eval_sh_bases_fast(n, d)[..., None] * colors[:, :n]).sum(1) + 0.5).clamp_min(0) if n else colors
-    y, x = torch.meshgrid(torch.arange(height) + 0.5, torch.arange(width) + 0.5, indexing="ij")
-    order = torch.argsort(zc)
-    order = order[front[order]]
+    with torch.no_grad():  # which Gaussians show, where, and in which order
+        G = normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1))
+        s2 = ((torch.stack([K[0, 0] / zc, torch.zeros_like(zc), -K[0, 0] * p[:, 0] / zc ** 2, torch.zeros_like(zc), K[1, 1] / zc, -K[1, 1] * p[:, 1] / zc ** 2], 1)
+               .reshape(-1, 2, 3) @ R @ G * scales[:, None, :]) ** 2).sum(-1) + 0.3
+        extend = (2 * (opacities * 255).clamp_min(1).log()).sqrt().clamp_max(3.33)
+        radii = torch.ceil(extend[:, None] * s2.sqrt())
+        lo, hi = xy[0] - radii, xy[0] + radii
+        seen = (z > 0.01) & (opacities >= 1 / 255) & (radii > 0).any(1) & (hi > 0).all(1) & (lo[:, 0] < width) & (lo[:, 1] < height)
+        radii = radii * seen[:, None]
+        if with_eval3d:  # and not beside the picture: each edge of it is a plane through the camera
+            half = R @ G * scales[:, None, :]
+            for edge in ((K[0, 0], 0, K[0, 2]), (-K[0, 0], 0, width - K[0, 2]), (0, K[1, 1], K[1, 2]), (0, -K[1, 1], height - K[1, 2])):
+                n = torch.tensor([float(x) for x in edge])
+                seen = seen & (p @ n + extend * (n @ half).norm(dim=-1) > 0)
+        order = torch.nonzero(seen)[:, 0]
+        order = order[torch.argsort(z[order], stable=True)]
+        box = [lo[order], hi[order]]
+        if with_eval3d:
+            # The outline of the ellipsoid that counts, k standard deviations C: s is on its left or right end if the plane
+            # x = s z touches it, (x - s z)^2 = k^2 (Cxx - 2 s Cxz + s^2 Czz); likewise for y. All pixels if it reaches the camera.
+            c, k2 = p[order], extend[order] ** 2
+            C = half[order] @ half[order].transpose(1, 2)
+            near = c[:, 2] ** 2 - k2 * C[:, 2, 2]
+            for i, (focus, middle) in enumerate(((K[0, 0], K[0, 2]), (K[1, 1], K[1, 2]))):
+                b = c[:, i] * c[:, 2] - k2 * C[:, i, 2]
+                root = (b * b - near * (c[:, i] ** 2 - k2 * C[:, i, i])).clamp_min(0).sqrt()
+                for end, sign, all_of_it in ((box[0], -1, -1e6), (box[1], 1, 1e6)):
+                    end[:, i] = torch.where(near > 1e-4 * c[:, 2] ** 2, (b + sign * root) / near * focus + middle, torch.full_like(b, all_of_it))
+        box = torch.cat([box[0].floor(), box[1].ceil()], 1).nan_to_num(0)
+        box = torch.stack([box[:, 0].clamp(0, width - 1), box[:, 1].clamp(0, height - 1), box[:, 2].clamp(1, width), box[:, 3].clamp(1, height)], 1).to(torch.int32).contiguous()
+    m, S = means[order], scales[order]
+    G = normalized_quat_to_rotmat(torch.nn.functional.normalize(quats[order], dim=-1))
     if with_eval3d:  # the response along each pixel's ray, not of the projected Gaussian
-        G, s = normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1))[order], scales[order]
-        ray = torch.stack([(x - K[0, 2]) / K[0, 0], (y - K[1, 2]) / K[1, 1], torch.ones_like(x)], -1).reshape(-1, 3) @ R
-        o = torch.einsum("nji,nj->ni", G, -t @ R - means[order]) / s
-        q = torch.einsum("nji,rj->nri", G, ray) / s[:, None]
-        e = ((o[:, None] - ((o[:, None] * q).sum(-1) / (q * q).sum(-1))[..., None] * q) ** 2).sum(-1)
+        eye = -t @ R
+        shape = torch.cat([(G.transpose(1, 2) @ R.T / S[:, :, None]).reshape(-1, 9), torch.einsum("nji,nj->ni", G, eye - m) / S], 1)
     else:
-        delta = torch.stack([x, y], -1).reshape(1, -1, 2) - xy[0, order][:, None]
-        e = (delta @ torch.linalg.inv(S[order]) * delta).sum(-1)
-    a = opacities[order][:, None] * torch.exp(-0.5 * e.clamp_max(60))
-    w = a * torch.cumprod(torch.cat([torch.ones_like(a[:1]), 1 - a[:-1]]), 0)
-    radii = 3 * torch.sqrt(torch.diagonal(S, dim1=1, dim2=2)) * front[:, None]
-    info = {"means2d": xy, "radii": radii[None].detach(), "gaussian_ids": None, "width": width, "height": height, "n_cameras": 1}
-    seen, opaque = (w.T @ rgb[order]).reshape(1, height, width, -1), w.sum(0).reshape(1, height, width, 1)
-    return seen if backgrounds is None else seen + (1 - opaque) * backgrounds, opaque, info
+        c, zero = p[order], torch.zeros(len(order))
+        J = torch.stack([K[0, 0] / c[:, 2], zero, -K[0, 0] * c[:, 0] / c[:, 2] ** 2, zero, K[1, 1] / c[:, 2], -K[1, 1] * c[:, 1] / c[:, 2] ** 2], 1).reshape(-1, 2, 3)
+        M = J @ R @ G * S[:, None, :]
+        a, b, d = (M[:, 0] ** 2).sum(1) + 0.3, (M[:, 0] * M[:, 1]).sum(1), (M[:, 1] ** 2).sum(1) + 0.3
+        det = (a * d - b * b).clamp_min(1e-12)
+        shape = torch.stack([xy[0, order, 0], xy[0, order, 1], d / det, -b / det, a / det], 1)
+    if sh_degree is None:
+        rgb = colors[order]
+    else:
+        n = (sh_degree + 1) ** 2
+        rgb = ((_eval_sh_bases_fast(n, torch.nn.functional.normalize(m - (-t @ R), dim=-1))[..., None] * colors[order, :n]).sum(1) + 0.5).clamp_min(0)
+    camera = torch.stack([K[0, 0], K[1, 1], K[0, 2], K[1, 2]]).contiguous()
+    image, opaque = composite_on_cpu(shape, opacities[order], rgb, box, (width, height), camera, None if backgrounds is None else backgrounds[0].contiguous())
+    info = {"means2d": xy, "radii": radii[None], "gaussian_ids": None, "width": width, "height": height, "n_cameras": 1}
+    return image[None], opaque[None], info
 
 
 def ssim(a, b):
@@ -242,8 +327,11 @@ def ssim(a, b):
     import torch
     x = torch.arange(11, device=a.device) - 5.0
     g = torch.exp(-x ** 2 / (2 * 1.5 ** 2))
-    g = (g[:, None] * g[None] / g.sum() ** 2).expand(3, 1, 11, 11)
-    blur = lambda v: torch.nn.functional.conv2d(v, g, groups=3)
+    if a.device.type == "cpu":  # the same in two steps, which is faster there
+        blur = lambda v: blur_on_cpu(v, g / g.sum())
+    else:
+        g = (g[:, None] * g[None] / g.sum() ** 2).expand(3, 1, 11, 11)
+        blur = lambda v: torch.nn.functional.conv2d(v, g, groups=3)
     ma, mb = blur(a), blur(b)
     va, vb, vab = blur(a * a) - ma ** 2, blur(b * b) - mb ** 2, blur(a * b) - ma * mb
     return (((2 * ma * mb + 0.01 ** 2) * (2 * vab + 0.03 ** 2)) / ((ma ** 2 + mb ** 2 + 0.01 ** 2) * (va + vb + 0.03 ** 2))).mean()
@@ -420,7 +508,7 @@ def main():
     ap.add_argument("--linear", action="store_true")
     ap.add_argument("--plain", action="store_true", help="plain 3DGS as in most programs: with opacity resets, without distances, and without the second half that prepares the capture for path tracing")
     ap.add_argument("--iterations", type=int, default=15000)
-    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: only for testing this program")
+    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: needs g++, and hours instead of minutes")
     args = ap.parse_args()
     if (args.dataset is None) == (args.photos is None):
         ap.error("give either DATASET or --photos")

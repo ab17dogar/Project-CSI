@@ -25,7 +25,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DRAYTRACER_BUILD_GUI=OFF && cmake --b
 
 **On a cluster**, the login node usually has no GPU, and conda would then install the version without one. Name the CUDA version that `nvidia-smi` shows on a GPU
 node: `CONDA_OVERRIDE_CUDA=13.1 conda env create -f environment-gpu.yml`. Run the steps below as separate jobs, with `--steps photos`, `--steps train` and
-`--steps report`: only `train` needs a GPU.
+`--steps report`: only `train` needs a GPU. Without one, `--device cpu` trains on the processor (`benchmarks/splat_cpu.cpp`, compiled with g++ when it is first used), in hours instead of minutes.
 
 A rehearsal, to see that all parts work before the long run:
 
