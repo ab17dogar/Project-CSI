@@ -97,6 +97,10 @@ def paint_segments(p, n, c, spacing, step=0.10, smooth=4, sigma=0.15, smallest=3
     return new[label]
 
 
+class no_surfaces(ValueError):
+    """The capture shows no flat surface that could serve as a probe."""
+
+
 def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3.0, most=900):
     """Tiles of roughly size x size on every segment, a random `most` of them.
     share: per Gaussian, the part of its pixels that clipped."""
@@ -128,6 +132,8 @@ def make_tiles(g, share, spacing, size=0.3, per_tile=4, seed=0, suspect_factor=3
         out["sus"].append(share[m].mean() > 0 or lum[m].mean() > limit)
         out["c"].append(p[m].mean(0))
         out["n"].append(normal)
+    if not out["r"]:
+        raise no_surfaces("the capture has no flat surface to use as a light probe")
     return tiles(np.concatenate(out["r"]).astype(np.float32), per_tile, np.array(out["L"]), np.array(out["s"]),
                  np.array(out["sus"]), np.array(out["c"]), np.array(out["n"]))
 

@@ -216,6 +216,7 @@ def draw_map(path, g, cameras, at, places, height):
                  color=ink)
     fig.tight_layout()
     fig.savefig(path)
+    plt.close(fig)
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
