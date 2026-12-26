@@ -12,7 +12,7 @@ Linux, or Windows inside WSL2 (`wsl --install`; NVIDIA's normal Windows driver i
 [conda or micromamba](https://conda-forge.org/download/). The environment downloads 2 to 4 GB and changes nothing outside itself.
 
 ```bash
-git clone -b claude/beautiful-hamilton-nvx670 https://github.com/ab17dogar/Project-CSI.git
+git clone -b beautiful-hamilton-nvx670 https://github.com/ab17dogar/Project-CSI.git
 ```
 
 ```bash
