@@ -4,20 +4,25 @@
     python3 benchmarks/capture_rooms.py room_lamps
     python3 benchmarks/overlap_study.py
     python3 benchmarks/overlap_study.py --look SCENE.xml ...   # only look at the lights of any capture
+    python3 benchmarks/overlap_study.py --densities            # only the densities below, for lamps made before
 
 Fusion covers a lamp with discs side by side. Training piles Gaussians up in
 the same place. Here only that differs: the lamps' discs are replaced by N
 Gaussians of about a lamp's size and of its radiance, on top of each other.
 Results: benchmarks/results/overlap (field_study.py), and lights.json there: how
-many light-sampled Gaussians the ray of a light sample meets.
+many light-sampled Gaussians the ray of a light sample meets. The densities of
+all directions across a lamp of 1000 Gaussians go to benchmarks/results/ray_densities.
 """
+import csv
 import json
+import math
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.special import erfc
 
 import common
 from capture_rooms import C0, OBJECT_CENTER, OBJECT_MATERIALS, OBJECTS, OUT, ROOMS, scene_xml
@@ -71,11 +76,49 @@ def look_at_lights(scene, rays=1000, seed=0):
     return {"per_ray": float(np.mean(met)), "useful": float(np.mean(useful)), "lit": int((power > 0).sum()), "gaussians": len(mean)}
 
 
+def direction_density(x, w, mean, whiten):
+    """Density of each direction w (k, 3) from x to a point drawn from each of the Gaussians (n, k), in closed form."""
+    a, b = np.einsum("nij,nj->ni", whiten, x - mean), np.einsum("nij,kj->nki", whiten, w)
+    beta = np.linalg.norm(b, axis=2)
+    t = -np.einsum("ni,nki->nk", a, b) / beta ** 2
+    d2 = ((a[:, None] + t[..., None] * b) ** 2).sum(2)
+    i0 = math.sqrt(math.pi / 2) * erfc(-beta * t / math.sqrt(2))
+    return (np.abs(np.linalg.det(whiten))[:, None] * np.exp(-d2 / 2) / ((2 * math.pi) ** 1.5 * beta)
+            * ((t ** 2 + 1 / beta ** 2) * i0 + t / beta * np.exp(-(beta * t) ** 2 / 2)))
+
+
+def ray_densities(n=1000, shown=40):
+    """Across the first lamp, seen from the objects: the density of light sampling for some single Gaussians and
+    for all together, and of BSDF sampling on a matte surface that faces the lamp."""
+    mean, axes, size, _, radiance, area = read_gaussians(OUT / "overlap" / f"lamps_{n}" / "hdr.xml")
+    power, x = area * np.maximum(0, radiance - (area * radiance).sum() / area.sum()), np.array(OBJECT_CENTER, float)
+    center, radius = np.array(LAMPS[0][0]), LAMPS[0][1]
+    lamp = (np.linalg.norm(mean - center, axis=1) < 3 * radius) & (radiance > 10)
+    to = (center - x) / np.linalg.norm(center - x)
+    side = np.cross(to, (0, 1, 0)) / np.linalg.norm(np.cross(to, (0, 1, 0)))
+    degrees = np.linspace(-6, 6, 121)
+    w = np.cos(np.radians(degrees))[:, None] * to + np.sin(np.radians(degrees))[:, None] * side
+    p = (power / power.sum())[lamp][:, None] * direction_density(x, w, mean[lamp], np.swapaxes(axes[lamp], 1, 2) / size[lamp][:, :, None])
+    bsdf = (w @ to) / math.pi
+    out = common.RESULTS_DIR / "ray_densities"
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / f"lamps_{n}.csv", "w", newline="") as f:
+        table = csv.writer(f)
+        table.writerow(["degrees", "bsdf", "all", *(f"gaussian_{i}" for i in range(shown))])
+        table.writerows([f"{v:.4g}" for v in row] for row in np.column_stack([degrees, bsdf, p.sum(0), p[:shown].T]))
+    (out / "summary.json").write_text(json.dumps({
+        "gaussians": int(lamp.sum()), "lamp_radius_degrees": math.degrees(radius / np.linalg.norm(center - x)),
+        "singles_below_bsdf_at_center": float((p[:, 60] < bsdf[60]).mean()), "all_over_bsdf_at_center": float(p[:, 60].sum() / bsdf[60])}, indent=2) + "\n")
+    print((out / "summary.json").read_text())
+
+
 def main():
     if sys.argv[1:2] == ["--look"]:
         for scene in sys.argv[2:]:
             print(scene, look_at_lights(scene), flush=True)
         return
+    if sys.argv[1:2] == ["--densities"]:
+        return ray_densities()
     raw = (OUT / "room_lamps" / "hdr.ply").read_bytes()
     start = raw.index(b"end_header\n") + 11
     header = raw[:start].decode()
@@ -101,6 +144,7 @@ def main():
                     "--white", "1", "--methods", "bsdf", "mis_power", "emitters", "comp_power", "mis_power_ray", "emitters_ray", "comp_power_ray"], check=True)
     lights = {s.parent.name: look_at_lights(s) for s in scenes}
     (common.RESULTS_DIR / "overlap" / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
+    ray_densities()
 
 
 if __name__ == "__main__":

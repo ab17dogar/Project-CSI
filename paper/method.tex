@@ -64,8 +64,15 @@ own light, as one does with a mesh of many small emitters. A light sample then e
 by the \emph{other} Gaussians in front of it, and on a BSDF ray every Gaussian gets its own weight,
 $p_b^2 / (p_b^2 + (P_i p_i)^2)$.
 
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{densities}
+\caption{Why one weight per Gaussian fails: densities of the directions from the objects across a lamp of $1000$ overlapping Gaussians.
+For \DensityBelow\% of them, the density of their own light samples at the center of the lamp is below that of BSDF sampling on a matte surface, so BSDF rays
+keep most of the weight. Together they are about \DensityRatio{} times above it.}
+\label{fig:densities}
+\end{figure}
 But a ray hits one emitter of a mesh and many Gaussians of a capture. If a lamp consists of $N$ Gaussians in the same
-place, each has about $1/N$ of the lamp's light samples. For large $N$ every $P_i p_i$ falls below $p_b$, and BSDF
+place, each has about $1/N$ of the lamp's light samples. For large $N$ every $P_i p_i$ falls below $p_b$ (Fig.~\ref{fig:densities}), and BSDF
 rays keep nearly all of the weight, although light samples cover the lamp as a whole. The estimator turns back into
 BSDF sampling, at a higher price.
 

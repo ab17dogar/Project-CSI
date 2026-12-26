@@ -76,7 +76,10 @@ change = {room[5:]: [round(k[room, f"kappa_{n}_ray"] / k[room, OURS], 2) for n i
 claim("kappa from 1 to 4 changes the error by less than a quarter, and 8 raises it by a third in Uplighter",
       all(0.75 < x < 1.25 for c in change.values() for x in c[:2]) and 1.28 < change["uplight"][2] < 1.39, change)
 
-print("--- overlapping Gaussians (Sec. 5.2)")
+print("--- overlapping Gaussians (Fig. 2, Sec. 5.2)")
+density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
+claim("lamp of 1000: nearly every single density is below that of BSDF sampling, all together are about 600 times above",
+      density["gaussians"] == 1000 and density["singles_below_bsdf_at_center"] > 0.95 and 550 < density["all_over_bsdf_at_center"] < 650, density)
 o, oseeds, met = m.sampling_rows("overlap"), m.seed_errors("overlap"), json.loads((m.RESULTS / "overlap" / "lights.json").read_text())
 steps = [f"lamps_{n}/hdr" for n in (10, 100, 1000)]
 v = versus("comp_power", scenes=steps, data=oseeds)

@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_rays,kappa_rays,overlap,noise_images,trained_rays,insertion,capture_planning} and writes
+Reads benchmarks/results/{rooms_rays,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,capture_planning} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them. The figure of the insertion needs captures/<room>/insertion/
 (benchmarks/insertion_study.py) and is skipped without it.
@@ -154,6 +154,33 @@ def fig_planning():
         fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.055, bottom + 0.325), ncols=len(handles),
                    frameon=False, fontsize=6.8, handlelength=2.2, columnspacing=1.6, borderpad=0)
     fig.savefig(FIG / "planning.png", dpi=220)
+
+
+def fig_densities():
+    """Why one weight per Gaussian fails: the densities of the directions across a lamp of 1000 Gaussians."""
+    d = np.genfromtxt(RESULTS / "ray_densities" / "lamps_1000.csv", delimiter=",", names=True)
+    radius = json.loads((RESULTS / "ray_densities" / "summary.json").read_text())["lamp_radius_degrees"]
+    fig, ax = plt.subplots(figsize=(3.4, 1.75))
+    for name in d.dtype.names[3:]:
+        ax.plot(d["degrees"], d[name], color=MUTED, lw=0.5, alpha=0.55, zorder=2)
+    ax.plot(d["degrees"], d["bsdf"], color=ORANGE, lw=1.8, zorder=3)
+    ax.plot(d["degrees"], d["all"], color=BLUE, lw=1.8, zorder=3)
+    ax.set_yscale("log")
+    ax.set_ylim(0.004, 700)
+    ax.set_xlim(-6, 10.6)
+    ax.set_xticks([-5, -2.5, 0, 2.5, 5], ["$-5$°", "$-2.5$°", "0°", "2.5°", "5°"])
+    ax.set_yticks([0.01, 1, 100], ["0.01", "1", "100"])
+    ax.minorticks_off()
+    ax.set_ylabel("density (1/sr)")
+    ax.set_xlabel("direction, from the center of the lamp", x=0.36)
+    ax.tick_params(length=0)
+    ax.grid(axis="y", color=GRID, lw=0.5)
+    ax.axvspan(-radius, radius, color=GRID, alpha=0.45, lw=0, zorder=0)
+    ax.text(0, 330, "lamp", ha="center", va="center", fontsize=6.5, color=INK_2)
+    for x, y, text in ((3.3, 45, "all 1000 Gaussians together"), (6.25, d["bsdf"][-1], "BSDF sampling"), (6.25, 0.022, "single Gaussians\n(40 of them)")):
+        ax.text(x, y, text, va="center", fontsize=6.8, color=INK, linespacing=1.05)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(FIG / "densities.pdf")
 
 
 def fig_noise():
@@ -344,6 +371,10 @@ def study_numbers():
     out |= {"Overlap" + n: two(ratio(thousand, a)) for n, a in (("Gaussian", "comp_power"), ("Power", "mis_power"), ("Emitters", "emitters"), ("Ray", ours))}
     out["OverlapSample"] = two(float(sampling_rows("overlap")[thousand, "comp_power"]["per_sample"]))
 
+    density = json.loads((RESULTS / "ray_densities" / "summary.json").read_text())
+    out["DensityBelow"] = f"{100 * density['singles_below_bsdf_at_center']:.0f}"
+    out["DensityRatio"] = f"{round(density['all_over_bsdf_at_center'], -2):.0f}"
+
     # Trained captures, one weight per Gaussian, and the same method in the fused captures.
     seeds = seed_errors()
     out |= {"Fused" + n: times(1 / ratio(s, "comp_power")) for n, s in (("Lamps", lamps), ("Window", window))}
@@ -365,6 +396,7 @@ def main():
     tex_tables()
     fig_sampling()
     fig_planning()
+    fig_densities()
     fig_noise()
     fig_insertion()
     info = [json.loads(f.read_text()) for f in sorted((RESULTS / "light_trained").glob("*_training.json"))]

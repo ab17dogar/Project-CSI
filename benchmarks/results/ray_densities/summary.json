@@ -1,0 +1,6 @@
+{
+  "gaussians": 1000,
+  "lamp_radius_degrees": 2.360831466294036,
+  "singles_below_bsdf_at_center": 0.979,
+  "all_over_bsdf_at_center": 617.5044722716586
+}
