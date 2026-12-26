@@ -856,7 +856,10 @@ TEST(gaussian_light_tree_mis_is_consistent_across_points) {
     }
     expected[s] *= rho / PI;
   }
-  for (LightStrategy st : {LightStrategy::MIS, LightStrategy::NEE}) {
+  using unit = gaussian_field::mis_unit;
+  for (const auto &[u, st] : {std::pair{unit::gaussian, LightStrategy::MIS}, std::pair{unit::gaussian, LightStrategy::NEE},
+                              std::pair{unit::ray, LightStrategy::MIS}, std::pair{unit::ray, LightStrategy::NEE}}) {
+    f->set_mis_unit(u);
     path_tracer_settings ps;
     ps.max_depth = 1;
     ps.strategy = st;
@@ -873,7 +876,7 @@ TEST(gaussian_light_tree_mis_is_consistent_across_points) {
     for (int s = 0; s < 2; ++s) {
       const double se = std::sqrt(m2[s] / (n - 1) / n);
       CHECK_NEAR(mean[s], expected[s], 4.5 * se + 2e-4 * expected[s],
-                 "point " << s << " [" << th::strategy_name(st) << "]");
+                 "point " << s << " [" << th::strategy_name(st) << "], one weight per " << (u == unit::ray ? "ray" : "Gaussian"));
     }
   }
 }

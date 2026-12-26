@@ -23,7 +23,9 @@ is known. Each room is captured eight ways:
 The report step asks light_report.py about a white cube at three places, with
 and without a sheet of paper, and compares with the path-traced truth.
 Results: benchmarks/results/light_trained/<room>.csv, the training's own numbers and
-a picture of photos (above) and capture (below) next to it. Finished steps are kept, so
+a picture of photos (above) and capture (below) next to it. The noise step compares
+ways to sample the light (field_study.py) in the captures of the whole room and looks at
+the lights themselves; results: benchmarks/results/trained_rays. Finished steps are kept, so
 an interrupted run continues where it stopped; --folder NAME starts afresh in
 captures/<room>/NAME and benchmarks/results/light_NAME, for a rehearsal for example.
 """
@@ -245,6 +247,10 @@ def noise_study(room, args):
             scenes.append(str(xml))
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "10", "--seeds", "10",
                     "--ref-time", "600", "--name", f"{args.folder}_rays/{room}"], check=True)
+    from overlap_study import look_at_lights
+    lights = {Path(x).parent.name: look_at_lights(x) for x in scenes}
+    print(f"{room}: light samples: {lights}", flush=True)
+    (common.RESULTS_DIR / f"{args.folder}_rays" / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
 STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study}

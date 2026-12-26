@@ -150,10 +150,11 @@ public:
    *             with a small share of the light samples each of them looks
    *             badly covered, and BSDF rays keep nearly all of the weight,
    *             though the light samples cover the lamp as a whole.
-   *   ray       the field is one light: a light sample is a direction with
-   *             the density of all Gaussians that could have produced it,
-   *             sum_i P_i p_i(w), and brings back everything the field emits
-   *             along it. BSDF rays are weighted as a whole.
+   *   ray       the Gaussians that light sampling covers are one light: a
+   *             light sample is a direction with the density of all Gaussians
+   *             that could have produced it, sum_i P_i p_i(w), and brings back
+   *             what they all emit along it. On a BSDF ray their light gets
+   *             one weight with the same density. The others keep weight 1.
    * Both are unbiased.
    */
   enum class mis_unit { gaussian, ray };
@@ -161,9 +162,12 @@ public:
   mis_unit mis_unit_mode() const { return mis_unit_; }
   // sum_i P_i p_i(w): the density of a light sample's direction w from x
   // (receiver normal n, or zero), over the Gaussians light sampling covers.
-  double direction_pdf(const point3 &x, const vec3 &w, const vec3 &n = vec3(0, 0, 0)) const;
-  // What the field emits along the ray of such a light sample: exact, or one
-  // stochastic hit if bounce rays and shadow rays are stochastic.
+  // reach: distances to the nearest and the farthest of them.
+  double direction_pdf(const point3 &x, const vec3 &w, const vec3 &n = vec3(0, 0, 0),
+                       double *reach = nullptr) const;
+  // What the Gaussians that light sampling covers emit along the ray of such a
+  // light sample, through everything in front of them: exact, or one stochastic
+  // hit if bounce rays and shadow rays are stochastic.
   void trace_light_sample(const ray &r, double t_min, double t_max, color &radiance) const;
 
   // Baselines: Gaussians dimmer than this emit nothing toward other
@@ -214,8 +218,9 @@ public:
    * li = alpha_i c_i (the term's radiance without the transmittance in
    * front of it), pdf = P_i p_i(wi) and field_index. False if the sampled
    * direction meets the Gaussian behind x or below the 1/255 cut-off.
-   * With mis_unit::ray the pdf is direction_pdf(x, wi, n), li is not set and
-   * whole_ray is true.
+   * With mis_unit::ray the sample is only the direction and whole_ray is
+   * true: li is not set, and its density is direction_pdf(x, wi, n), which is
+   * left to the caller, as many samples turn out not to count.
    */
   // n: the receiver's normal, for the light hierarchy's horizon bound (zero
   // if the receiver transmits or has none).
@@ -279,6 +284,17 @@ private:
     int count; // 0 for inner nodes
   };
 
+  // What a ray needs of a Gaussian to find it, in one cache line. Kept in the
+  // order of a tree's leaves.
+  struct alignas(64) slim {
+    float mean[3];
+    float whiten[9];
+    float opacity;
+    float cut; // squared distance beyond which alpha < 1/255 (rounded up)
+    int index;
+  };
+  std::vector<slim> slim_copies(const std::vector<int> &order) const;
+
   void to_local(const ray &r, point3 &o, vec3 &d) const;
   point3 point_to_local(const point3 &x) const;
   vec3 normal_to_local(const vec3 &n) const;
@@ -298,7 +314,7 @@ private:
                std::vector<hit> &out) const;
   // The same for any tree over Gaussians: found(t, alpha, |M d|^2, index).
   template <class F>
-  void visit(const std::vector<node> &nodes, const std::vector<int> &order, const point3 &o,
+  void visit(const std::vector<node> &nodes, const std::vector<slim> &leaves, const point3 &o,
              const vec3 &d, double t_min, double t_max, F &&found) const;
   // Builds a tree over `order` into `nodes`. weight: per-Gaussian cost weight
   // of the binned build (null: every Gaussian counts 1).
@@ -317,11 +333,16 @@ private:
     return transfer_ == transfer::linear && gain_ == 1.0 ? stored : to_radiance(stored);
   }
   double nee_radiance(double lum) const;
+  bool covered(int i) const { return g_power_[static_cast<size_t>(i)] > 0.0; }
+  // The weight of the covered Gaussians' light on a BSDF ray (mis_unit::ray),
+  // direction_pdf given.
+  static double ray_weight(const mis_context &mis, double direction_pdf);
 
   std::vector<gaussian> g_;
   std::vector<float> box_lo_, box_hi_; // per Gaussian, local frame
   std::vector<node> nodes_;
   std::vector<int> order_;
+  std::vector<slim> leaves_; // in the order of order_
   int degree_ = 0;
   evaluation evaluation_ = evaluation::exact;
   mis_unit mis_unit_ = mis_unit::gaussian;
@@ -334,6 +355,7 @@ private:
   sampling::distribution1d select_;
   std::vector<node> light_nodes_;
   std::vector<int> light_order_;
+  std::vector<slim> light_leaves_; // in the order of light_order_
   tree_build tree_build_ = tree_build::median;
   double compensation_ = 0.0, threshold_ = 0.0, mean_radiance_ = 0.0;
   std::vector<float> g_keep_; // max(0, L - kappa Lbar) / L, 0 below the threshold

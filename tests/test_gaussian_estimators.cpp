@@ -219,9 +219,10 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
         if (!f->sample_emission(x, n, random_double(), u, ls))
           continue;
         CHECK(ls.whole_ray, "the sample stands for a whole ray");
-        CHECK_NEAR(ls.pdf, f->direction_pdf(x, ls.wi, n), 1e-9 * ls.pdf, "reported density");
-        CHECK(ls.pdf >= f->emission_pdf(ls.field_index, x, ls.wi, n) * (1 - 1e-9),
-              "all Gaussians on the ray count: " << ls.pdf << " against " << f->emission_pdf(ls.field_index, x, ls.wi, n) << " of Gaussian " << ls.field_index << " alone");
+        double reach[2];
+        const double all = f->direction_pdf(x, ls.wi, n, reach), one = f->emission_pdf(ls.field_index, x, ls.wi, n);
+        CHECK(all >= one * (1 - 1e-9), "all Gaussians on the ray count: " << all << " against " << one << " of Gaussian " << ls.field_index);
+        CHECK(reach[0] <= ls.dist * (1 + 1e-9) && ls.dist <= reach[1] * (1 + 1e-9), "the sampled one is within reach");
         if (tf::current_test_failed())
           return;
         const int a = std::min(nt - 1, static_cast<int>(std::acos(std::min(1.0, std::max(-1.0, ls.wi.y()))) / PI * nt));
@@ -252,10 +253,10 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
     }
 }
 
-// A lamp made of many overlapping Gaussians, as training makes them, partly
-// behind a dark plate and next to a second one that hides more of them. With
-// one weight per Gaussian, light sampling barely helps; with one per ray it
-// does. All agree on the light.
+// A lamp made of many overlapping Gaussians, as training makes them, cut
+// through by a dark plate, so that rays end on it with lights before and
+// behind; the plate hides 200 more. With one weight per Gaussian, light
+// sampling barely helps; with one per ray it does. All agree on the light.
 TEST(field_ray_weights_survive_overlapping_lamps) {
   seed_thread_rng(9, 4);
   auto f = std::make_shared<gaussian_field>();
@@ -271,7 +272,7 @@ TEST(field_ray_weights_survive_overlapping_lamps) {
   auto dark = std::make_shared<lambertian>(color(0, 0, 0));
   auto w = th::make_world(1);
   w->objects.push_back(floor_quad(0.6));
-  w->objects.push_back(std::make_shared<quad>(point3(0.29, 1.3, -1), vec3(0, 0, 2), vec3(2, 0, 0), dark)); // cuts through the light of the first
+  w->objects.push_back(std::make_shared<quad>(point3(0.29, 1.59, -1), vec3(0, 0, 2), vec3(2, 0, 0), dark));
   w->field = f;
   w->prepare();
   path_tracer_settings ps;
@@ -296,6 +297,38 @@ TEST(field_ray_weights_survive_overlapping_lamps) {
   }
   // BSDF sampling had four times the samples.
   CHECK(each.std_error.x() > 0.7 * 2 * bsdf.std_error.x(), "per Gaussian, light sampling barely helps here");
+}
+
+// A large glowing cloud with a plate through its middle: rays that end on the
+// plate have met half of the Gaussians that light samples in the same
+// direction are drawn from. The others count in the weight all the same.
+TEST(field_ray_weights_count_lights_behind_a_surface) {
+  seed_thread_rng(12, 8);
+  auto f = std::make_shared<gaussian_field>();
+  for (int i = 0; i < 12; ++i)
+    f->add(vec3(random_double(-0.2, 0.2), 1.0 + random_double(-0.15, 0.15), random_double(-0.2, 0.2)),
+           vec3(random_double(0.25, 0.4), random_double(0.25, 0.4), random_double(0.25, 0.4)), kIdentity,
+           random_double(0.2, 0.5), constant_sh(color(2, 3, 4)).data(), 0);
+  f->build();
+  auto w = th::make_world(1);
+  w->objects.push_back(floor_quad(0.6));
+  w->objects.push_back(std::make_shared<quad>(point3(-0.2, 1.0, -3), vec3(0, 0, 6), vec3(6, 0, 0),
+                                              std::make_shared<lambertian>(color(0, 0, 0))));
+  w->field = f;
+  w->prepare();
+  path_tracer_settings ps;
+  ps.max_depth = 1;
+  ps.strategy = LightStrategy::BSDF;
+  const th::estimate bsdf = th::estimate_radiance(*w, kDown, ps, 300000);
+  f->set_mis_unit(unit::ray);
+  for (LightStrategy st : {LightStrategy::MIS, LightStrategy::NEE})
+    for (eval e : {eval::exact, eval::stochastic}) {
+      f->set_evaluation(e);
+      ps.strategy = st;
+      const th::estimate whole = th::estimate_radiance(*w, kDown, ps, 300000);
+      CHECK_NEAR(whole.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(whole.std_error.x(), bsdf.std_error.x()),
+                 "one weight per ray [" << th::strategy_name(st) << "]");
+    }
 }
 
 // Coverage: selection probabilities sum to 1 over the covered Gaussians, are

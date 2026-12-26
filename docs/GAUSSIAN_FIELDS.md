@@ -268,12 +268,12 @@ minimize power times area. The acceleration structure itself now uses a binned S
 Gaussian is its own light, weighted with its own density P_i p_i(w). That fails where many
 Gaussians overlap, as they do in trained captures: each has a small share of the light
 samples, so each alone looks badly covered and BSDF rays keep nearly all of the weight,
-although the light samples cover the lamp as a whole. With `ray` the field is one light. A
-light sample is a direction, its density is the sum of P_i p_i(w) over *all* covered
-Gaussians on the ray (occluded ones included, since samples are drawn from them too), and it
-brings back everything the field emits along the ray up to the next surface. BSDF rays get
-one weight with the same density. Both are unbiased. `benchmarks/overlap_study.py` shows the
-difference.
+although the light samples cover the lamp as a whole. With `ray` the covered Gaussians are
+one light. A light sample is a direction, its density is the sum of P_i p_i(w) over *all*
+covered Gaussians on the ray (occluded ones included, since samples are drawn from them
+too), and it brings back what they all emit along the ray up to the next surface. On a BSDF
+ray their light gets one weight with the same density; the light of the others keeps weight
+1. Both are unbiased. `benchmarks/overlap_study.py` shows the difference.
 
 **Evaluation of bounce and shadow rays** (`--field-eval`): `exact`; `single` (one
 Gaussian, drawn by contribution, stands for the ray's sum, so one MIS weight per ray);
@@ -366,7 +366,8 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 | `field_stochastic_hits_follow_compositing_weights` | stochastic transparency stops at Gaussian i with probability T_i alpha_i; exclusion |
 | `field_estimators_are_unbiased` | 19 combinations of evaluation, selection, tree build, compensation, threshold and unit of the MIS weights, under each strategy, against quadrature |
 | `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; power and tree selection, with and without compensation |
-| `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians, half behind a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
+| `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians cut by a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
+| `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
 | `field_receivers_measure_irradiance` | closed-form irradiance of a captured floor, and its shadow |
@@ -374,7 +375,14 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 
 Seven injected bugs (farthest hit wins, a wrong single-sample weight, no MIS weight,
 exclusion ignored, a positive probability for uncovered Gaussians, compensation applied
-to the coverage only, a baseline's field still seen by bounce rays) are all caught.
+to the coverage only, a baseline's field still seen by bounce rays) are all caught. So are
+14 in the ray weights: far, occluded or hidden Gaussians left out of the density on either
+side, only the sampled one counted, the choice of the field or the receiver's normal
+forgotten, light samples that look through surfaces or through Gaussians or stop too early,
+dim light weighted on BSDF rays or brought back by light samples, swapped weights, light
+counted twice without MIS, stale branch probabilities, a density integral cut off too early.
+Three of them first slipped through; the last two tests above, and the across-points test
+below with ray weights, were written or sharpened for them.
 
 `tests/test_gaussians.cpp`:
 

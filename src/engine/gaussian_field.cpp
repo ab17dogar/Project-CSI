@@ -346,7 +346,22 @@ void gaussian_field::build() {
   if (!g_.empty())
     build_node(nodes_, order_, box_lo_, box_hi_, nullptr, false, 0,
                static_cast<int>(g_.size()), 0);
+  leaves_ = slim_copies(order_);
   build_lights();
+}
+
+std::vector<gaussian_field::slim> gaussian_field::slim_copies(const std::vector<int> &order) const {
+  std::vector<slim> out(order.size());
+  for (size_t k = 0; k < order.size(); ++k) {
+    const gaussian &g = g_[static_cast<size_t>(order[k])];
+    slim &s = out[k];
+    std::copy(g.mean, g.mean + 3, s.mean);
+    std::copy(g.whiten, g.whiten + 9, s.whiten);
+    s.opacity = g.opacity;
+    s.cut = static_cast<float>(2.0 * std::log(g.opacity / kMinAlpha) * (1.0 + 1e-6) + 1e-6);
+    s.index = order[k];
+  }
+  return out;
 }
 
 void gaussian_field::set_light_coverage(double compensation, double threshold) {
@@ -433,6 +448,7 @@ void gaussian_field::build_lights() {
   if (!light_order_.empty())
     build_node(light_nodes_, light_order_, box_lo_, box_hi_, &power,
                tree_build_ == tree_build::median, 0, static_cast<int>(light_order_.size()), 0);
+  light_leaves_ = slim_copies(light_order_);
   g_power_ = power;
   node_power_.assign(light_nodes_.size(), 0.0);
   parent_.assign(light_nodes_.size(), -1);
@@ -938,21 +954,17 @@ bool gaussian_field::sample_emission(const point3 &x, const vec3 &n, double u_se
   out.is_delta = false;
   out.field_index = static_cast<int>(i);
   out.whole_ray = mis_unit_ == mis_unit::ray;
-  if (out.whole_ray) {
-    // The sampled Gaussian is one of the sum (but for round-off at the edge
-    // of its box).
-    out.li = color(1, 1, 1);
-    out.pdf = direction_pdf(x, w, n);
-    if (!(out.pdf > 0.0))
-      out.pdf = pdf;
-  } else {
-    out.li = alpha * radiance_of(g, d);
-    out.pdf = pdf;
-  }
+  out.li = out.whole_ray ? color(1, 1, 1) : alpha * radiance_of(g, d);
+  out.pdf = pdf;
   return true;
 }
 
-double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 &n) const {
+double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 &n,
+                                     double *reach) const {
+  if (reach) {
+    reach[0] = INF;
+    reach[1] = 0.0;
+  }
   if (light_nodes_.empty() || !(total_power_ > 0.0))
     return 0.0;
   point3 o;
@@ -964,10 +976,14 @@ double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 
     memo_begin();
   // Occluded Gaussians count too: light samples are drawn from them as well.
   double sum = 0.0;
-  visit(light_nodes_, light_order_, o, d, 0.0, INF, [&](double t, double alpha, double dd, int i) {
+  visit(light_nodes_, light_leaves_, o, d, 0.0, INF, [&](double t, double alpha, double dd, int i) {
     const size_t k = static_cast<size_t>(i);
     sum += select_pmf_local(i, o, nl, true) *
            line_density(g_det_[k], alpha / g_[k].opacity, dd / (len * len), t * len);
+    if (reach) {
+      reach[0] = std::min(reach[0], t);
+      reach[1] = std::max(reach[1], t);
+    }
   });
   return sum;
 }
@@ -1100,7 +1116,7 @@ int gaussian_field::build_node(std::vector<node> &nodes, std::vector<int> &order
 }
 
 template <class F>
-void gaussian_field::visit(const std::vector<node> &nodes, const std::vector<int> &order,
+void gaussian_field::visit(const std::vector<node> &nodes, const std::vector<slim> &leaves,
                            const point3 &o, const vec3 &d, double t_min, double t_max,
                            F &&found) const {
   if (nodes.empty())
@@ -1134,8 +1150,7 @@ void gaussian_field::visit(const std::vector<node> &nodes, const std::vector<int
       continue;
     }
     for (int i = n.first; i < n.first + n.count; ++i) {
-      const int gi = order[static_cast<size_t>(i)];
-      const gaussian &g = g_[static_cast<size_t>(gi)];
+      const slim &g = leaves[static_cast<size_t>(i)];
       const double rel[3] = {o.x() - g.mean[0], o.y() - g.mean[1], o.z() - g.mean[2]};
       double ol[3], dl[3];
       for (int r = 0; r < 3; ++r) {
@@ -1149,9 +1164,12 @@ void gaussian_field::visit(const std::vector<node> &nodes, const std::vector<int
       if (!(t > t_min && t < t_max))
         continue;
       const double p0 = ol[0] + t * dl[0], p1 = ol[1] + t * dl[1], p2 = ol[2] + t * dl[2];
-      const double alpha = g.opacity * std::exp(-0.5 * (p0 * p0 + p1 * p1 + p2 * p2));
+      const double d2 = p0 * p0 + p1 * p1 + p2 * p2;
+      if (d2 > g.cut)
+        continue;
+      const double alpha = g.opacity * std::exp(-0.5 * d2);
       if (alpha >= kMinAlpha)
-        found(t, alpha, dd, gi);
+        found(t, alpha, dd, g.index);
     }
   }
 }
@@ -1159,7 +1177,7 @@ void gaussian_field::visit(const std::vector<node> &nodes, const std::vector<int
 void gaussian_field::collect(const point3 &o, const vec3 &d, double t_min, double t_max,
                              std::vector<hit> &out) const {
   out.clear();
-  visit(nodes_, order_, o, d, t_min, t_max,
+  visit(nodes_, leaves_, o, d, t_min, t_max,
         [&](double t, double alpha, double, int i) { out.push_back(hit{t, alpha, i}); });
 }
 
@@ -1186,6 +1204,34 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
   }
   radiance = color(0, 0, 0);
   double T = 1.0;
+  if (mis && mis_unit_ == mis_unit::ray) {
+    // One weight for all covered Gaussians on the ray, if there are any.
+    color lights(0, 0, 0);
+    double pdf = 0.0;
+    const auto density = [&](int i) {
+      return select_pmf_local(i, mis_o, mis_n, true) *
+             direction_pdf_local(g_[static_cast<size_t>(i)], mis_o, mis_w);
+    };
+    for (const hit &h : hits) {
+      const color c = T * h.alpha * radiance_of(g_[static_cast<size_t>(h.index)], d);
+      if (covered(h.index)) {
+        lights += c;
+        pdf += density(h.index);
+      } else {
+        radiance += c;
+      }
+      T *= 1.0 - h.alpha;
+    }
+    if (!is_black(lights)) {
+      // Those behind the surface the ray ends on count too.
+      if (t_max < INF)
+        visit(light_nodes_, light_leaves_, o, d, t_max, INF,
+              [&](double, double, double, int i) { pdf += density(i); });
+      radiance += ray_weight(*mis, pdf) * lights;
+    }
+    transmittance = T;
+    return;
+  }
   for (const hit &h : hits) {
     const gaussian &g = g_[static_cast<size_t>(h.index)];
     double w = 1.0;
@@ -1297,10 +1343,9 @@ int gaussian_field::sample_hit(const ray &r, double t_min, double t_max, double 
       continue;
     }
     for (int i = n.first; i < n.first + n.count; ++i) {
-      const int gi = order_[static_cast<size_t>(i)];
-      if (gi == exclude)
+      const slim &g = leaves_[static_cast<size_t>(i)];
+      if (g.index == exclude)
         continue;
-      const gaussian &g = g_[static_cast<size_t>(gi)];
       const double rel[3] = {o.x() - g.mean[0], o.y() - g.mean[1], o.z() - g.mean[2]};
       double ol[3], dl[3];
       for (int k = 0; k < 3; ++k) {
@@ -1314,10 +1359,13 @@ int gaussian_field::sample_hit(const ray &r, double t_min, double t_max, double 
       if (!(t > t_min && t < best))
         continue;
       const double p0 = ol[0] + t * dl[0], p1 = ol[1] + t * dl[1], p2 = ol[2] + t * dl[2];
-      const double alpha = g.opacity * std::exp(-0.5 * (p0 * p0 + p1 * p1 + p2 * p2));
+      const double d2 = p0 * p0 + p1 * p1 + p2 * p2;
+      if (d2 > g.cut)
+        continue;
+      const double alpha = g.opacity * std::exp(-0.5 * d2);
       if (alpha >= kMinAlpha && random_double() < alpha) {
         best = t;
-        chosen = gi;
+        chosen = g.index;
       }
     }
   }
@@ -1387,7 +1435,10 @@ void gaussian_field::trace_bounce(const ray &r, double t_min, double t_max, colo
   if (chosen < 0 || !emits(chosen))
     return;
   const gaussian &g = g_[static_cast<size_t>(chosen)];
-  if (mis) {
+  if (mis && mis_unit_ == mis_unit::ray) {
+    if (covered(chosen))
+      weight *= ray_weight(*mis, direction_pdf(mis->origin, r.direction(), mis->normal));
+  } else if (mis) {
     point3 mis_o;
     vec3 unused;
     to_local(ray(mis->origin, r.direction()), mis_o, unused);
@@ -1403,13 +1454,40 @@ void gaussian_field::trace_bounce(const ray &r, double t_min, double t_max, colo
     radiance = weight * radiance_of(g, d);
 }
 
+double gaussian_field::ray_weight(const mis_context &mis, double direction_pdf) {
+  const double light_pdf = mis.light_pmf * direction_pdf;
+  if (!(light_pdf > 0.0))
+    return 1.0;
+  return mis.nee_only ? 0.0 : sampling::power_heuristic(mis.bsdf_pdf, light_pdf);
+}
+
 void gaussian_field::trace_light_sample(const ray &r, double t_min, double t_max,
                                         color &radiance) const {
-  double unused;
-  if (evaluation_ == evaluation::stochastic || bounce_threshold_ > 0.0)
-    trace_bounce(r, t_min, t_max, radiance, unused, nullptr);
-  else
-    trace(r, t_min, t_max, radiance, unused);
+  static thread_local std::vector<hit> hits;
+  radiance = color(0, 0, 0);
+  point3 o;
+  vec3 d;
+  to_local(r, o, d);
+  auto emits = [&](int i) {
+    return covered(i) && !(g_lum_dc_[static_cast<size_t>(i)] < bounce_threshold_);
+  };
+  if (evaluation_ == evaluation::stochastic) {
+    double t;
+    const int i = sample_hit(r, t_min, t_max, t);
+    if (i >= 0 && emits(i))
+      radiance = radiance_of(g_[static_cast<size_t>(i)], d);
+    return;
+  }
+  collect(o, d, t_min, t_max, hits);
+  std::sort(hits.begin(), hits.end(), [](const hit &a, const hit &b) {
+    return a.t < b.t || (a.t == b.t && a.index < b.index);
+  });
+  double T = 1.0;
+  for (const hit &h : hits) {
+    if (emits(h.index))
+      radiance += T * h.alpha * radiance_of(g_[static_cast<size_t>(h.index)], d);
+    T *= 1.0 - h.alpha;
+  }
 }
 
 vec3 gaussian_field::surface_normal(int i, double *thickness) const {
