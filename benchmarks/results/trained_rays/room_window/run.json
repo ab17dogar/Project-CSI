@@ -1,0 +1,106 @@
+{
+  "scenes": [
+    "captures/room_window/trained/complete-hdr/room_window_complete-hdr.xml",
+    "captures/room_window/trained/complete/room_window_complete.xml",
+    "captures/room_window/trained/complete-plain/room_window_complete-plain.xml"
+  ],
+  "time": 10.0,
+  "seeds": 10,
+  "ref_time": 600.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "bsdf_sto": [
+      "--integrator",
+      "bsdf",
+      "--field-eval",
+      "stochastic"
+    ],
+    "mis_power": [],
+    "mis_tree": [
+      "--field-sampler",
+      "tree"
+    ],
+    "emitters": [
+      "--field-nee-threshold",
+      "WHITE"
+    ],
+    "comp_power": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost"
+    ],
+    "comp_tree": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "mis_power_ray": [
+      "--field-mis",
+      "ray"
+    ],
+    "mis_tree_ray": [
+      "--field-sampler",
+      "tree",
+      "--field-mis",
+      "ray"
+    ],
+    "emitters_ray": [
+      "--field-nee-threshold",
+      "WHITE",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_power_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_tree_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_power_ray_sto": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-eval",
+      "stochastic"
+    ],
+    "comp_power_ray_hybrid": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-eval",
+      "hybrid"
+    ]
+  },
+  "machine": {
+    "cpu": "AMD EPYC 9554 64-Core Processor",
+    "logical_cores": 16,
+    "system": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "f39cfa2"
+}
