@@ -14,8 +14,9 @@ which are not committed (`benchmarks/capture_rooms.py`, then
 
 ## Before submission
 
-- [ ] **Trained captures.** All results are on synthetic, unoptimized captures. This decides
-      whether the paper stands ([../docs/CAPTURES.md](../docs/CAPTURES.md)).
+- [ ] **Trained captures.** The captures are trained and described in Sec. "Trained captures"; the equal-time study of them is running
+      (`trained_rooms.py --steps noise`, results in `benchmarks/results/trained_sampling`). `make_figures.py` then writes `tables/trained.tex` and
+      prints the numbers for the text. This decides whether the paper stands. After that, a real room.
 - [ ] **Read the 2025-26 papers in full.** Entries marked "abstract only" in
       `references.bib` were read through search summaries. Complete their author lists,
       check every sentence about them, drop the notes.

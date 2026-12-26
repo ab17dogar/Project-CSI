@@ -7,8 +7,7 @@ small lamps (\emph{Lamps}), six ceiling panels (\emph{Panels}), a window
 (\emph{Uplighter}), and a uniformly glowing ceiling (\emph{Glow}), a control in which
 light sampling should not help. An HDR version keeps radiance; a clipped version
 saturates every view at 1 after exposing for the walls, as photographs do.
-\todo{Repeat on captures trained by 3DGS optimization. Until then every result
-here is on idealized captures.} Three objects (rough plastic, clay, rough metal) stand on a table.
+These captures are idealized; Sec.~\ref{sec:trained} repeats the main comparison on trained ones. Three objects (rough plastic, clay, rough metal) stand on a table.
 
 \paragraph*{Protocol.}
 All methods run in the same CPU renderer. We report relMSE~\cite{Rousselle2011} on
@@ -96,6 +95,14 @@ Stochastic transparency suffers most. Lamps consist of overlapping Gaussians, so
 the transmittance of a shadow ray to one of them is fractional, and replacing it by $0$ or
 $1$ adds variance to the brightest samples. We expect the trade-off to differ on GPUs,
 where sorting is relatively more expensive.
+
+\subsection{Trained captures}\label{sec:trained}
+The captures above were fused, not trained. We therefore train captures of \emph{Lamps} and \emph{Window} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
+photos of the whole room ($640\times480$, $64$ samples per pixel), and insert the same objects. \emph{Plain 3DGS} is what most programs produce. For \emph{ordinary} and
+\emph{HDR} photos the second half of the training evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does, and uses sparse distances. HDR photos are
+compared on a logarithmic scale, while light is blended linearly. Path traced, all six captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
+error of \TrPixelError\% per pixel.
+\todo{Table and findings: the equal-time study of these six captures (10 seeds, 20\,s each) is running; results in benchmarks/results/trained\_sampling.}
 
 \subsection{Where insertion error comes from}
 \begin{table*}[t]\centering\footnotesize

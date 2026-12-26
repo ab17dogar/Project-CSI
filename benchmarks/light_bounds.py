@@ -347,15 +347,20 @@ class consistent_light:
             cost[len(cost) - len(edges[2]):] = edges[2]
         h.changeObjectiveSense(highspy.ObjSense.kMinimize if sign < 0 else highspy.ObjSense.kMaximize)
         h.changeColsCost(len(cost), np.arange(len(cost), dtype=np.int32), cost)
-        h.run()
+
+        def attempt(seconds):  # the solver's clock runs on from one solve to the next
+            h.setOptionValue("time_limit", h.getRunTime() + seconds)
+            h.run()
+
+        attempt(60)
         done = (highspy.HighsModelStatus.kOptimal, highspy.HighsModelStatus.kInfeasible)
         for solver, presolve in (("simplex", "choose"), ("simplex", "off"), ("ipm", "choose")):
             if h.getModelStatus() in done:
                 break
-            h.clearSolver()  # from scratch: a warm start can get stuck
+            h.clearSolver()  # from scratch: the simplex method can get stuck, for hours if it may
             h.setOptionValue("solver", solver)
             h.setOptionValue("presolve", presolve)
-            h.run()
+            attempt(60 if solver == "simplex" else 600)
         if h.getModelStatus() not in done:
             if must:
                 raise RuntimeError(f"linear program: {h.getModelStatus()}")

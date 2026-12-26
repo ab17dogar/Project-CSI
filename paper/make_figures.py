@@ -194,6 +194,41 @@ def tex_tables():
     (TAB / "insertion.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
+TRAINED = {"complete-hdr": "HDR", "complete": "ordinary", "complete-plain": "plain 3DGS"}
+
+
+def trained_rows(folder="trained_sampling"):
+    """(room, capture, method): row, for the captures trained by 3DGS (trained_rooms.py --steps noise)."""
+    out = {}
+    for f in sorted((RESULTS / folder).glob("*/table.csv")):
+        for r in csv.DictReader(open(f)):
+            out[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
+    return out
+
+
+def trained_table(rows):
+    """The main comparison again, in trained captures, and the numbers for the text."""
+    rooms = [r for r in ROOMS if any(k[0] == r for k in rows)]
+    scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
+    best = {s: min(float(rows[(*s, m)]["ratio"]) for m in METHODS) for s in scenes}
+    lines = [r"\begin{tabular}{l" + "r" * len(scenes) + "}", r"\toprule",
+             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
+             " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule"]
+    for m, label in METHODS.items():
+        cells = []
+        for s in scenes:
+            v, lo = float(rows[(*s, m)]["ratio"]), float(rows[(*s, m)]["lo"])
+            txt = f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
+            cells.append(rf"\textbf{{{txt}}}" if lo <= best[s] else txt)
+        lines.append(label.replace("(ours)", r"\emph{(ours)}") + " & " + " & ".join(cells) + r" \\")
+    (TAB / "trained.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+    print("trained captures, error of each method relative to BSDF sampling [95%]:")
+    for s in scenes:
+        print("  ", *s, "  ".join(f"{m} {float(rows[(*s, m)]['ratio']):.2f} [{float(rows[(*s, m)]['lo']):.2f}, {float(rows[(*s, m)]['hi']):.2f}]" for m in METHODS if m != "bsdf"))
+        for other in ("mis_power", "emitters", "mis_tree"):
+            print(f"      compensated against {other}: {float(rows[(*s, 'comp_power')]['relmse']) / float(rows[(*s, other)]['relmse']):.2f}")
+
+
 def main():
     FIG.mkdir(exist_ok=True)
     TAB.mkdir(exist_ok=True)
@@ -201,6 +236,15 @@ def main():
     fig_sampling()
     fig_planning()
     fig_insertion()
+    info = [json.loads(f.read_text()) for f in sorted((RESULTS / "light_trained").glob("*_training.json"))]
+    info = [d[c] for d in info for c in TRAINED]
+    light = [d["traced"]["mean"] for d in info]
+    (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {
+        "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
+        "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
+        "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
+    if rows := trained_rows():
+        trained_table(rows)
     print("wrote", FIG, "and", TAB)
 
 
