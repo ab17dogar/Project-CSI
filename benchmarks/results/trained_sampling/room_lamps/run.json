@@ -1,0 +1,148 @@
+{
+  "scenes": [
+    "captures/room_lamps/trained/complete/room_lamps_complete.xml",
+    "captures/room_lamps/trained/complete-hdr/room_lamps_complete-hdr.xml",
+    "captures/room_lamps/trained/complete-plain/room_lamps_complete-plain.xml"
+  ],
+  "time": 20.0,
+  "seeds": 10,
+  "ref_time": 600.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "mis_power": [],
+    "mis_tree": [
+      "--field-sampler",
+      "tree"
+    ],
+    "mis_tree_cost": [
+      "--field-sampler",
+      "tree",
+      "--field-tree",
+      "cost"
+    ],
+    "emitters": [
+      "--field-nee-threshold",
+      "WHITE"
+    ],
+    "comp_power": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost"
+    ],
+    "comp_tree": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "bsdf_sto": [
+      "--integrator",
+      "bsdf",
+      "--field-eval",
+      "stochastic"
+    ],
+    "mis_tree_sto": [
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "stochastic"
+    ],
+    "emitters_sto": [
+      "--field-nee-threshold",
+      "WHITE",
+      "--field-eval",
+      "stochastic"
+    ],
+    "comp_power_sto": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-eval",
+      "stochastic"
+    ],
+    "comp_tree_sto": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "stochastic"
+    ],
+    "comp_tree_hybrid": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "hybrid"
+    ],
+    "comp_tree_single": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-eval",
+      "single"
+    ],
+    "kappa_0.25": [
+      "--field-compensation",
+      0.25,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "kappa_0.5": [
+      "--field-compensation",
+      0.5,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "kappa_2": [
+      "--field-compensation",
+      2,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "kappa_4": [
+      "--field-compensation",
+      4,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "kappa_8": [
+      "--field-compensation",
+      8,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ]
+  },
+  "machine": {
+    "cpu": "AMD EPYC 9554 64-Core Processor",
+    "logical_cores": 16,
+    "system": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "c2719d9"
+}
