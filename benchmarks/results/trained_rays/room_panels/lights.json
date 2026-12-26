@@ -1,0 +1,20 @@
+{
+  "complete-hdr": {
+    "per_ray": 247.644,
+    "useful": 0.99,
+    "lit": 50672,
+    "gaussians": 202641
+  },
+  "complete": {
+    "per_ray": 112.752,
+    "useful": 0.993,
+    "lit": 45387,
+    "gaussians": 123300
+  },
+  "complete-plain": {
+    "per_ray": 134.968,
+    "useful": 0.983,
+    "lit": 38589,
+    "gaussians": 112364
+  }
+}
