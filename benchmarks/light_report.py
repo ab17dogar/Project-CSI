@@ -127,8 +127,10 @@ def add_normals(v, windows=(2, 4, 7)):
 
 def rebuild(views, clipping):
     """The views as one set of Gaussians: discs where surfaces are flat, small
-    balls elsewhere (edges, clutter, round lamps). Also the part of each one's
-    pixels that clipped, and which may serve as probes."""
+    balls elsewhere (clutter, round lamps). A rough spot close to a flat
+    surface belongs to it and is pressed onto it, or it would stick out and
+    cast shadows. Also the part of each one's pixels that clipped, and which
+    may serve as probes: only flat surfaces."""
     from scipy.spatial import cKDTree
     parts = []
     for flat in (True, False):
@@ -139,10 +141,18 @@ def rebuild(views, clipping):
         rgb = np.concatenate([v["rgb"][v["valid"]] for v in some])
         clipped = (rgb >= CLIPPED).any(1) if clipping else np.zeros(len(rgb), bool)
         share = np.bincount(g["inv"], clipped, len(g["p"])) / g["count"]
-        keep = np.ones(len(g["p"]), bool)
-        if parts:  # nothing in front of a surface that is there already
-            keep = cKDTree(parts[0]["p"]).query(g["p"])[0] > 0.6 * VOXEL
-        parts.append({**{k: g[k][keep] for k in ("p", "n", "c", "count")}, "share": np.where(share < 0.5, 0, share)[keep], "ball": np.full(keep.sum(), not flat)})
+        g.update(share=np.where(share < 0.5, 0, share), ball=np.full(len(share), not flat), probe=np.full(len(share), flat))
+        keep = np.ones(len(share), bool)
+        if parts:
+            wall = parts[0]
+            tree = cKDTree(wall["p"])
+            far, j = tree.query(g["p"])
+            height = ((g["p"] - wall["p"][j]) * wall["n"][j]).sum(1)
+            near = (far < 2.5 * VOXEL) & (np.abs(height) < 1.5 * VOXEL)
+            g["p"][near] -= (height[:, None] * wall["n"][j])[near]
+            g["n"][near], g["ball"][near] = wall["n"][j][near], False
+            keep = tree.query(g["p"])[0] > 0.6 * VOXEL
+        parts.append({k: g[k][keep] for k in ("p", "n", "c", "count", "share", "ball", "probe")})
     return {k: np.concatenate([q[k] for q in parts]) for k in parts[0]}
 
 
@@ -294,8 +304,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
     refine = int(np.ceil(CELL / FINE))
     unseen = unseen_cells(views, *hull, np.maximum(1, np.round((hull[1] - hull[0]) / CELL)).astype(int) * refine)
-    flat = ~g["ball"]
-    T = make_tiles({k: g[k][flat] for k in ("p", "n", "c")}, share[flat], VOXEL, size=TILE)
+    probe = g["probe"]
+    T = make_tiles({k: g[k][probe] for k in ("p", "n", "c")}, share[probe], VOXEL, size=TILE)
     if paper is not None:
         q = move(paper)
         # Captured surfaces are off by a centimetre or two. The sheet lies on the captured table, not in it.
