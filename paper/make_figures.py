@@ -79,32 +79,44 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
 
 
 def fig_sampling():
-    rows = sampling_rows()
-    fig, axes = plt.subplots(1, 5, figsize=(7.1, 2.55), sharey=True)
-    shown = [m for m in METHODS if all((f"{room}/hdr", m) in rows for room in ROOMS)]
-    at = {m: i + 1.25 * (m not in BASE) + 1.25 * m.endswith("_ray") for i, m in enumerate(shown)}  # a gap before each group
+    """The HDR captures: every method in the fused capture of a room and in the trained one."""
+    fused, trained = sampling_rows(), trained_rows("trained_rays")[0]
+    kinds = [("fused capture", BLUE, lambda room, m: fused.get((f"{room}/hdr", m))), ("trained capture", ORANGE, lambda room, m: trained.get((room, "complete-hdr", m)))]
+    fig, axes = plt.subplots(1, 5, figsize=(7.1, 2.75), sharey=True)
+    shown = [m for m in METHODS if m != "bsdf" and all((f"{room}/hdr", m) in fused for room in ROOMS)]
+    group = lambda m: (m not in BASE) + m.endswith("_ray") - (shown[0] not in BASE)
+    at = {m: i + 1.25 * group(m) for i, m in enumerate(shown)}  # a gap before each group
     for ax, (room, title) in zip(axes, ROOMS.items()):
-        for m, y in at.items():
-            r = rows[(f"{room}/hdr", m)]
-            v, lo, hi = (float(r[k]) for k in ("ratio", "lo", "hi"))
-            c = BLUE if m == "comp_power_ray" else MUTED
-            ax.plot([lo, hi], [y, y], color=c, lw=2, solid_capstyle="round", zorder=2)
-            ax.plot(v, y, "o", color=c, ms=4.6, mec="white", mew=0.8, zorder=3)
-            ax.annotate(number(v), (hi, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=6.3, color=INK_2)
+        ours = at["comp_power_ray"]
+        ax.axhspan(ours - 0.5, ours + 0.5, color=GRID, alpha=0.5, lw=0, zorder=0)
+        for k, (_, c, row) in enumerate(kinds):
+            both = all(row_of(room, "comp_power_ray") for *_, row_of in kinds)
+            for m, y in at.items():
+                r = row(room, m)
+                if r is None:
+                    continue
+                y += (0.19 if k else -0.19) if both else 0
+                v, lo, hi = (float(r[x]) for x in ("ratio", "lo", "hi"))
+                ax.plot([lo, hi], [y, y], color=c, lw=1.5, solid_capstyle="round", zorder=2)
+                ax.plot(v, y, "os"[k], color=c, ms=4.0 - 0.4 * k, mec="white", mew=0.6, zorder=3)
+                if m == "comp_power_ray":
+                    ax.annotate(number(v), (hi, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=6.0, color=INK)
         ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
         ax.set_xscale("log")
-        ax.set_xlim(0.005, 9)
+        ax.set_xlim(0.005, 4)
         ax.set_xticks([0.01, 0.1, 1], ["0.01", "0.1", "1"])
         ax.minorticks_off()
         ax.set_title(title, fontsize=7.5, loc="left")
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
-        ax.set_ylim(max(at.values()) + 0.6, -0.6)
+        ax.set_ylim(max(at.values()) + 0.6, -0.6 if shown[0] in BASE else -1.4)
     axes[0].set_yticks(list(at.values()), [BASE.get(m) or SELECT[m.removesuffix("_ray")] + (" (ours)" if m == "comp_power_ray" else "") for m in shown])
     for u, first in (("", "mis_power"), ("_ray", "mis_power_ray")):
         axes[0].annotate("MIS, " + UNITS[u], (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
                          ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
-    fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2)
+    handles = [plt.Line2D([], [], color=c, marker="os"[k], ms=4, lw=1.5, mec="white", mew=0.6, label=name) for k, (name, c, _) in enumerate(kinds)]
+    fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.005, 0.0), ncols=1, frameon=False, fontsize=6.8, handlelength=1.8, labelspacing=0.3, borderpad=0)
+    fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2, x=0.6)
     fig.tight_layout(pad=0.4, w_pad=0.8)
     fig.savefig(FIG / "sampling.pdf")
 

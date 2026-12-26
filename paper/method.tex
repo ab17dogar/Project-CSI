@@ -113,7 +113,8 @@ rendering~\cite{Debevec1998} adds the change that the object causes between two 
 instead, as a ratio, but we need neither a proxy mesh nor estimated materials: we
 treat the first Gaussian a camera ray stops at as a white diffuse receiver whose
 normal is the Gaussian's shortest axis, and estimate the light it receives with and
-without the objects, $E_1$ and $E_0$. A captured pixel becomes
+without the objects, $E_1$ and $E_0$. A trained surface is several layers thick and would shadow itself, so the capture does not
+block this light within $10$\,cm of the receiver; the objects block it at any distance. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
 meet the object cancel, and each is the median over five independent renders, which
 suppresses outliers at the price of a small bias. For diffuse receivers the ratio needs no albedo. It includes

@@ -356,7 +356,11 @@ perfect lamp mask.
 camera ray stops at becomes a white diffuse receiver, oriented by its shortest axis, and
 inserted geometry in front of it is ignored. Rendered with and without the objects at the
 same seed, the ratio E1 / E0 multiplies the captured pixel: shadows, blocked light and
-light reflected by the object, without a proxy mesh or an albedo estimate.
+light reflected by the object, without a proxy mesh or an albedo estimate. A trained surface is
+several layers thick, and its own layers would hide the light: `--receiver-clear D` ignores the
+capture within D of the receiver (objects still count, so contact shadows remain). Tested on a
+fused capture whose surfaces were given the errors of a trained one, 10 cm lower the error of the
+predicted change from 0.145 to 0.129; in the fused capture itself nothing changes.
 `benchmarks/insertion_study.py` does this and scores it against path-traced truth.
 Glossy captured surfaces are treated as diffuse, and the object does not see its own
 shadow on the capture.
@@ -396,6 +400,7 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
 | `field_receivers_measure_irradiance` | closed-form irradiance of a captured floor, and its shadow |
+| `field_receivers_see_past_their_own_surface` | with a clear distance, a receiver behind bright layers of its own surface gets the light of an uncovered one, for every estimator; geometry still blocks it |
 | `field_srgb_transfer_decodes_stored_colours` | a decoded field equals one that stores linear radiance |
 
 Seven injected bugs (farthest hit wins, a wrong single-sample weight, no MIS weight,
