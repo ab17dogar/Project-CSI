@@ -1,6 +1,6 @@
 # Research direction: light sampling inside captured Gaussian scenes
 
-Revised 25 December 2026. The October plan follows below, unchanged, because the
+Revised 26 December 2026. The October plan follows below, unchanged, because the
 code and the other documents refer to its stages and to C1-C4. Where the two differ,
 this section holds.
 
@@ -15,7 +15,7 @@ where its lamps are*.
 | | October | Now |
 |---|---|---|
 | Paper 1 | physically based two-way insertion | **"Everything Emits": which Gaussians to light-sample** (C1). Insertion is the application, C4's error attribution the evaluation |
-| C1 core | light hierarchy with SH bounds | **compensated coverage**; the hierarchy is a refinement. The October hierarchy alone loses to plain BSDF sampling in evenly lit rooms |
+| C1 core | light hierarchy with SH bounds | **compensated coverage and one MIS weight per ray**. The October hierarchy alone loses to plain BSDF sampling in evenly lit rooms, and with ray weights it never beats compensated selection by power |
 | C2 / C3 | contributions | implemented as a ratio (`--field-receivers`), used, not claimed |
 | Paper 2 | - | **"What the Walls Know"**, light-aware capture: what light a capture is missing, how wrong an inserted object can look, and which photo or exposure to take next ([LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md)) |
 
@@ -26,10 +26,11 @@ where its lamps are*.
 | 5a | Compensated coverage, cost-based tree, cheaper evaluations, baselines in one renderer, tests | **done** ([GAUSSIAN_FIELDS.md](GAUSSIAN_FIELDS.md), stage 5) |
 | 5b | Relighting the capture by the received-light ratio (C2, C3) | **done** for diffuse receivers |
 | 5c | Rooms as synthetic captures; equal-time study with confidence intervals; error attribution; clipped input | **done** |
-| 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | needs a GPU; [CAPTURES.md](CAPTURES.md) |
+| 5d | One MIS weight per ray (`--field-mis ray`), because Gaussians overlap; test with overlapping lamps (`overlap_study.py`) | **done** |
+| 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | captures of five rooms trained. With one weight per Gaussian light sampling gains little in them, which led to stage 5d. The run with one weight per ray is **open** ([CAPTURES.md](CAPTURES.md#decision-for-paper-1)) |
 | 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | needs library / arXiv access |
-| 8 | Paper 1: `paper/`, first draft written with synthetic results | after 6 and 7 |
-| 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on synthetic captures |
+| 8 | Paper 1: `paper/`, complete draft except for the open run of stage 6 | after 6 and 7 |
+| 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on fused captures and on trained captures of five rooms |
 | 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | needs a camera, an afternoon and a GPU |
 
 Venue for paper 1: EGSR 2027 (Lugano, 5-7 July; deadline not announced, a third-party

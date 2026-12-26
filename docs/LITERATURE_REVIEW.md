@@ -108,7 +108,7 @@ its source.
 | [PTIR-GS](https://arxiv.org/abs/2606.09606) (2026, [code](https://github.com/junkzhu/PTIR-GS)) | materials + spherical-Gaussian environment | forward and backward pass through one ray tracer, global illumination; Gaussians coexisting with meshes, environment and analytic lights | **verify**: whether captured radiance is ever light-sampled for an inserted mesh |
 | [EAG-PT](https://arxiv.org/abs/2601.23065) (2026) | emitters separated by 2D emission masks; emitter radiance and diffuse reflectance | 2D Gaussians as transport proxy; single bounce for reconstruction, multi-bounce path tracing after edits, no mesh conversion | **verify**: how emitter Gaussians are sampled in the multi-bounce pass. Closest to "the capture lights the edit", but recovers explicit emitters rather than using all captured radiance |
 | [AEGIR](https://arxiv.org/abs/2606.28635) (2026) | local area emitters inside a Gaussian scene | MIS with area emitters | better insertion lighting from explicit emitters |
-| [Gaussian surfels radiosity](https://arxiv.org/abs/2509.18497) (2025) | relightable 2D surfels | NEE over surfel kernels with weighted reservoir sampling, lightcuts-inspired | closest many-light-over-Gaussians prior work; surfaces, no volumetric transmittance |
+| [Gaussian surfels radiosity](https://arxiv.org/abs/2509.18497), Jiang et al. (TOG 2025) | relightable 2D surfels | finite-element radiosity between surfels with a hybrid solver; NEE over surfel kernels with weighted reservoir sampling, lightcuts-inspired; its light sources are point lights | closest many-light-over-Gaussians prior work; surfaces, no volumetric transmittance |
 | [R3DG](https://arxiv.org/abs/2311.16043) (2023), [IRGS](https://openaccess.thecvf.com/content/CVPR2025/papers/Gu_IRGS_Inter-Reflective_Gaussian_Splatting_with_2D_Gaussian_Ray_Tracing_CVPR_2025_paper.pdf) (CVPR 2025), [GI-GS](https://arxiv.org/abs/2410.02619) | BRDF per Gaussian, environment light | ray-traced visibility, inter-reflection | composition with shadows; global inverse rendering by optimization |
 
 **Consequence.** Full inverse rendering of Gaussian scenes is crowded. A
@@ -154,7 +154,12 @@ headline.
   for bounding view-dependent emission per node.
 - Simon, Hanika, Zirr, Dachsbacher, [line integration for heterogeneous emissive volumes](https://cg.ivd.kit.edu/fnee.php)
   (EGSR 2017), forward NEE.
-- Villemin & Hery, [MIS for emissive effects](https://graphics.pixar.com/library/MISEmissive/paper.pdf) (2013).
+- Villemin & Hery, [MIS for emissive effects](https://graphics.pixar.com/library/MISEmissive/paper.pdf) (2013),
+  published as [Practical Illumination from Flames](https://jcgt.org/published/0002/02/10/paper.pdf).
+- Huang, Kutz, Li, Chiang, [emission and scattering importance sampling for heterogeneous volumes](https://www.yiningkarlli.com/projects/emissionscattervolumes/emissionscattervolumes.pdf)
+  (SIGGRAPH 2021 Talks): the density of a light sample is integrated along its ray, through a coarse
+  grid of the emission. With Simon et al., the precedent for one MIS weight per ray
+  (`--field-mis ray`); ours is the closed form for Gaussians. **verify** in the full texts of all three.
 - Lin, Wyman, Yuksel, [volumetric ReSTIR](https://graphics.cs.utah.edu/research/projects/volumetric-restir/volumetric_restir.pdf) (2021).
 - Karlík et al., MIS compensation (SIGGRAPH Asia 2019): reshape a light
   pdf for the case where it is combined with BSDF sampling.

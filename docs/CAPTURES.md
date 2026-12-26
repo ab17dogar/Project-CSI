@@ -146,9 +146,16 @@ minutes per scene; the settings above, for publication, about an hour.
 
 ## Decision for paper 1
 
-- `comp_tree` or `comp_power` clearly below `mis_power` and `emitters` on HDR captures:
-  the sampling paper stands on real data.
-- Equal to `emitters` everywhere: the contribution shrinks to "no emitter mask
-  needed". Lead with the capture-planning problem instead
-  ([NEW_DIRECTION.md](NEW_DIRECTION.md)).
-- Worse than `bsdf` anywhere: a bug or a new effect. Synthetic captures never show it.
+Our method is `comp_power_ray`: compensated selection with one MIS weight per ray.
+
+**The first run** (`benchmarks/results/trained_sampling`, two rooms, one weight per Gaussian) kept the ranking but not the gain. Compensated
+selection had a lower error than BSDF sampling and than selection by power in all six captures, but in five of them only 4 to 16% lower than BSDF sampling. The
+likely cause: training stacks many Gaussians in a lamp, and each had its own weight. `benchmarks/overlap_study.py` shows the effect with lamps made of overlapping Gaussians.
+
+**The next run** (`--steps noise`, results in `benchmarks/results/trained_rays`) has one weight per ray:
+
+- `comp_power_ray` clearly below `bsdf`, `mis_power` and `comp_power` on HDR captures: the sampling paper stands on trained data.
+- Equal to `emitters_ray` everywhere: the contribution shrinks to "no emitter mask needed". Lead with [light-aware capture](LIGHT_AWARE_CAPTURE.md) instead.
+- Worse than `bsdf`: possible where clipped photos leave little to gain, as in the clipped `room_lamps`. In an HDR capture it would be a bug or a new effect.
+
+`lights.json` next to the results tells how many light-sampled Gaussians the ray of a light sample meets, which is what one weight per Gaussian suffers from.
