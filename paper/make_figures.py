@@ -72,7 +72,7 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
     cell = lambda s, m: (r"\textbf{%s}" if bold(s, m) else "%s") % number(float(row(s, m)[key]))
     line = lambda name, m: name + " & " + " & ".join(cell(s, m) for s in scenes) + r" \\"
-    lines = [line(name, m) for m, name in BASE.items() if m in known]
+    lines = [line(label(name) or name, m) for m, name in BASE.items() if m in known]
     for u, title in UNITS.items():
         if "mis_power" + u in known:
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
@@ -248,7 +248,7 @@ def tex_tables():
 
 
 TRAINED = {"complete-hdr": "HDR", "complete": "ordinary", "complete-plain": "plain"}
-SHORT = {"power": "power", "light tree": "light tree", "emitters by threshold": "emitters", "compensated": "comp.", "compensated + tree": "comp.\\ + tree"}
+SHORT = {"BSDF sampling, stochastic rays": "BSDF, stochastic", "power": "power", "light tree": "light tree", "emitters by threshold": "emitters", "compensated": "comp.", "compensated + tree": "comp.\\ + tree"}
 
 
 def trained_rows(folder):
