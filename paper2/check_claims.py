@@ -10,8 +10,8 @@ claim('HDR: planner narrower than the oracle at every step',all(R(h,'look ahead'
 claim('HDR: planner after 4 about as narrow as the oracle after 6',R(h,'look ahead',4)<=1.05*R(h,'surface',6),f"{R(h,'look ahead',4):.2f} vs {R(h,'surface',6):.2f}")
 claim('clipped: planner after 4 at least as narrow as both oracles after 6',R(c,'look ahead',4)<=min(R(c,'surface',6),R(c,'bracket',6)),f"{R(c,'look ahead',4):.2f} vs {R(c,'surface',6):.2f}, {R(c,'bracket',6):.2f}")
 claim('clipped: gap wider than in HDR after 6',R(c,'surface',6)/R(c,'look ahead',6)>R(h,'surface',6)/R(h,'look ahead',6))
-claim('clipped: bracketing oracle better estimate after 2',E(c,'bracket',2)<E(c,'look ahead',2),f"{E(c,'bracket',2):.3f} vs {E(c,'look ahead',2):.3f}")
-claim('clipped: planner best estimate after 6',E(c,'look ahead',6)<=min(E(c,'bracket',6),E(c,'surface',6)),f"{E(c,'look ahead',6):.3f} vs {E(c,'bracket',6):.3f}, {E(c,'surface',6):.3f}")
+claim('HDR: the planner\'s estimate improves', E(h,'look ahead',6)<0.7*E(h,'look ahead',0), f"{E(h,'look ahead',0):.3f} -> {E(h,'look ahead',6):.3f}")
+claim('clipped: no strategy\'s estimate gains from more shots', all(E(c,q,6)>0.7*E(c,q,0) for q in {x['strategy'] for x in c}), str({q:(round(E(c,q,0),3),round(E(c,q,6),3)) for q in {x['strategy'] for x in c}}))
 P=lambda n,k,p: m.by_room(m.pick(s,photos=n,input=k,paper=p),m.ratio)
 for k in ('hdr','clipped'): claim(f'{k}: 4 photos + paper narrower than 24 without',P(4,k,1)<P(24,k,0),f"{P(4,k,1):.2f} vs {P(24,k,0):.2f}")
 allr=s+h+c+e+st; miss=[r for r in allr if not r['holds']]

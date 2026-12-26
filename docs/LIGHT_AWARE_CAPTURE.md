@@ -50,7 +50,7 @@ the range of what the walls still allow (brightest over darkest):
 | 8 photos, ordinary | 45% | **6%** | 4.5 | **1.9** |
 | 24 photos, ordinary | 43% | **5%** | 3.5 | **1.9** |
 
-- **The range is honest.** Over all experiments it holds the truth in 3,240 of 3,348 cases. In each exception
+- **The range is honest.** Over all experiments it holds the truth in 3,228 of 3,348 cases. In each exception
   the light the capture *already shows* was too bright; missing light never escaped the range.
 - **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
   24 without it. It also helps objects elsewhere in the room, 0.9 to 2.5 m from where it lay: with four HDR photos the range narrows
@@ -63,10 +63,10 @@ the range of what the walls still allow (brightest over darkest):
 
 | Shots added | 0 | 1 | 2 | 4 | 6 |
 |---|---:|---:|---:|---:|---:|
-| HDR: most new surface (an oracle) | 2.55 | 2.51 | 1.87 | 1.65 | 1.37 |
-| **HDR: ours** | 2.55 | 1.79 | 1.68 | 1.39 | 1.23 |
-| Ordinary: the oracle, every photo bracketed | 3.43 | 3.78 | 3.49 | 2.32 | 2.02 |
-| **Ordinary: ours** | 3.43 | 2.63 | 2.31 | 1.81 | 1.54 |
+| HDR: most new surface (an oracle) | 2.54 | 2.49 | 1.86 | 1.64 | 1.37 |
+| **HDR: ours** | 2.54 | 1.79 | 1.70 | 1.35 | 1.22 |
+| Ordinary: the oracle, every photo bracketed | 3.43 | 3.77 | 3.48 | 2.32 | 2.01 |
+| **Ordinary: ours** | 3.43 | 2.64 | 2.23 | 1.80 | 1.57 |
 
 **Trained captures.** Two of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos ([results](../benchmarks/results/light_trained)).
 The range holds in 96 of 96 cases. Average over a white cube at three places, with a sheet of paper:

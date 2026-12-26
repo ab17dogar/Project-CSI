@@ -56,10 +56,12 @@ We compare with more photos of the table; random photos; the photo that shows th
 sees most of the unknown light weighted by the objects' response alone, without asking the walls. For ordinary photos the oracle comes in two versions, with and without a short exposure of every new photo,
 which costs a second shot.
 
-With full dynamic range our planner narrows the range faster than the oracle at every step. After four shots it reaches \PlanHdrLookAheadFour{}, about as much as the oracle after six (\PlanHdrSurfaceSix{}).
+With full dynamic range our planner narrows the range faster than the oracle at every step. After four shots it reaches \PlanHdrLookAheadFour{}, about as much as the oracle after six (\PlanHdrSurfaceSix{}), and
+the error of the estimate falls from \PlanErrHdrLookAheadZero\% to \PlanErrHdrLookAheadSix\% after six.
 Six more photos of the table reach only \PlanHdrSubjectSix{}, and random ones \PlanHdrRandomSix{}. The response alone is a good substitute (\PlanHdrResponseFour{} after four).
 With ordinary photos the planner decides by itself when a short exposure is worth more than a new photo, and the gap widens: after six shots the range is \PlanClipLookAheadSix{},
-against \PlanClipBracketSix{} for the bracketing oracle and \PlanClipSurfaceSix{} without brackets. The estimate gains less: it is off by \PlanErrClipLookAheadSix\% after six shots, against \PlanErrClipBracketSix\% and \PlanErrClipSurfaceSix\% for the two oracles. The planner minimizes doubt, not error.
+against \PlanClipBracketSix{} for the bracketing oracle and \PlanClipSurfaceSix{} without brackets. The estimate does not gain from these shots. It is off by \PlanErrClipLookAheadZero\% before the first and by \PlanErrClipMin--\PlanErrClipMax\% after any number of them, whatever chooses them. For ordinary photos the planner
+buys certainty, not accuracy.
 
 
 \subsection{Anywhere in the room}\label{sec:elsewhere}

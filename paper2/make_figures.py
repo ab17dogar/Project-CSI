@@ -327,7 +327,7 @@ def teaser(room="room_panels", width=320, spp=1024):
     tol = tile_accuracy(T, a, st["hull"], st["g"], limit)
     for c in range(3):
         m = consistent_light(T, a, c, limit, tol)
-        x = m.simplest(variation(a, st["hull"], st["g"], c))
+        x = m.estimate(variation(a, st["hull"], st["g"], c))
         _, _, x0, x1 = m.extremes(b.response[:, c].mean(0))
         for k, v in (("estimate", x), ("darkest", x0), ("brightest", x1)):
             out[k][:, c] = b.known[:, c] + b.response[:, c] @ v
@@ -435,12 +435,15 @@ def main():
     if data["ablation"]:
         ablation_table(data["ablation"])
     numbers(*data.values())
+    plan = data["plan_clipped"]
+    later = [100 * by_room(pick(plan, strategy=k, added=n), lambda g: off(g, "estimate")) for k in {r["strategy"] for r in plan} for n in range(1, 7)]
     settings = pick(load("light_estimates"), paper=1)
     with open(HERE / "numbers.tex", "a") as f:
         for kind, tag in (("hdr", "Hdr"), ("clipped", "Clip")):  # 2 to 24 photos of the table, not one lucky number of them
             few = [r for r in pick(data["subject"], input=kind, paper=1) if r["photos"] <= 24]
             for key, name in (("known", "Known"), ("estimate", "Est")):
                 f.write(f"\\newcommand{{\\{name}Few{tag}}}{{{100 * np.mean([by_room(pick(few, photos=n), lambda g: off(g, key)) for n in (2, 4, 8, 24)]):.0f}}}\n")
+        f.write(f"\\newcommand{{\\PlanErrClipMin}}{{{min(later):.0f}}}\n\\newcommand{{\\PlanErrClipMax}}{{{max(later):.0f}}}\n")
         lamps = [r for r in pick(data["subject"], input="hdr", photos=4) if r["room"] == "room_lamps"]
         f.write(f"\\newcommand{{\\LampsKnown}}{{{100 * off(pick(lamps, paper=0), 'known'):.0f}}}\n\\newcommand{{\\LampsEst}}{{{100 * off(pick(lamps, paper=1), 'estimate'):.0f}}}\n")
         for key in ("tolerance", "fitted", "halfway"):

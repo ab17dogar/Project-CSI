@@ -19,7 +19,6 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
 
 - [x] **Trained captures of the synthetic rooms** ([commands](../docs/CAPTURES.md#step-1-the-synthetic-rooms-trained)). Real training, exact truth: two rooms, Sec. "Trained captures".
       More rooms would make the averages firmer.
-- [ ] **The planner section with the current estimate.** Its experiments are being rerun; until then its numbers are those of the earlier estimate.
 - [ ] **A real room, captured twice.** Everything here is synthetic. The [protocol](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)
       takes an afternoon, a camera and a GPU for training. This decides whether the paper stands.
 - [ ] **Read the related work in full**, first AIR (arXiv 2612.08726), Manifold Sampling (SIGGRAPH Asia 2024) and Zhang et al. (ICCV 2013). Entries
