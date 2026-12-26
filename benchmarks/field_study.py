@@ -66,8 +66,9 @@ METHODS = {  # WHITE is replaced by the radiance that photographs clip at
 for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
     METHODS[f"kappa_{k}"] = ["--field-compensation", k, "--field-tree", "cost", "--field-sampler", "tree"]
     METHODS[f"kappa_{k}_ray"] = ["--field-compensation", k, "--field-tree", "cost"] + RAY
-# One MIS weight per Gaussian and one per ray (_ray), for every way to select.
-MAIN = ["bsdf"] + [m + w for w in ("", "_ray") for m in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")] + [
+# One MIS weight per Gaussian and one per ray (_ray), for every way to select. BSDF sampling also
+# with stochastic transparency, which makes it 3 to 6% better in trained captures.
+MAIN = ["bsdf", "bsdf_sto"] + [m + w for w in ("", "_ray") for m in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")] + [
     "comp_power_ray_sto", "comp_power_ray_hybrid"]
 REFERENCE = METHODS["comp_power_ray"]
 
