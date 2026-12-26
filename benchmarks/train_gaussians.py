@@ -260,7 +260,8 @@ def blur_on_cpu(v, g):
 
 def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, height, sh_degree, backgrounds=None, with_eval3d=False, **_):
     """gsplat's rasterization without CUDA: the same projection, limits and
-    order (ProjectionEWA3DGSFused.cu), with splat_cpu.cpp for the pixels."""
+    order (ProjectionEWA3DGSFused.cu, persp_proj in Utils.cuh), with
+    splat_cpu.cpp for the pixels."""
     import torch
     from gsplat.cuda._torch_impl import _eval_sh_bases_fast
     from gsplat.utils import normalized_quat_to_rotmat
@@ -269,10 +270,17 @@ def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, h
     z = p[:, 2]
     zc = torch.where(z > 0.01, z, torch.ones_like(z))
     xy = torch.stack([K[0, 0] * p[:, 0] / zc + K[0, 2], K[1, 1] * p[:, 1] / zc + K[1, 2]], 1)[None]
+
+    def slopes(q, z):
+        """How a point near q moves on the screen, 2 x 3. Beside the picture as at its edge: a Gaussian there would else smear across all of it."""
+        (fx, cx), (fy, cy), zero = (K[0, 0], K[0, 2]), (K[1, 1], K[1, 2]), torch.zeros_like(z)
+        x = (q[:, 0] / z).clamp(-cx / fx - 0.15 * width / fx, (width - cx) / fx + 0.15 * width / fx)
+        y = (q[:, 1] / z).clamp(-cy / fy - 0.15 * height / fy, (height - cy) / fy + 0.15 * height / fy)
+        return torch.stack([fx / z, zero, -fx * x / z, zero, fy / z, -fy * y / z], 1).reshape(-1, 2, 3)
+
     with torch.no_grad():  # which Gaussians show, where, and in which order
         G = normalized_quat_to_rotmat(torch.nn.functional.normalize(quats, dim=-1))
-        s2 = ((torch.stack([K[0, 0] / zc, torch.zeros_like(zc), -K[0, 0] * p[:, 0] / zc ** 2, torch.zeros_like(zc), K[1, 1] / zc, -K[1, 1] * p[:, 1] / zc ** 2], 1)
-               .reshape(-1, 2, 3) @ R @ G * scales[:, None, :]) ** 2).sum(-1) + 0.3
+        s2 = ((slopes(p, zc) @ R @ G * scales[:, None, :]) ** 2).sum(-1) + 0.3
         extend = (2 * (opacities * 255).clamp_min(1).log()).sqrt().clamp_max(3.33)
         radii = torch.ceil(extend[:, None] * s2.sqrt())
         lo, hi = xy[0] - radii, xy[0] + radii
@@ -305,9 +313,7 @@ def splat_on_cpu(means, quats, scales, opacities, colors, viewmats, Ks, width, h
         eye = -t @ R
         shape = torch.cat([(G.transpose(1, 2) @ R.T / S[:, :, None]).reshape(-1, 9), torch.einsum("nji,nj->ni", G, eye - m) / S], 1)
     else:
-        c, zero = p[order], torch.zeros(len(order))
-        J = torch.stack([K[0, 0] / c[:, 2], zero, -K[0, 0] * c[:, 0] / c[:, 2] ** 2, zero, K[1, 1] / c[:, 2], -K[1, 1] * c[:, 1] / c[:, 2] ** 2], 1).reshape(-1, 2, 3)
-        M = J @ R @ G * S[:, None, :]
+        M = slopes(p[order], z[order]) @ R @ G * S[:, None, :]
         a, b, d = (M[:, 0] ** 2).sum(1) + 0.3, (M[:, 0] * M[:, 1]).sum(1), (M[:, 1] ** 2).sum(1) + 0.3
         det = (a * d - b * b).clamp_min(1e-12)
         shape = torch.stack([xy[0, order, 0], xy[0, order, 1], d / det, -b / det, a / det], 1)
