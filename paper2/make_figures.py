@@ -458,10 +458,20 @@ def main():
                         f"\\newcommand{{\\SetBias{key.capitalize()}{tag}}}{{{abs(100 * bias):.0f}}}\n")
     chosen, others = load_trained(), load_trained("light_trained_test")
     if chosen[0]:
-        trained_table([("rooms the settings were chosen on", *chosen)] + [("other rooms", *others)] * bool(others[0]))
+        trained_table([("Lamps, window", *chosen)] + [("Ceiling panels, partition, glowing ceiling", *others)] * bool(others[0]))
         trained_numbers(*chosen)
         if others[0]:
             trained_numbers(*others, prefix="Te")
+            both, ceiling = chosen[0] + others[0], [r for r in others[0] if r["room"] in ("room_panels", "room_glow")]
+            held, own = coverage(both), [100 * by_room(pick(rows, capture=c), lambda g: col(g, "accuracy").mean()) for rows in (chosen[0], others[0]) for c in {r["capture"] for r in rows}]
+            psnr = [r["psnr"] for r in both if "hdr" not in r["capture"]]
+            clips = [r for r in others[0] if r["room"] != "room_glow"]  # there nothing is brighter than white
+            with open(HERE / "numbers.tex", "a") as f:  # Ta: all five rooms; Ceiling: the two lit from the ceiling
+                f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {
+                    "TaHolds": held[0], "TaAll": held[1], "TaOwnLow": f"{min(own):.0f}", "TaOwnHigh": f"{max(own):.0f}", "TaPsnrLow": f"{min(psnr):.0f}", "TaPsnrHigh": f"{max(psnr):.0f}",
+                    "TeEstCompleteClipping": f"{100 * by_room(pick(clips, capture='complete', paper=1), lambda g: off(g, 'estimate')):.0f}",
+                    **{f"Te{n}{tag}Ceiling": f"{100 * by_room(pick(ceiling, capture=c, paper=p), lambda g: off(g, k)):.0f}"
+                       for n, k, p in (("Known", "known", 0), ("Est", "estimate", 1)) for tag, c in (("Hdr", "casual-hdr"), ("Depth", "casual"))}}.items()))
     try:
         print(draw_teaser())
     except FileNotFoundError:

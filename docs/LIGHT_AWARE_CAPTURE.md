@@ -68,17 +68,20 @@ the range of what the walls still allow (brightest over darkest):
 | Ordinary: the oracle, every photo bracketed | 3.43 | 3.77 | 3.48 | 2.32 | 2.01 |
 | **Ordinary: ours** | 3.43 | 2.64 | 2.23 | 1.80 | 1.57 |
 
-**Trained captures.** Two of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos ([results](../benchmarks/results/light_trained)).
-The range holds in 96 of 96 cases. Average over a white cube at three places, with a sheet of paper:
+**Trained captures.** Five of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos. The settings were chosen on the rooms with lamps and
+with a window ([results](../benchmarks/results/light_trained)), then fixed for the rooms with ceiling panels, a partition and a glowing ceiling
+([results](../benchmarks/results/light_trained_test)). The range holds in 240 of 240 cases. Average over a white cube at three places, with a sheet of
+paper:
 
-| Capture | Error as captured | Error of the estimate | Range |
-|---|---:|---:|---:|
-| 80 photos of the table, HDR | 18% | **4%** | 9.6 |
-| 80 photos of the table, ordinary | 54% | **22%** | 8.7 |
-| the whole room, ordinary | 34% | **19%** | 2.5 |
-| the whole room, HDR | 4% | **4%** | 1.6 |
+| Capture | Lamps, window: as captured | estimate | range | Other three: as captured | estimate | range |
+|---|---:|---:|---:|---:|---:|---:|
+| 80 photos of the table, HDR | 18% | **4%** | 9.6 | 42% | **19%** | 11.7 |
+| 80 photos of the table, ordinary | 54% | **22%** | 8.7 | 52% | **22%** | 7.1 |
+| the whole room, ordinary | 34% | **19%** | 2.5 | 24% | **12%** | 2.9 |
+| the whole room, HDR | 4% | **4%** | 1.6 | 2% | **2%** | 2.4 |
 
-Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. Give the training distances if you can
+Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. HDR photos of the table alone help only
+if the lights are in them: photos of a table show half of the ceiling. Photograph the ceiling, too, and give the training distances if you can
 ([why](CAPTURES.md#walls-need-distances)).
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors

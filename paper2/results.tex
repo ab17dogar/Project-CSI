@@ -92,28 +92,32 @@ the range widens from \StressRatioBaseFour{} to \StressRatioPatternedFour{}. Mor
 
 \subsection{Trained captures}\label{sec:trained}
 
-\begin{table}[t]
-\centering\small\setlength{\tabcolsep}{3pt}
+\begin{table*}[t]
+\centering\small\setlength{\tabcolsep}{3.6pt}
 \input{tables/trained}
-\caption{Captures trained from photos of the rooms with lamps and with a window (mean over both). Surfaces: distance between the points where a camera ray ends in
+\caption{Trained captures, means over rooms. The settings of the training and of the report were chosen on the two rooms on the left and then fixed. Surfaces: distance between the points where a camera ray ends in
 the capture and in the room. Own: $\varepsilon$, the error the capture finds on its own walls. Errors and range: a white cube at three places; estimate and range with a sheet of paper.}
 \label{tab:trained}
-\end{table}
+\end{table*}
 
-So far, depth was exact. We now train captures by Gaussian splatting~\cite{Kerbl2023,Ye2025} from $640 \times 480$ photos, $80$ of the table and $160$ more of the whole room, and
-ask for a white cube at three places (Table~\ref{tab:trained}). The photos are rendered, the training is real. Ordinary captures reproduce photos they were not trained on about as well as the noise of these
-photos allows (PSNR \TrPsnrLow--\TrPsnrHigh\,dB).
+So far, depth was exact. We now train captures of five rooms by Gaussian splatting~\cite{Kerbl2023,Ye2025} from $640 \times 480$ photos, $80$ of the table and $160$ more of the whole room, and
+ask for a white cube at three places (Table~\ref{tab:trained}). The photos are rendered, the training is real. Ordinary captures reproduce photos they were not trained on with a
+PSNR of \TaPsnrLow--\TaPsnrHigh\,dB.
 
 Plain 3DGS puts bare walls in the wrong place, as nothing in a photo tells how far away an evenly colored wall is~\cite{Turkulainen2025}: from photos of the table alone, surfaces are off by
-\TrOffCasualPlain\,cm in the median and one tenth of them by more than \TrOffNinetyCasualPlain\,cm. We counter this in the training. The second half of it evaluates the Gaussians along
+\TrOffCasualPlain{} to \TeOffCasualPlain\,cm in the median and one tenth of them by more than \TrOffNinetyCasualPlain\,cm. We counter this in the training. The second half of it evaluates the Gaussians along
 rays~\cite{Wu2025}, as a path tracer does, instead of their approximation on the screen, and in front of random backgrounds, so that dark walls do not become transparent. We leave out the resets of all opacities, which
 discard the initial geometry. And we use the distances of about $126$ points per photo with $1$\,cm of noise, as a phone with a depth sensor could measure them. Surfaces are then off by \TrOffCasualDepth\,cm, and the range narrows
-from \TrRangeCasualPlain{} to \TrRangeCasualDepth{}.
+from \TrRangeCasualPlain{} to \TrRangeCasualDepth{}, and in the other rooms from \TeRangeCasualPlain{} to \TeRangeCasualDepth{}.
 
-Over all trained captures the range holds the truth in \TrHolds{} of \TrAll{} cases, and the error falls from \TrKnownAll\% to \TrEstAll\%. Two things decide how well this works. The first is clipping. With full dynamic range the estimate from photos of the table is off by
-\TrEstCasualHdr\% (as captured: \TrKnownCasualHdr\%), and a capture of the whole room needs no correction (\TrKnownCompleteHdr\%); where windows and lamps clip, the estimates stay off by \TrEstCasualDepth\% and \TrEstCompleteDepth\%. Distances do not change that:
-from photos of the table, plain 3DGS does as well (\TrEstCasualPlain\%). The second is roughness. Trained walls are uneven by centimeters, and the captures admit it: they explain their own walls to within \TrOwnLow--\TrOwnHigh\%, against \AccBaseFour\% for the
-fused captures above, and their ranges are wider.
+We chose the settings of the training and of the report on the rooms with lamps and with a window. There the range holds the truth in \TrHolds{} of \TrAll{} cases, and the error falls from \TrKnownAll\% to \TrEstAll\%. With these settings fixed, we
+trained and evaluated the other three rooms, which we had used before in simulated captures only. The range holds in \TeHolds{} of \TeAll{} cases, and the error falls from \TeKnownAll\% to \TeEstAll\%.
+
+Two things decide how well this works. The first is how much of the light the photos show. With full dynamic range a capture of the whole room needs no correction (as captured, the cube is off by \TrKnownCompleteHdr\% and, in the other rooms, \TeKnownCompleteHdr\%);
+where windows and lamps clip, the estimates stay off by \TrEstCompleteDepth\% and \TeEstCompleteClipping\%. Photos of the table contain the lamps and the window, and with full range the estimate from them is off by \TrEstCasualHdr\% (as captured:
+\TrKnownCasualHdr\%). They contain only half of the ceiling. In the two rooms lit from there the estimate stays off by \TeEstHdrCeiling\% (as captured: \TeKnownHdrCeiling\%), about as much as from ordinary photos (\TeEstDepthCeiling\%). Distances do not change the light much:
+from photos of the table, plain 3DGS does as well (\TrEstCasualPlain\% and \TeEstCasualPlain\%). The second is roughness. Trained walls are uneven by centimeters, and the captures admit it: they explain their own walls to within \TaOwnLow--\TaOwnHigh\%,
+against \AccBaseFour\% for the fused captures above, and their ranges are wider.
 
 \subsection{Ablation}
 

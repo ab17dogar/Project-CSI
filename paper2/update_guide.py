@@ -11,10 +11,12 @@ plan="\n".join(f"| {lab} | "+" | ".join(R(r,k,n) for n in (0,1,2,4,6))+" |" for 
 hold=f"{m.coverage(al)[0]:,} of {m.coverage(al)[1]:,}"
 EL=lambda p: rng(m.pick(e,photos=4,input='hdr',paper=p))
 P=lambda case,n: m.pick(st,case=case,photos=n)
-trained, _ = m.load_trained()
-T = lambda name, p: m.pick(trained, capture=name, paper=p)
-real = "\n".join(f"| {lab} | {off(T(k,1),'known')} | **{off(T(k,1),'estimate')}** | {rng(T(k,1))} |" for lab, k in (
+trained, others = m.load_trained()[0], m.load_trained("light_trained_test")[0]
+T = lambda rows, name: m.pick(rows, capture=name, paper=1)
+cells = lambda q: f"{off(q,'known')} | **{off(q,'estimate')}** | {rng(q)}"
+real = "\n".join(f"| {lab} | {cells(T(trained,k))} | {cells(T(others,k))} |" for lab, k in (
     ("80 photos of the table, HDR", "casual-hdr"), ("80 photos of the table, ordinary", "casual"), ("the whole room, ordinary", "complete"), ("the whole room, HDR", "complete-hdr")))
+both = trained + others
 lamps = lambda k, p: off(m.pick(S(4, "hdr", p), room="room_lamps"), k)
 text=f'''## What we found
 
@@ -42,14 +44,17 @@ the range of what the walls still allow (brightest over darkest):
 |---|---:|---:|---:|---:|---:|
 {plan}
 
-**Trained captures.** Two of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos ([results](../benchmarks/results/light_trained)).
-The range holds in {m.coverage(trained)[0]} of {len(trained)} cases. Average over a white cube at three places, with a sheet of paper:
+**Trained captures.** Five of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos. The settings were chosen on the rooms with lamps and
+with a window ([results](../benchmarks/results/light_trained)), then fixed for the rooms with ceiling panels, a partition and a glowing ceiling
+([results](../benchmarks/results/light_trained_test)). The range holds in {m.coverage(both)[0]} of {len(both)} cases. Average over a white cube at three places, with a sheet of
+paper:
 
-| Capture | Error as captured | Error of the estimate | Range |
-|---|---:|---:|---:|
+| Capture | Lamps, window: as captured | estimate | range | Other three: as captured | estimate | range |
+|---|---:|---:|---:|---:|---:|---:|
 {real}
 
-Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. Give the training distances if you can
+Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. HDR photos of the table alone help only
+if the lights are in them: photos of a table show half of the ceiling. Photograph the ceiling, too, and give the training distances if you can
 ([why](CAPTURES.md#walls-need-distances)).
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
