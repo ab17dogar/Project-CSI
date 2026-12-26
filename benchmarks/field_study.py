@@ -13,17 +13,22 @@ of independent long renders whose own noise is measured and subtracted.
 Reports each method's error relative to BSDF sampling with a 95% bootstrap
 confidence interval over seeds.
 
-Methods are interleaved: every seed runs all of them back to back, in an
-order that rotates, and the interval resamples whole seeds. A machine whose
-speed drifts (shared cloud cores drift by 30%) then slows every method alike
-instead of whichever one was running. The per_sample column, the ratio at
-equal sample counts, does not depend on speed at all.
+Everything is interleaved: every seed runs all methods on all scenes, the
+methods back to back in an order that rotates, and the interval resamples
+whole seeds. A machine whose speed drifts (shared cloud cores drift by 30%)
+then slows every method alike instead of whichever one was running, and each
+scene is measured at as many different times as there are seeds. The latter
+matters because the drift does not slow every method by the same factor: with
+all seeds of a scene in a row, one ratio came out as 0.97 [0.90, 1.06] and an
+hour later as 1.20 [1.17, 1.23]. The per_sample column, the ratio at equal
+sample counts, does not depend on speed at all (0.82 and 0.83 there).
 """
 import argparse
 import csv
 import json
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -103,10 +108,16 @@ def main():
             lines = [l for l in (tmp / "o.csv").read_text().splitlines() if not l.startswith("#")]
             return read_pfm(tmp / "o.pfm"), float(list(csv.DictReader(lines))[-1]["spp"])
 
+        def save(fname, data):
+            with open(out / fname, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(data[0]))
+                w.writeheader()
+                w.writerows(data)
+
+        cases = {}
         for scene in args.scenes:
             cap = scene.parent / "capture.json"
             white = args.white or (2.0 ** -json.loads(cap.read_text())["exposure_stops"] if cap.is_file() else 1.0)
-            label = f"{scene.parent.name}/{scene.stem}"
             subprocess.run([str(x) for x in (renderer, "--scene", scene.resolve(), "--samples", 1, "--quiet",
                                              "--no-denoise", "--out", tmp / "g.png", "--geometry-out", tmp / "g",
                                              *args.extra.split())], check=True, capture_output=True)
@@ -114,31 +125,34 @@ def main():
             parts = np.stack([render(scene, REFERENCE, args.ref_time / args.ref_parts, 2_000_000 + k, white)[0][mask]
                               for k in range(args.ref_parts)])
             ref, ref_var = parts.mean(0), parts.var(0, ddof=1) / len(parts)
-            err, spps = {m: [] for m in args.methods}, {m: [] for m in args.methods}
-            for s in range(1, args.seeds + 1):
-                k = s % len(args.methods)
+            cases[f"{scene.parent.name}/{scene.stem}"] = scene, white, mask, ref, ref_var
+            print(f"{scene.parent.name}/{scene.stem}: reference noise {float((ref_var / (ref ** 2 + .01)).mean()):.2e}", flush=True)
+
+        start = time.time()
+        for s in range(1, args.seeds + 1):
+            k = s % len(args.methods)
+            for label, (scene, white, mask, ref, ref_var) in cases.items():
                 for m in args.methods[k:] + args.methods[:k]:
+                    at = time.time() - start
                     img, spp = render(scene, METHODS[m], args.time, s, white)
                     e = float((((img[mask] - ref) ** 2 - ref_var) / (ref ** 2 + 0.01)).mean())
-                    err[m].append(e)
-                    spps[m].append(spp)
-                    rows.append({"scene": label, "method": m, "seed": s, "spp": spp, "relmse": e})
+                    rows.append({"scene": label, "method": m, "seed": s, "spp": spp, "relmse": e, "at": round(at, 1)})
+            save("runs.csv", rows)
+            print(f"seed {s} of {args.seeds} done after {(time.time() - start) / 60:.0f} minutes", flush=True)
+
+        for label in cases:
+            err, spps = ({m: np.array([r[key] for r in rows if (r["scene"], r["method"]) == (label, m)]) for m in args.methods}
+                         for key in ("relmse", "spp"))
             for m in args.methods:
-                err[m] = np.array(err[m])
                 base = err.get("bsdf", err[m])
                 lo, hi = (1, 1) if m == "bsdf" else bootstrap_ratio(err[m], base, rng)
-                table.append({"scene": label, "method": m, "spp": np.mean(spps[m]), "relmse": err[m].mean(),
+                table.append({"scene": label, "method": m, "spp": spps[m].mean(), "relmse": err[m].mean(),
                               "ratio": err[m].mean() / base.mean(), "lo": lo, "hi": hi,
                               "per_sample": np.mean(err[m] * spps[m]) / np.mean(base * spps.get("bsdf", spps[m]))})
                 t = table[-1]
-                print(f"{label:18s} {m:17s} {t['spp']:6.0f} spp  relMSE {t['relmse']:.3e}  / bsdf "
+                print(f"{label:18s} {m:21s} {t['spp']:6.0f} spp  relMSE {t['relmse']:.3e}  / bsdf "
                       f"{t['ratio']:.3f} [{lo:.3f}, {hi:.3f}]  per sample {t['per_sample']:.3f}", flush=True)
-            print(f"{label:18s} reference noise {float((ref_var / (ref ** 2 + .01)).mean()):.2e}", flush=True)
-    for fname, data in (("runs.csv", rows), ("table.csv", table)):
-        with open(out / fname, "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(data[0]))
-            w.writeheader()
-            w.writerows(data)
+        save("table.csv", table)
     (out / "run.json").write_text(json.dumps({
         "scenes": [str(s) for s in args.scenes], "time": args.time, "seeds": args.seeds, "ref_time": args.ref_time,
         "extra": args.extra, "methods": {m: METHODS[m] for m in args.methods}, "machine": common.machine_info(),
