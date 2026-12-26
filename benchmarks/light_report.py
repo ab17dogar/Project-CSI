@@ -103,10 +103,12 @@ def add_normals(v, windows=(2, 4, 7)):
     """Per pixel: normal of the plane through its neighbourhood, the smallest
     that is flat, and the point moved onto that plane. Surfaces of trained
     captures are uneven by centimetres, which only larger neighbourhoods
-    average out. Pixels without a flat one (edges, clutter) become invalid."""
+    average out. Pixels without a flat one (edges, clutter, round lamps) are
+    no use as probes, but they send light like all others. Their normal is
+    a guess: the plane through what is next to them, or toward the camera."""
     from scipy.ndimage import uniform_filter
     p = np.where(v["valid"][..., None], v["p"] - v["eye"], 0)
-    n, moved, flat = np.zeros(p.shape), v["p"].astype(float), np.zeros(p.shape[:2], bool)
+    n, moved, flat = -np.asarray(v["ray"], float), v["p"].astype(float), np.zeros(p.shape[:2], bool)
     for window in windows:
         size = 2 * window + 1
         ok = uniform_filter(v["valid"].astype(float), size) > 0.999
@@ -114,18 +116,62 @@ def add_normals(v, windows=(2, 4, 7)):
         C = np.stack([np.stack([uniform_filter(p[..., i] * p[..., j], size) - mean[..., i] * mean[..., j] for j in range(3)], -1)
                       for i in range(3)], -2)
         w, V = np.linalg.eigh(C)
+        if window == windows[0]:
+            n[ok] = V[ok][..., 0]
         new = ok & ~flat & (w[..., 0] < 0.02 * w[..., 1])
         n[new] = V[new][..., 0]
         moved[new] -= ((p - mean)[new] * n[new]).sum(-1, keepdims=True) * n[new]
         flat |= new
-    v["p"], v["n"], v["valid"] = moved, n * np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1), flat
+    v["p"], v["flat"], v["n"] = moved, flat, n * np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1)
+
+
+def rebuild(views, clipping):
+    """The views as one set of Gaussians: discs where surfaces are flat, small
+    balls elsewhere (edges, clutter, round lamps). Also the part of each one's
+    pixels that clipped, and which may serve as probes."""
+    from scipy.spatial import cKDTree
+    parts = []
+    for flat in (True, False):
+        some = [{**v, "valid": v["valid"] & (v["flat"] == flat), "n": v["n"] if flat else np.broadcast_to([0.0, 1.0, 0.0], v["n"].shape)} for v in views]
+        if not any(v["valid"].any() for v in some):
+            continue
+        g = fuse(some, VOXEL if flat else 0.5 * VOXEL)
+        rgb = np.concatenate([v["rgb"][v["valid"]] for v in some])
+        clipped = (rgb >= CLIPPED).any(1) if clipping else np.zeros(len(rgb), bool)
+        share = np.bincount(g["inv"], clipped, len(g["p"])) / g["count"]
+        keep = np.ones(len(g["p"]), bool)
+        if parts:  # nothing in front of a surface that is there already
+            keep = cKDTree(parts[0]["p"]).query(g["p"])[0] > 0.6 * VOXEL
+        parts.append({**{k: g[k][keep] for k in ("p", "n", "c", "count")}, "share": np.where(share < 0.5, 0, share)[keep], "ball": np.full(keep.sum(), not flat)})
+    return {k: np.concatenate([q[k] for q in parts]) for k in parts[0]}
+
+
+def same_light(g, views, cameras, work, threads):
+    """Cells make small lamps larger. So photograph what was rebuilt, and scale
+    each light source to send the light into the photos that it sent before."""
+    from scipy.spatial import cKDTree
+    lum = g["c"] @ LUM
+    source = clusters(g["p"], (lum > 3 * np.median(lum)).astype(float), 3.5 * VOXEL)
+    if source.max(initial=-1) < 0:
+        return g
+    write_ply(work / "state.ply", g, VOXEL)
+    tree, sent = cKDTree(g["p"]), []
+    for group in (views, photograph(work, work / "state.ply", "linear", cameras, threads)):
+        flux = np.zeros(source.max() + 1)
+        for v in group:
+            k = source[tree.query(v["p"][v["valid"]])[1]]
+            flux += np.bincount(k[k >= 0], (v["rgb"][v["valid"]] @ LUM)[k >= 0], len(flux))
+        sent.append(flux)
+    scale = np.clip(sent[0] / np.maximum(sent[1], 1e-9), 0.2, 2.0)
+    g["c"] = g["c"] * np.where(source >= 0, scale[source], 1.0)[:, None]
+    return g
 
 
 def room_frame(views, ups):
     """Rotation to room axes (rows): y up, x and z along the walls. Up is
     where the cameras' tops point on average, corrected to the nearest
     surface that many normals agree on."""
-    n = np.concatenate([v["n"][v["valid"]] for v in views])
+    n = np.concatenate([v["n"][v["flat"]] for v in views])
     up = np.mean(ups, 0)
     up /= np.linalg.norm(up)
     for limit in (30, 15, 8, 4, 4):
@@ -239,12 +285,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     turned = [(n, move(e), R @ r, R @ u, R @ f, tx, ty) for n, e, r, u, f, tx, ty in chosen]
     for v in views:
         v.update(p=move(v["p"]), eye=move(v["eye"]), n=v["n"] @ R.T)
-    g = fuse(views, VOXEL)
-    rgb = np.concatenate([v["rgb"][v["valid"]] for v in views])
-    n = len(g["p"])
-    clipped = (rgb >= CLIPPED).any(1) if transfer == "srgb" else np.zeros(len(rgb), bool)
-    share = np.bincount(g["inv"], clipped, n) / np.bincount(g["inv"], minlength=n)
-    share[share < 0.5] = 0
+    g = same_light(rebuild(views, transfer == "srgb"), views, turned, work, threads)
+    n, share = len(g["p"]), g["share"]
     write_ply(work / "state.ply", g, VOXEL)
     (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
 
@@ -252,7 +294,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
     refine = int(np.ceil(CELL / FINE))
     unseen = unseen_cells(views, *hull, np.maximum(1, np.round((hull[1] - hull[0]) / CELL)).astype(int) * refine)
-    T = make_tiles(g, share, VOXEL, size=TILE)
+    flat = ~g["ball"]
+    T = make_tiles({k: g[k][flat] for k in ("p", "n", "c")}, share[flat], VOXEL, size=TILE)
     if paper is not None:
         q = move(paper)
         # Captured surfaces are off by a centimetre or two. The sheet lies on the captured table, not in it.

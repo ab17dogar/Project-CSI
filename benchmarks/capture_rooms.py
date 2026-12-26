@@ -264,6 +264,7 @@ def fuse(views, voxel, clip=None):
 
 
 def write_ply(path, g, voxel, opacity=0.95, overlap=0.62):
+    """Discs of the voxel's size along the surface; balls of half of it where g["ball"] says so."""
     n = g["n"]
     a = np.where(np.abs(n[:, :1]) < 0.9, [[1.0, 0, 0]], [[0, 1.0, 0]])
     t1 = np.cross(a, n)
@@ -281,9 +282,11 @@ def write_ply(path, g, voxel, opacity=0.95, overlap=0.62):
     cand = np.stack([np.stack([d * d / 4, A, B, D], 1), np.stack([A, d * d / 4, E, F], 1),
                      np.stack([B, E, d * d / 4, G], 1), np.stack([D, F, G, d * d / 4], 1)], 1)
     q = cand[np.arange(len(k)), k] / d[:, None]
-    s = np.log([overlap * voxel, overlap * voxel, 0.04 * voxel])
+    s = np.tile([overlap * voxel, overlap * voxel, 0.04 * voxel], (len(n), 1))
+    if "ball" in g:
+        s[g["ball"]] = 0.5 * overlap * voxel
     data = np.concatenate([g["p"], n, (g["c"] - 0.5) / C0, np.full((len(n), 1), math.log(opacity / (1 - opacity))),
-                           np.tile(s, (len(n), 1)), q], 1).astype("<f4")
+                           np.log(s), q], 1).astype("<f4")
     names = "x y z nx ny nz f_dc_0 f_dc_1 f_dc_2 opacity scale_0 scale_1 scale_2 rot_0 rot_1 rot_2 rot_3".split()
     with open(path, "wb") as f:
         f.write((f"ply\nformat binary_little_endian 1.0\nelement vertex {len(n)}\n" +
