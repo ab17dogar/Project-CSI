@@ -194,39 +194,55 @@ def tex_tables():
     (TAB / "insertion.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
-TRAINED = {"complete-hdr": "HDR", "complete": "ordinary", "complete-plain": "plain 3DGS"}
+TRAINED = {"complete-hdr": "HDR", "complete": "ordinary", "complete-plain": "plain"}
+SHORT = {"bsdf": "BSDF sampling", "mis_power": "MIS, power", "mis_tree": "MIS, light tree", "emitters": "MIS, emitters",
+         "comp_power": r"Compensated \emph{(ours)}", "comp_tree": r"Comp.\ + tree \emph{(ours)}"}
 
 
 def trained_rows(folder="trained_sampling"):
-    """(room, capture, method): row, for the captures trained by 3DGS (trained_rooms.py --steps noise)."""
-    out = {}
+    """(room, capture, method): its row and its error for every seed, for the
+    captures trained by 3DGS (trained_rooms.py --steps noise)."""
+    rows, runs = {}, defaultdict(dict)
     for f in sorted((RESULTS / folder).glob("*/table.csv")):
         for r in csv.DictReader(open(f)):
-            out[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
-    return out
+            rows[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
+        for r in csv.DictReader(open(f.with_name("runs.csv"))):
+            runs[f.parent.name, r["scene"].split("/")[0], r["method"]][int(r["seed"])] = float(r["relmse"])
+    return rows, runs
 
 
-def trained_table(rows):
+def compare(runs, scene, a, b):
+    """The error of method a relative to b at equal time, with its 95% interval over paired seeds."""
+    x, y = (np.array([runs[(*scene, m)][s] for s in sorted(runs[(*scene, m)])]) for m in (a, b))
+    i = np.random.default_rng(0).integers(len(x), size=(10000, len(x)))
+    return (x.mean() / y.mean(), *np.percentile(x[i].mean(1) / y[i].mean(1), [2.5, 97.5]))
+
+
+def trained_table(rows, runs):
     """The main comparison again, in trained captures, and the numbers for the text."""
     rooms = [r for r in ROOMS if any(k[0] == r for k in rows)]
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
     best = {s: min(float(rows[(*s, m)]["ratio"]) for m in METHODS) for s in scenes}
-    lines = [r"\begin{tabular}{l" + "r" * len(scenes) + "}", r"\toprule",
+    ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
+    lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
              " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
+             "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
              " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule"]
-    for m, label in METHODS.items():
+    for m in METHODS:
         cells = []
         for s in scenes:
             v, lo = float(rows[(*s, m)]["ratio"]), float(rows[(*s, m)]["lo"])
             txt = f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
             cells.append(rf"\textbf{{{txt}}}" if lo <= best[s] else txt)
-        lines.append(label.replace("(ours)", r"\emph{(ours)}") + " & " + " & ".join(cells) + r" \\")
+        lines.append(SHORT[m] + " & " + " & ".join(cells) + r" \\")
     (TAB / "trained.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
-    print("trained captures, error of each method relative to BSDF sampling [95%]:")
-    for s in scenes:
-        print("  ", *s, "  ".join(f"{m} {float(rows[(*s, m)]['ratio']):.2f} [{float(rows[(*s, m)]['lo']):.2f}, {float(rows[(*s, m)]['hi']):.2f}]" for m in METHODS if m != "bsdf"))
-        for other in ("mis_power", "emitters", "mis_tree"):
-            print(f"      compensated against {other}: {float(rows[(*s, 'comp_power')]['relmse']) / float(rows[(*s, other)]['relmse']):.2f}")
+    print("trained captures, error at equal time [95% interval]:")
+    for a, b in (("comp_power", "bsdf"), ("comp_tree", "bsdf"), ("mis_power", "bsdf"), ("mis_tree", "bsdf"), ("emitters", "bsdf"),
+                 ("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")):
+        print(f"  {a + ' / ' + b:24s}" + "  ".join("{:.2f} [{:.2f}, {:.2f}]".format(*compare(runs, s, a, b)) for s in scenes))
+    print("  " + "samples per pixel".ljust(24) + "  ".join(f"{s[0][5:]} {s[1]}" for s in scenes))
+    for m in METHODS:
+        print(f"  {m:24s}" + "  ".join(f"{float(rows[(*s, m)]['spp']):.0f}".ljust(17) for s in scenes))
 
 
 def main():
@@ -243,8 +259,9 @@ def main():
         "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
         "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
         "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
-    if rows := trained_rows():
-        trained_table(rows)
+    rows, runs = trained_rows()
+    if rows:
+        trained_table(rows, runs)
     print("wrote", FIG, "and", TAB)
 
 
