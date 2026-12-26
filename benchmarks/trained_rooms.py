@@ -50,7 +50,9 @@ def kind(name):
     """The data set a capture is trained on, and how: HDR, for rays, with
     distances, with 3DGS's opacity resets. The resets throw away where the
     first points were: without distances, surfaces ended up 25 and 48 cm off
-    with them and 11 and 12 cm without, and HDR lamps turned out too dark."""
+    with them and 11 and 12 cm without. Light does not decide it: with and
+    without resets, casual HDR captures had 0.73 and 1.00 of the window's
+    light, but 0.93 and 0.81 of the lamps'."""
     base, *options = name.split("-")
     hdr, plain = "hdr" in options, "plain" in options
     return base + "-hdr" * hdr, {"linear": hdr, "rays": not plain, "depth": 0.0 if plain or "nodepth" in options else 0.2, "resets": plain}
