@@ -10,6 +10,7 @@ written by benchmarks/light_aware.py, and writes paper2/figures/, paper2/tables/
 Brightness is always relative to what a perfect capture would give, green channel.
 """
 import csv
+import json
 import subprocess
 import sys
 from collections import defaultdict
@@ -364,6 +365,61 @@ def draw_teaser(room="room_panels"):
     return {k: mean(k) for k in ("known", "estimate", "darkest", "brightest")}
 
 
+TRAINED = {"plain": "plain 3DGS", "nodepth": "trained for rays", "": "and with distances", "hdr": "and full range"}
+
+
+def load_trained(folder="light_trained"):
+    """Rows of trained_rooms.py, and per capture how the training went."""
+    rows, info = load(folder), {}
+    for f in sorted((RESULTS / folder).glob("*_training.json")):
+        for name, d in json.loads(f.read_text()).items():
+            info[f.name.removesuffix("_training.json"), name] = d
+    return rows, info
+
+
+def trained_table(rows, info):
+    body = []
+    for base, title in (("casual", "$80$ photos of the table"), ("complete", "$160$ more of the whole room")):
+        body.append(r"\multicolumn{8}{l}{\emph{" + title + "}}")
+        for option, label in TRAINED.items():
+            name = base + "-" * bool(option) + option
+            q, t = pick(rows, capture=name), [d["traced"] for (_, n), d in info.items() if n == name]
+            if not q:
+                continue
+            a, b = pick(q, paper=0), pick(q, paper=1)
+            body.append(" & ".join([r"\quad " + label] + [f"{100 * np.mean([d[k] for d in t]):.0f}" for k in ("off_median_m", "off_90_m")] +
+                                   [f"{100 * by_room(q, lambda g: col(g, 'accuracy').mean()):.0f}", f"{100 * by_room(a, lambda g: off(g, 'known')):.0f}",
+                                    f"{100 * by_room(b, lambda g: off(g, 'estimate')):.0f}", f"{by_room(b, ratio):.1f}", "%d/%d" % coverage(q)]))
+    write_table("trained", r"& \multicolumn{2}{c}{surfaces off (cm)} & own & \multicolumn{2}{c}{error (\%)} & & \\" "\n"
+                r"& median & $90\%$ & (\%) & capt. & est. & range & holds", body, "lrrrrrrr")
+
+
+def trained_numbers(rows, info):
+    """Macros for Sec. Trained captures, added to numbers.tex."""
+    out = {}
+    for base in ("casual", "complete"):
+        for option, tag in (("plain", "Plain"), ("nodepth", "Rays"), ("", "Depth"), ("hdr", "Hdr")):
+            name = base + "-" * bool(option) + option
+            q, t = pick(rows, capture=name), [d["traced"] for (_, n), d in info.items() if n == name]
+            if not q:
+                continue
+            a, b, key = pick(q, paper=0), pick(q, paper=1), base.capitalize() + tag
+            out["TrOff" + key] = f"{100 * np.mean([d['off_median_m'] for d in t]):.0f}"
+            out["TrOffNinety" + key] = f"{100 * np.mean([d['off_90_m'] for d in t]):.0f}"
+            out["TrOwn" + key] = f"{100 * by_room(q, lambda g: col(g, 'accuracy').mean()):.0f}"
+            out["TrKnown" + key] = f"{100 * by_room(a, lambda g: off(g, 'known')):.0f}"
+            out["TrEst" + key] = f"{100 * by_room(b, lambda g: off(g, 'estimate')):.0f}"
+            out["TrRange" + key] = f"{by_room(b, ratio):.1f}"
+    out["TrHolds"], out["TrAll"] = coverage(rows)
+    out["TrKnownAll"], out["TrEstAll"] = f"{100 * off(rows, 'known'):.0f}", f"{100 * off(rows, 'estimate'):.0f}"
+    own = [float(v) for k, v in out.items() if k.startswith("TrOwn")]
+    psnr = [r["psnr"] for r in rows if "hdr" not in r["capture"]]
+    out["TrPsnrLow"], out["TrPsnrHigh"] = f"{min(psnr):.0f}", f"{max(psnr):.0f}"
+    out["TrOwnLow"], out["TrOwnHigh"] = f"{min(own):.0f}", f"{max(own):.0f}"
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+
+
 def main():
     FIG.mkdir(exist_ok=True)
     if "teaser" in sys.argv[1:]:
@@ -379,6 +435,10 @@ def main():
     if data["ablation"]:
         ablation_table(data["ablation"])
     numbers(*data.values())
+    rows, info = load_trained()
+    if rows:
+        trained_table(rows, info)
+        trained_numbers(rows, info)
     try:
         print(draw_teaser())
     except FileNotFoundError:

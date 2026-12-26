@@ -242,7 +242,7 @@ class study:
         tol = st["tolerance", c]
         accuracy = tol.mean
         m = consistent_light(T, a, c, limit, tol, use=None if paper else ~T.known, **kw)
-        m.simplest(variation(a, st["hull"], st["g"], c))
+        m.estimate(variation(a, st["hull"], st["g"], c))
         w = self.weight
         out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ m.x) / t, "K": K, "G": G, "truth": t}
         for key, x in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ m.x)):

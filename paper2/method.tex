@@ -64,9 +64,11 @@ answer should become wider instead of wrong. Secs.~\ref{sec:tolerance} and~\ref{
 
 \subsection{Estimate and range}\label{sec:range}
 There are more unknowns than tiles, so the light that fits best fits noise. Two other questions have useful answers.
-The \emph{estimate} is the simplest consistent light: we minimize the total variation of $x$, over
+The \emph{estimate} is the simplest light that fits well: we minimize the total variation of $x$, over
 neighboring patches and between patches and the captured surface next to them, and charge unseen
-lamps for their contrast with the dark. Unseen walls then continue the seen ones, and lamps are few.
+lamps for their contrast with the dark. Unseen walls then continue the seen ones, and lamps are few. How well it has to fit, the
+test above has already found out: as closely as the light that predicted the other half of the tiles best. Allowing the whole $\varepsilon$ would be
+wrong here, since the simplest light within a loose tolerance is a dark one.
 The \emph{range} uses no such prior. It runs from the darkest to the brightest the object can look,
 \begin{equation}
   \min / \max \;\; O + G x \quad \text{over all consistent } (s, x),

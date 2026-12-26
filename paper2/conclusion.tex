@@ -1,6 +1,6 @@
 \section{Limitations and conclusion}\label{sec:conclusion}
-\textbf{Synthetic captures.} All results use captures fused from rendered photos, with exact poses and depth. Trained captures have floaters, view-dependent color
-and errors in places no photo constrains. The tolerance that a capture measures on itself is meant to absorb such errors, and Sec.~\ref{sec:stress} supports that, but only a real room can show it.
+\textbf{Rendered photos.} The captures of Sec.~\ref{sec:trained} are really trained, but from rendered photos with exact poses. A real camera adds errors of pose and exposure, blur and glare, and real walls are not perfectly
+matte. The tolerance that a capture measures on itself is meant to absorb such errors. Secs.~\ref{sec:stress} and~\ref{sec:trained} support that, but only a real room can show it.
 \todo{Photograph a room twice, casually and completely, with a matte and a chrome ball as truth; the protocol is in the repository.}
 
 \textbf{What the range covers.} It bounds light that the capture is \emph{missing}, under the assumption that hidden light spreads evenly over patches of $0.6$\,m and leaves them
