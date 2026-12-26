@@ -377,25 +377,29 @@ def load_trained(folder="light_trained"):
     return rows, info
 
 
-def trained_table(rows, info):
+def trained_table(groups):
+    """groups: a title, rows and training of some rooms each; one block of columns for each."""
     body = []
     for base, title in (("casual", "$80$ photos of the table"), ("complete", "$160$ more of the whole room")):
-        body.append(r"\multicolumn{8}{l}{\emph{" + title + "}}")
+        body.append(rf"\multicolumn{{{1 + 7 * len(groups)}}}{{l}}{{\emph{{" + title + "}}")
         for option, label in TRAINED.items():
-            name = base + "-" * bool(option) + option
-            q, t = pick(rows, capture=name), [d["traced"] for (_, n), d in info.items() if n == name]
-            if not q:
-                continue
-            a, b = pick(q, paper=0), pick(q, paper=1)
-            body.append(" & ".join([r"\quad " + label] + [f"{100 * np.mean([d[k] for d in t]):.0f}" for k in ("off_median_m", "off_90_m")] +
-                                   [f"{100 * by_room(q, lambda g: col(g, 'accuracy').mean()):.0f}", f"{100 * by_room(a, lambda g: off(g, 'known')):.0f}",
-                                    f"{100 * by_room(b, lambda g: off(g, 'estimate')):.0f}", f"{by_room(b, ratio):.1f}", "%d/%d" % coverage(q)]))
-    write_table("trained", r"& \multicolumn{2}{c}{surfaces off (cm)} & own & \multicolumn{2}{c}{error (\%)} & & \\" "\n"
-                r"& median & $90\%$ & (\%) & capt. & est. & range & holds", body, "lrrrrrrr")
+            name, cells = base + "-" * bool(option) + option, [r"\quad " + label]
+            for _, rows, info in groups:
+                q, t = pick(rows, capture=name), [d["traced"] for (_, n), d in info.items() if n == name]
+                a, b = pick(q, paper=0), pick(q, paper=1)
+                cells += [f"{100 * np.mean([d[k] for d in t]):.0f}" for k in ("off_median_m", "off_90_m")]
+                cells += [f"{100 * by_room(q, lambda g: col(g, 'accuracy').mean()):.0f}", f"{100 * by_room(a, lambda g: off(g, 'known')):.0f}",
+                          f"{100 * by_room(b, lambda g: off(g, 'estimate')):.0f}", f"{by_room(b, ratio):.1f}", "%d/%d" % coverage(q)]
+            body.append(" & ".join(cells))
+    titles = "" if len(groups) == 1 else "".join(rf"& \multicolumn{{7}}{{c}}{{{title}}} " for title, _, _ in groups) + r"\\ " + "".join(
+        rf"\cmidrule(lr){{{2 + 7 * k}-{8 + 7 * k}}}" for k in range(len(groups))) + "\n"
+    write_table("trained", titles + r"& \multicolumn{2}{c}{surfaces off (cm)} & own & \multicolumn{2}{c}{error (\%)} & & " * len(groups) + r"\\" "\n" +
+                (r"& median & $90\%$ & (\%) & capt. & est. & range & holds " * len(groups)).rstrip(), body, "l" + "rrrrrrr" * len(groups))
 
 
-def trained_numbers(rows, info):
-    """Macros for Sec. Trained captures, added to numbers.tex."""
+def trained_numbers(rows, info, prefix="Tr"):
+    """Macros for Sec. Trained captures, added to numbers.tex. Tr: the rooms
+    the settings were chosen on, Te: the others."""
     out = {}
     for base in ("casual", "complete"):
         for option, tag in (("plain", "Plain"), ("nodepth", "Rays"), ("", "Depth"), ("hdr", "Hdr")):
@@ -417,7 +421,7 @@ def trained_numbers(rows, info):
     out["TrPsnrLow"], out["TrPsnrHigh"] = f"{min(psnr):.0f}", f"{max(psnr):.0f}"
     out["TrOwnLow"], out["TrOwnHigh"] = f"{min(own):.0f}", f"{max(own):.0f}"
     with open(HERE / "numbers.tex", "a") as f:
-        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+        f.write("".join(f"\\newcommand{{\\{prefix + k[2:]}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
 
 def main():
@@ -452,10 +456,12 @@ def main():
                 bias = by_room(q, lambda g: col(g, "estimate_" + key).mean() - 1)
                 f.write(f"\\newcommand{{\\Set{key.capitalize()}{tag}}}{{{100 * by_room(q, lambda g: off(g, 'estimate_' + key)):.0f}}}\n"
                         f"\\newcommand{{\\SetBias{key.capitalize()}{tag}}}{{{abs(100 * bias):.0f}}}\n")
-    rows, info = load_trained()
-    if rows:
-        trained_table(rows, info)
-        trained_numbers(rows, info)
+    chosen, others = load_trained(), load_trained("light_trained_test")
+    if chosen[0]:
+        trained_table([("rooms the settings were chosen on", *chosen)] + [("other rooms", *others)] * bool(others[0]))
+        trained_numbers(*chosen)
+        if others[0]:
+            trained_numbers(*others, prefix="Te")
     try:
         print(draw_teaser())
     except FileNotFoundError:
