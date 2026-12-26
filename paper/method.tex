@@ -40,7 +40,7 @@ light, and evaluating the light density of every dim Gaussian a BSDF ray crosses
 
 We let light sampling cover only what BSDF sampling handles badly. MIS
 compensation~\cite{Karlik2019} sharpens the density of one technique to account for
-the presence of the other; for an environment map it subtracts the mean radiance. We
+the presence of the other; for an environment map and one sample of each kind it subtracts the mean radiance. We
 carry the idea to a field. With $A_i$ the mean projected area of Gaussian $i$
 times its opacity, and $L_i$ the luminance of its view-independent radiance, let
 \begin{equation}
@@ -53,8 +53,8 @@ $\mathcal C = \{i : \tilde L_i > 0\}$ is what we treat as lights. All other ligh
 The estimator stays unbiased for any $\kappa \ge 0$; $\kappa = 0$ is
 plain MIS. We use $\kappa = 1$ throughout.
 
-Compared with segmenting lamps and sampling
-those~\cite{GraftRay2026,EAGPT2026}, Eq.~(\ref{eq:coverage}) needs no emitter mask
+Compared with marking lamps and sampling
+those~\cite{GraftRay2026,LiveRelight2026}, Eq.~(\ref{eq:coverage}) needs no emitter mask
 and no threshold, and it covers strong \emph{secondary} sources, such as a
 patch of ceiling lit by an uplighter that the object cannot see.
 
@@ -77,9 +77,9 @@ Gaussian that could have produced it,
 \end{equation}
 occluded ones included, since samples are drawn from them too. It collects what all of $\mathcal C$ emits along the ray,
 $\sum_{i \in \mathcal C} T_i\,\alpha_i\,c_i(\omega)$, and the same light on a BSDF ray gets the weight
-$p_b^2 / (p_b^2 + p_L^2)$. If $N$ equal Gaussians replace one and share its probability, $p_L$ does not change. Emissive volumes
-on grids are sampled in the same spirit: the emission is collected along the whole ray~\cite{Simon2017}, and the density of its direction is
-integrated along it~\cite{Huang2021}. Gaussians need no grid, because Appendix~\ref{sec:appendix} gives each integral in closed form.
+$p_b^2 / (p_b^2 + p_L^2)$. If $N$ equal Gaussians replace one and share its probability, $p_L$ does not change. This is forward next event
+estimation~\cite{Simon2017}, which was introduced for smoke and fire. There the density is integrated by a march through a coarse copy of the voxel
+grid~\cite{Simon2017,Huang2021}. Gaussians need none, because Appendix~\ref{sec:appendix} gives each integral in closed form.
 
 The price is a second traversal that sums the density, but it visits $\mathcal C$ only. A BSDF ray needs it only when it has
 met a light, and only for the lights behind the surface it ends on, because it has met the others already. The two ideas thus
@@ -101,8 +101,9 @@ $i$ with probability $\alpha_i$, which is unbiased and needs neither. We test it
 (\emph{stochastic}), and for bounce rays with exact shadow rays (\emph{hybrid}).
 
 \section{Relighting the Capture}\label{sec:insertion}
-An inserted object must also change the capture. Following differential
-rendering~\cite{Debevec1998}, but without a proxy mesh or estimated materials, we
+An inserted object must also change the capture. Differential
+rendering~\cite{Debevec1998} adds the change that the object causes between two renders. Like others~\cite{GraftRay2026,LightHarmony3D2026} we multiply by it
+instead, as a ratio, but we need neither a proxy mesh nor estimated materials: we
 treat the first Gaussian a camera ray stops at as a white diffuse receiver whose
 normal is the Gaussian's shortest axis, and estimate the light it receives with and
 without the objects, $E_1$ and $E_0$. A captured pixel becomes

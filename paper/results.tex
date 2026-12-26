@@ -33,8 +33,8 @@ is better). Bold: the best method and those whose 95\% interval reaches it.}
 \end{figure*}
 
 \subsection{What to light-sample}
-Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way particle ray
-tracers light meshes from a capture, fails when the light is small. Our method, compensated selection with one weight per
+Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
+objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method, compensated selection with one weight per
 ray, divides its error by \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window} and
 \GainUplighter{} in \emph{Uplighter}, and is ahead even in \emph{Glow} ($\OursGlow\times$). It loses only in clipped \emph{Lamps}
 ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$), where no light sampling beats BSDF sampling:

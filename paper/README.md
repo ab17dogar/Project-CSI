@@ -20,10 +20,9 @@ which are not committed (`benchmarks/capture_rooms.py`, then
       weight per Gaussian and gained little. Repeat it with one weight per ray (`trained_rooms.py --steps noise`, results in
       `benchmarks/results/trained_rays`); `make_figures.py` then writes the new `tables/trained.tex` and prints the numbers for the text.
       This decides whether the paper stands ([what the outcomes mean](../docs/CAPTURES.md#decision-for-paper-1)). After that, a real room.
-- [ ] **Read the related work in full.** Entries marked "abstract only" in
-      `references.bib` were read through search summaries. Check every sentence about
-      them, drop the notes. First Villemin and Hery (2013), Simon et al. (2017) and Huang et al. (2021):
-      they weigh whole rays through emissive volumes, and the paper credits them for it.
+- [x] Compare every sentence about related work with the full texts (26 December 2026,
+      [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)).
+- [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [ ] Authors and their order, agreed with everyone who contributed, and the supervisor's
       approval.
 - [ ] Move the text into the venue's template and page limit (Eurographics short papers:

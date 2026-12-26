@@ -15,11 +15,10 @@ a reference sheet used to settle the paint / light scale of a captured room. Clo
 | [Accidental Light Probes](https://arxiv.org/abs/2301.05211), Yu et al. (CVPR 2023); [A Planar Light Probe](https://vision.ucsd.edu/sites/default/files/publications/pdfs/A%20Planar%20Light%20Probe.pdf), Alldrin and Kriegman (2006) | light from shiny objects that happen to be in a photo; from a printed flat pattern | probes; ours are the walls and a blank sheet |
 | [Diffusion Posterior Illumination](https://arxiv.org/abs/2310.00362), Lyu et al. (2023) | samples many plausible environment maps for an object of unknown material | shows the ambiguity, with a learned prior and without a guarantee |
 | [Manifold Sampling](https://dl.acm.org/doi/fullHtml/10.1145/3680528.3687655), Lyu et al. (2024) | uncertainty of radiance fields; next best view and next best illumination | plans for the image of the captured object, not for light arriving somewhere |
-| [IRIS](https://arxiv.org/abs/2401.12977), [RoomLight](https://arxiv.org/abs/2609.28300), [AIR](https://arxiv.org/abs/2612.08726) (December 2026) | materials and lights of rooms from photos | each returns one answer. AIR is weeks old and, from fragments, discusses ambiguities that remain when lights are known: **read first** |
+| [IRIS](https://arxiv.org/abs/2401.12977), [RoomLight](https://arxiv.org/abs/2609.28300), [AIR](https://arxiv.org/abs/2612.08726) (December 2026) | materials and lights of rooms from photos | each returns one answer. AIR, read: takes the reflected light from the photos (which fixes the scale), assumes one paint per region that an agent marks, treats clipped surfaces as lower bounds, reports surfaces brighter than white paint could be. It fits the lamps that the agent places, with standard errors; no range over all possible light |
 | [Physically-Based Editing of Indoor Scene Lighting](https://cseweb.ucsd.edu/~mkchandraker/pdf/eccv22_indoorlights.pdf), Li et al. (2022) | predicts visible lamps and one invisible lamp and window from an image | the same unknowns, learned |
 
-**To verify in full text before submission:** AIR; Manifold Sampling; Zhang et al. 2013; and forward citations of
-Inverse Global Illumination with "bound", "interval" or "ambiguity".
+AIR, Manifold Sampling and Zhang et al. 2013 were read on 26 December 2026 ([what came out](#checked-in-the-full-texts-26-december-2026)).
 
 ## Third check, 25 December 2026: what changed
 
@@ -30,7 +29,7 @@ check below (18 October) is kept; this section overrides it where they differ.
 | Work | What it does, from its summary | Effect on this project |
 |---|---|---|
 | [GraftRay](https://arxiv.org/abs/2610.37036), Ai and Nießner (Oct 2026) | Path traces meshes and 2D / 3D Gaussians together with stochastic transparency; windows and lamps as analytic area emitters whose radiance is recovered from LDR views; next event estimation toward those emitters with MIS (power heuristic); diffusion priors for materials; differential compositing. Evaluated against path-traced ground truth (FIPT, Physicl) | **Takes C2 and C3 as headlines**, and light sampling of *segmented emitters*. Our remaining difference in sampling: no segmentation, every Gaussian is a potential light, and what is sampled is decided by compensation. A `--field-nee-threshold` baseline imitates its emitter sampling |
-| [LiveRelight](https://arxiv.org/abs/2611.34226), Rothenberger, Verbin, Belongie, Kerbl (Nov 2026) | Sub-second relighting edits in Gaussian interiors: visibility-aware sampling of one-sided emitters, sparse radiosity on a triangle proxy | Another emitter-segmentation method; competitor for interactive editing, which we do not target |
+| [LiveRelight](https://arxiv.org/abs/2611.34226), Rothenberger, Verbin, Belongie, Kerbl (Nov 2026) | Sub-second relighting edits in Gaussian interiors: visibility-aware sampling of one-sided emitters, sparse radiosity on a triangle proxy | Another emitter-segmentation method; competitor for interactive editing, which we do not target. Read: it picks Gaussians of masked fixtures by radiance times area times opacity and draws a point from each, our "selection by power", for diffuse receivers and without MIS |
 | [3DIS](https://arxiv.org/abs/2612.34372), You et al. (Dec 2026) | Approximates a 3DGS scene's illumination by optimized virtual point lights; real-time insertion with shadow maps | Closest to C1's goal, by a biased approximation. `--field-lighting points` is a rough stand-in (power-drawn lights, one energy factor; 3DIS optimizes its lights) |
 | [EAG-PT](https://dl.acm.org/doi/full/10.1145/3799902.3811054) (SIGGRAPH 2026) | Names emitter importance sampling with MIS as a way to reduce variance, apparently as future work | Clears one **verify** item in our favour, pending the full text |
 | [PTIR-GS](https://arxiv.org/abs/2606.09606) | MIS between BRDF and a spherical-Gaussian *environment* | Clears another, pending the full text |
@@ -84,7 +83,7 @@ implementation is committed to.
 
 | Work | How the inserted object is lit | Object's effect on the captured scene | Ground truth |
 |---|---|---|---|
-| [LightHarmony3D](https://arxiv.org/abs/2603.29209) (2026) | one generated 360° HDR environment map per insertion point | shadow ratio map from a PBR render of a proxy mesh, multiplied onto the 3DGS render | **LH3D-Bench**: synthetic scenes path traced with and without the object, 3DGS trained from Blender renders via a Blender-to-COLMAP export; PSNR / SSIM / LPIPS |
+| [LightHarmony3D](https://arxiv.org/abs/2603.29209) (2026) | one generated 360° HDR environment map per insertion point | shadow ratio map from a PBR render of a proxy mesh, multiplied onto the 3DGS render | **LH3D-Bench**: synthetic scenes path traced with and without the object, 3DGS trained from Blender renders via a Blender-to-COLMAP export; PSNR / SSIM / LPIPS. Version 2 (4 December 2026, benchmark renamed LightBench), read: the generated map is **calibrated against the photographed shading** near the insertion point, with one unknown albedo scale per material group, and lamps outside all photos are searched for. Its key observation, "the captured scene itself constrains the missing light", is where paper 2 starts; it returns one estimate, no range, and plans no photos |
 | [DOT3D](https://arxiv.org/abs/2606.22481), Violante, Kopanas, Franke, Philip, Drettakis (EGSR 2026) | diffusion model harmonizes each rendered view, then distilled into the 3DGS object | via the diffusion model | 30 synthetic Blender scenes (Cycles, 128 spp, LDR sRGB) |
 | [D3DR](https://arxiv.org/abs/2503.06740) (2025) | object Gaussians optimized with a diffusion (score distillation) objective | via the diffusion model | relighting PSNR / SSIM |
 | [GaSLight](https://arxiv.org/abs/2504.10809) (ICCV 2025) | HDR Gaussians imported into Blender Cycles; Gaussians above intensity 1 become emitters, the rest diffuse surfaces | cast shadows through Cycles | authors: "precludes ... interreflections or scattering" |
@@ -105,8 +104,8 @@ its source.
 
 | Work | What it recovers | Light transport | Relevance |
 |---|---|---|---|
-| [PTIR-GS](https://arxiv.org/abs/2606.09606) (2026, [code](https://github.com/junkzhu/PTIR-GS)) | materials + spherical-Gaussian environment | forward and backward pass through one ray tracer, global illumination; Gaussians coexisting with meshes, environment and analytic lights | **verify**: whether captured radiance is ever light-sampled for an inserted mesh |
-| [EAG-PT](https://arxiv.org/abs/2601.23065) (2026) | emitters separated by 2D emission masks; emitter radiance and diffuse reflectance | 2D Gaussians as transport proxy; single bounce for reconstruction, multi-bounce path tracing after edits, no mesh conversion | **verify**: how emitter Gaussians are sampled in the multi-bounce pass. Closest to "the capture lights the edit", but recovers explicit emitters rather than using all captured radiance |
+| [PTIR-GS](https://arxiv.org/abs/2606.09606) (2026, [code](https://github.com/junkzhu/PTIR-GS)) | materials + spherical-Gaussian environment | forward and backward pass through one ray tracer, global illumination; Gaussians coexisting with meshes, environment and analytic lights | Read: MIS between BRDF and environment light; captured radiance is never light-sampled |
+| [EAG-PT](https://arxiv.org/abs/2601.23065) (SIGGRAPH 2026) | emitters separated by 2D emission masks; emitter radiance and diffuse reflectance | 2D Gaussians as transport proxy; single bounce for reconstruction, multi-bounce path tracing after edits, no mesh conversion | Read: it does **not** light-sample. "Our current implementation only uses cosine-weighted sampling for secondary rays", and light sampling "should substantially reduce variance when emitters are tiny". Drops the captured radiance of everything but emitters |
 | [AEGIR](https://arxiv.org/abs/2606.28635) (2026) | local area emitters inside a Gaussian scene | MIS with area emitters | better insertion lighting from explicit emitters |
 | [Gaussian surfels radiosity](https://arxiv.org/abs/2509.18497), Jiang et al. (TOG 2025) | relightable 2D surfels | finite-element radiosity between surfels with a hybrid solver; NEE over surfel kernels with weighted reservoir sampling, lightcuts-inspired; its light sources are point lights | closest many-light-over-Gaussians prior work; surfaces, no volumetric transmittance |
 | [R3DG](https://arxiv.org/abs/2311.16043) (2023), [IRGS](https://openaccess.thecvf.com/content/CVPR2025/papers/Gu_IRGS_Inter-Reflective_Gaussian_Splatting_with_2D_Gaussian_Ray_Tracing_CVPR_2025_paper.pdf) (CVPR 2025), [GI-GS](https://arxiv.org/abs/2410.02619) | BRDF per Gaussian, environment light | ray-traced visibility, inter-reflection | composition with shadows; global inverse rendering by optimization |
@@ -123,11 +122,8 @@ headline.
 - [Don't Splat your Gaussians](https://arxiv.org/abs/2405.15425), Condor et
   al. (TOG 2025): kernel primitives with emission, cross-section and phase
   function in a volumetric path tracer; closed-form transmittance and
-  free-flight sampling. **verify**: whether emissive primitives are sampled as
-  lights for other geometry. The summaries only describe NEE through
-  primitives (transmittance of shadow rays toward other lights). If they also
-  light-sample emissive primitives, contribution C1 narrows to the light
-  hierarchy with SH bounds, the line-integral MIS and the evaluation.
+  free-flight sampling. Read: next event estimation through primitives toward
+  other lights; emissive primitives are not sampled as lights.
 - [EVER](https://arxiv.org/abs/2410.01804) (ICCV 2025),
   [stochastic ray tracing of transparent Gaussians](https://arxiv.org/abs/2504.06598)
   (EGSR 2025), [stochastic ray tracing for 3DGS reconstruction](https://arxiv.org/abs/2603.23637)
@@ -158,8 +154,13 @@ headline.
   published as [Practical Illumination from Flames](https://jcgt.org/published/0002/02/10/paper.pdf).
 - Huang, Kutz, Li, Chiang, [emission and scattering importance sampling for heterogeneous volumes](https://www.yiningkarlli.com/projects/emissionscattervolumes/emissionscattervolumes.pdf)
   (SIGGRAPH 2021 Talks): the density of a light sample is integrated along its ray, through a coarse
-  grid of the emission. With Simon et al., the precedent for one MIS weight per ray
-  (`--field-mis ray`); ours is the closed form for Gaussians. **verify** in the full texts of all three.
+  grid of the emission.
+
+  Read in full. **Simon et al. have one MIS weight per ray** (`--field-mis ray`): forward next event
+  estimation discards the sampled point, keeps its direction, collects the emission along the ray and
+  weighs it with the integral of the point density times t^2 along the ray (their Eq. 15), marched
+  through a low-resolution grid. Villemin and Hery weigh single points. Ours is the same estimator for
+  Gaussians: closed-form density, and only the covered Gaussians count as the light.
 - Lin, Wyman, Yuksel, [volumetric ReSTIR](https://graphics.cs.utah.edu/research/projects/volumetric-restir/volumetric_restir.pdf) (2021).
 - Karlík et al., MIS compensation (SIGGRAPH Asia 2019): reshape a light
   pdf for the case where it is combined with BSDF sampling.
@@ -176,14 +177,19 @@ No work found builds a light hierarchy over volumetric, view-dependent
   (CVPR 2024) and follow-ups: a diffusion model paints a chrome ball into a
   single image to estimate lighting. Hallucinated, single view.
 
-## To verify before implementation (in this order)
+## Checked in the full texts (26 December 2026)
 
-1. PTIR-GS and EAG-PT: is captured radiance light-sampled when an inserted
-   object is rendered? Read the method sections and the PTIR-GS code.
-2. Condor et al. 2025: are emissive primitives light-sampled?
-3. LightHarmony3D: which effects LH3D-Bench measures, LDR or HDR, release
-   status, scene count.
-4. GaSLight: how Cycles samples thousands of emissive Gaussians (light
-   tree?), to build a faithful baseline.
-5. Forward citations of all of the above (Google Scholar), the SIGGRAPH Asia
-   2026 program (December) and arXiv cs.GR, monthly until submission.
+Every sentence in the two papers about the works above was compared with their full texts.
+
+1. PTIR-GS and EAG-PT: captured radiance is not light-sampled. EAG-PT names light sampling as future work.
+2. Condor et al. 2025: emissive primitives are not light-sampled.
+3. Simon et al. 2017 had the estimator behind one MIS weight per ray, for voxels.
+4. GaSLight: Gaussians with intensity above 1 become emitters in Blender's Cycles, the rest diffuse surfaces.
+5. LightHarmony3D (version 2) and AIR read the walls as paper 2 does, and return one estimate each.
+
+Forward citations on Semantic Scholar, by title: none of the 21 papers citing MIS compensation and of the 22 citing Simon
+et al. is about Gaussians or radiance fields, and none of the 538 citing Inverse Global Illumination is about bounding or
+planning light.
+
+Still to do, right before submission: the same search again, the SIGGRAPH Asia 2026 program and arXiv cs.GR. The closest
+works are a few weeks old, so more will come.

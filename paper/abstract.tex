@@ -8,8 +8,8 @@ Selection by power wastes shadow rays on large dim surfaces, a light hierarchy c
 up to $\TreeMax\times$ worse than sampling no lights at all, and weighing each Gaussian on its own
 fails where many of them overlap. Two simple changes fix this. Subtracting the field's
 mean radiance before computing selection probabilities leaves dim surfaces to BSDF
-sampling. Treating the remaining Gaussians on a ray as one light, whose direction density
-has a closed form, makes the weights independent of how many Gaussians form a lamp.
+sampling. Treating the remaining Gaussians on a ray as one light, as is done for the voxels of fire and smoke,
+makes the weights independent of how many Gaussians form a lamp, and the density that this takes has a closed form.
 The estimator stays unbiased. In eight of nine captures of five rooms, in high dynamic
 range and clipped, it has lower error at equal time than BSDF sampling ($\OursLow$--$\OursHigh\times$) and than
 standard multiple importance sampling ($\StandardLow$--$\StandardHigh\times$). In the ninth, a room whose small lamps are

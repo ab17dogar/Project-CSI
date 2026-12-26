@@ -21,8 +21,9 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
       settings were chosen on two rooms and then fixed for three others.
 - [ ] **A real room, captured twice.** Everything here is synthetic. The [protocol](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)
       takes an afternoon, a camera and a GPU for training. This decides whether the paper stands.
-- [ ] **Read the related work in full**, first AIR (arXiv 2612.08726), Manifold Sampling (SIGGRAPH Asia 2024) and Zhang et al. (ICCV 2013). Entries
-      marked "abstract only" in `references.bib` were read through search summaries. Check every sentence about them and complete the authors.
+- [x] Compare every sentence about related work with the full texts (26 December 2026,
+      [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)). LightHarmony3D and AIR, both from December 2026, read the walls as we do.
+- [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [ ] A learned baseline for completing the light, for example one of the insertion systems cited in the introduction.
 - [ ] Authors and their order, agreed with everyone who contributed, and the supervisor's approval.
 - [ ] The venue's template and page limit. Candidates: 3DV, ISMAR (capture guidance), EGSR, Eurographics.
