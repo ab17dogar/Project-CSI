@@ -403,7 +403,7 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
                 "rotation": f["c2w"][:3, :3].tolist(), "fx": float(v["K"][0, 0, 0]), "fy": float(v["K"][0, 1, 1])}
                for i, (f, v) in enumerate(zip(frames, views))], open(out / "cameras.json", "w"))
     result = {"photos": len(used), "held_out": len(test), "iterations": iterations, "gaussians": len(P["means"]), "psnr_held_out": psnr["held_out"],
-              "psnr_trained": psnr["trained"], "light_ratio": float(np.mean(ratio)), "opacity": float(np.mean(solid)), "rays": rays, "linear": linear,
+              "psnr_trained": psnr["trained"], "light_ratio": float(np.mean(ratio)), "opacity": float(np.mean(solid)), "rays": rays, "linear": linear, "resets": resets,
               "depth_samples": sum(len(v["samples"][0]) for v in views if "samples" in v), "seconds": round(time.time() - began), "device": device,
               "gpu": torch.cuda.get_device_name() if device == "cuda" else None,
               "gpu_memory_gb": round(torch.cuda.max_memory_reserved() / 1e9, 2) if device == "cuda" else None}
@@ -418,7 +418,7 @@ def main():
     ap.add_argument("--video", action="store_true", help="the photos are frames of a video, in order")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--linear", action="store_true")
-    ap.add_argument("--plain", action="store_true", help="plain 3DGS, without the second half that prepares the capture for path tracing")
+    ap.add_argument("--plain", action="store_true", help="plain 3DGS as in most programs: with opacity resets, without distances, and without the second half that prepares the capture for path tracing")
     ap.add_argument("--iterations", type=int, default=15000)
     ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: only for testing this program")
     args = ap.parse_args()
@@ -428,7 +428,8 @@ def main():
     has_transforms = root.suffix == ".json" or any((root / n).is_file() for n in ("transforms_train.json", "transforms.json"))
     frames, points, colors = (load_transforms if has_transforms else load_colmap)(root)
     print(f"{len(frames)} photos, {len(points):,} points", flush=True)
-    print(json.dumps(train(frames, points, colors, args.out, args.iterations, args.linear, not args.plain, device=args.device), indent=2))
+    # As in the experiments (trained_rooms.py): only plain 3DGS has opacity resets, which forget where the first points were.
+    print(json.dumps(train(frames, points, colors, args.out, args.iterations, args.linear, not args.plain, device=args.device, resets=args.plain), indent=2))
 
 
 if __name__ == "__main__":

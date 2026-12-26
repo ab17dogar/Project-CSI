@@ -81,7 +81,8 @@ python benchmarks/light_report.py captures/my_room/point_cloud.ply --cameras cap
 Captures from other trainers can be read as well: the reference implementation's `point_cloud.ply` and `cameras.json` fit as they are. They may look different to a
 path tracer, though. 3DGS draws an approximation of each Gaussian on the screen, while a path tracer follows rays through it, and walls that were trained in front of
 a black background may be half transparent. `train_gaussians.py` therefore spends the second half of the training on evaluating the Gaussians along rays, in front of
-random backgrounds. `--plain` turns that off.
+random backgrounds. It also leaves out the opacity resets of 3DGS, which forget where the first points were: without distances, surfaces ended up 25 and 48 cm off with
+them in the two test rooms, and 11 and 12 cm without. `--plain` trains plain 3DGS instead.
 
 **What was tested.** The synthetic rooms were trained on an H200 and on an RTX 5000 Ada: 15,000 steps take 60 to 90 seconds and less than 1 GB of GPU memory. Poses from
 COLMAP were right to a millimetre in a textured room. Training from your own photos uses the same code, but has not been tried with real photos yet.
