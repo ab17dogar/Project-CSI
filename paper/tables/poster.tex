@@ -1,0 +1,13 @@
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{5}{c}{Idealized captures} & \multicolumn{4}{c}{Captures trained by 3DGS} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-10}
+ & Lamps & Panels & Window & Uplighter & Glow & Lamps & Panels & Window & Glow \\
+\midrule
+BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+selection by power & 0.052 & 0.20 & 0.26 & 0.40 & 1.14 & 0.84 & 0.90 & 0.55 & 1.07 \\
+light tree & 0.061 & 0.29 & 0.48 & 0.71 & 1.95 & 1.20 & 1.39 & 0.89 & 1.77 \\
+lamps by threshold & \textbf{0.009} & \textbf{0.054} & 0.10 & 0.53 & 1.02 & \textbf{0.052} & \textbf{0.12} & 0.11 & 1.02 \\
+\textbf{ours} & 0.011 & \textbf{0.056} & \textbf{0.097} & \textbf{0.17} & \textbf{0.79} & \textbf{0.054} & \textbf{0.12} & \textbf{0.10} & \textbf{0.81} \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,50 @@
+% Everything Emits in the layout of Eurographics, anonymous, for EGSR. Build: ./build_eg.sh egsr
+% The text is that of main.tex. The template of EGSR 2027 comes with its call; so far this is that of Computer Graphics Forum.
+\documentclass{egpubl}
+\SpecialIssueSubmission
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{dfadobe}
+\usepackage{cite}
+\BibtexOrBiblatex
+\electronicVersion
+\PrintedOrElectronic
+\usepackage[pdftex]{graphicx}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{egweblnk}
+\graphicspath{{figures/}}
+\newcommand{\widegap}{3.9pt} % between the columns of the widest table
+\input{numbers}
+\input{teaser_caption}
+
+\title[Everything Emits]{Everything Emits: Light Sampling for Path Tracing Inside Captured Radiance Fields}
+\author[SUBMISSION ID]{SUBMISSION ID} % anonymous: the number that the submission system gives
+
+\begin{document}
+\teaser{
+ \includegraphics[width=\linewidth]{noise}
+ \centering
+ \caption{\teasercaption}
+\label{fig:noise}
+}
+\maketitle
+\begin{abstract}
+\input{abstract}
+\begin{CCSXML}
+<ccs2012>
+<concept><concept_id>10010147.10010371.10010372.10010374</concept_id><concept_desc>Computing methodologies~Ray tracing</concept_desc><concept_significance>500</concept_significance></concept>
+<concept><concept_id>10010147.10010371.10010387.10010392</concept_id><concept_desc>Computing methodologies~Mixed / augmented reality</concept_desc><concept_significance>300</concept_significance></concept>
+</ccs2012>
+\end{CCSXML}
+\ccsdesc[500]{Computing methodologies~Ray tracing}
+\ccsdesc[300]{Computing methodologies~Mixed / augmented reality}
+\printccsdesc
+\end{abstract}
+\input{introduction}
+\input{method}
+\input{results}
+\input{conclusion}
+\bibliographystyle{eg-alpha-doi}
+\bibliography{references}
+\input{appendix}
+\end{document}

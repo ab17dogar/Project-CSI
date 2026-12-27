@@ -4,3 +4,6 @@
 *.log
 *.out
 __pycache__/
+*.brf
+*.lbl
+egstyle/

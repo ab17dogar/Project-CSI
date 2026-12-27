@@ -431,6 +431,21 @@ def study_numbers():
     return out
 
 
+def poster_table(trained):
+    """For the poster abstract: the HDR captures, fused and trained, and one method of each kind."""
+    fused = sampling_rows()
+    cells = [(room, name, (lambda m, room=room: fused.get((f"{room}/hdr", m))) if kind == "fused" else (lambda m, room=room: trained.get((room, "complete-hdr", m))))
+             for kind in ("fused", "trained") for room, name in ROOMS.items() if kind == "fused" or (room, "complete-hdr", "bsdf") in trained]
+    methods = {"bsdf": "BSDF sampling", "mis_power": "selection by power", "mis_tree": "light tree", "emitters_ray": "lamps by threshold", "comp_power_ray": r"\textbf{ours}"}
+    best = [min(float(row(m)["ratio"]) for m in methods) for *_, row in cells]
+    lines = [r"\begin{tabular}{@{}l" + "r" * len(cells) + "@{}}", r"\toprule",
+             rf" & \multicolumn{{{len(ROOMS)}}}{{c}}{{Idealized captures}} & \multicolumn{{{len(cells) - len(ROOMS)}}}{{c}}{{Captures trained by 3DGS}} \\",
+             rf"\cmidrule(lr){{2-{len(ROOMS) + 1}}}\cmidrule(lr){{{len(ROOMS) + 2}-{len(cells) + 1}}}", " & " + " & ".join(name for _, name, _ in cells) + r" \\", r"\midrule"]
+    for m, name in methods.items():
+        lines.append(name + " & " + " & ".join((r"\textbf{%s}" if float(row(m)["lo"]) <= b else "%s") % number(float(row(m)["ratio"])) for (*_, row), b in zip(cells, best)) + r" \\")
+    (TAB / "poster.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+
 def main():
     FIG.mkdir(exist_ok=True)
     TAB.mkdir(exist_ok=True)
@@ -450,6 +465,7 @@ def main():
         "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
         "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
     trained_table(rows, runs)
+    poster_table(rows)
     print("wrote", FIG, "and", TAB)
 
 

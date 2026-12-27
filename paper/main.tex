@@ -1,6 +1,5 @@
 % Everything Emits: draft. Build: pdflatex main; bibtex main; pdflatex main (x2)
-% For submission, move the body into the Eurographics template (egpubl class),
-% which is distributed with the call for papers.
+% The anonymous version in the layout of Eurographics is egsr.tex, with the same text.
 \documentclass[9pt,twocolumn,a4paper]{extarticle}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -12,6 +11,7 @@
 \newcommand{\todo}[1]{\textcolor{red!75!black}{[TODO: #1]}}
 \graphicspath{{figures/}}
 \input{numbers}
+\input{teaser_caption}
 \title{\bfseries Everything Emits:\\Light Sampling for Path Tracing Inside Captured Radiance Fields}
 \author{Abu Bakar\\University of Rostock}
 \date{Draft, 28 December 2026}
@@ -23,12 +23,11 @@
 \begin{center}
 \includegraphics[width=\textwidth]{noise}
 \end{center}
-\captionof{figure}{Three objects lit by captured rooms, path traced for the same time with each method. The first two captures were trained by 3DGS from HDR photos, the third is
-fused (Sec.~\ref{sec:results}). BSDF sampling meets a small light only by chance. Selection by power and the light tree use standard multiple importance sampling,
-with one weight per Gaussian, and help little in the trained captures. The other two have one weight per ray. Numbers: relMSE on the objects.}\label{fig:noise}
+\captionof{figure}{\teasercaption}\label{fig:noise}
 \vspace{1.5em}
 }]
-\input{abstract}
+\begin{abstract}
+\input{abstract}\end{abstract}
 \input{introduction}
 \input{method}
 \input{results}

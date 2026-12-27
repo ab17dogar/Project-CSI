@@ -1,4 +1,3 @@
-\begin{abstract}
 A radiance field captured from photographs can light synthetic objects placed inside
 it. Path tracing such a scene raises a sampling problem that modelled scenes do not
 have: \emph{every} captured surface emits, so the question is not only how to choose
@@ -15,4 +14,3 @@ photos, its error at equal time is lower than that of BSDF sampling; in the othe
 are clipped, no light sampling pays off. In a room with two small lamps, trained from high dynamic range photos, it is \TrGainLamps{} times lower,
 against \TrStandardGainLamps{} times with standard multiple importance sampling. We insert objects into captures with shadows and reflected
 light, and attribute the remaining error to its sources.
-\end{abstract}
