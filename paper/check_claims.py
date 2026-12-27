@@ -154,8 +154,8 @@ obj = lambda room, kind, model: ins[room, kind, model]["object_relmse"]
 others = {x[2] for x in ins} - {"field"}
 claim("the field has the lowest object error in every HDR room", all(obj(r, "hdr", "field") < min(obj(r, "hdr", x) for x in others) for r in ROOMS))
 env = [obj(r, "hdr", "envmap") / obj(r, "hdr", "field") for r in ROOMS]
-claim("environment map: 10 and 11 times the error in Lamps and Panels, about 2.5 in Window and Uplighter, 1.2 in Glow",
-      round(env[0]) == 10 and round(env[1]) == 11 and all(2.2 < v < 2.8 for v in env[2:4]) and near(env[4], 1.2, 1), np.round(env, 2))
+claim("environment map: 10 and 11 times the error in Lamps and Panels, 2.4 and 2.8 in Window and Uplighter, 1.2 in Glow",
+      round(env[0]) == 10 and round(env[1]) == 11 and near(env[2], 2.4, 1) and near(env[3], 2.8, 1) and near(env[4], 1.2, 1), np.round(env, 2))
 bright = [ins[r, "hdr", "bright"]["object_bias"] for r in ROOMS]
 claim("bright Gaussians only: objects at least 45% too dark", max(bright) <= -0.445, np.round(bright, 3))
 bias = [ins[r, "hdr", "field"]["object_bias"] for r in ROOMS]
@@ -166,7 +166,7 @@ claim("clipped: field and environment map have practically the same error", all(
 claim("clipping costs more than an environment map in HDR in Panels and Window", all(obj(r, "ldr", "field") > obj(r, "hdr", "envmap") for r in ("room_panels", "room_window")))
 no = [ins[r, "hdr", "field"]["influence_no_relighting"] for r in ROOMS]
 yes = [ins[r, "hdr", "field"]["influence_ratio_rmse"] for r in ROOMS]
-claim("ignoring the objects: RMS error 0.28-0.40, relit 0.06-0.11", near(min(no), 0.28) and near(max(no), 0.40) and near(min(yes), 0.06) and near(max(yes), 0.11), np.round([no, yes], 3).tolist())
+claim("ignoring the objects: RMS error 0.28-0.50, relit 0.06-0.11", near(min(no), 0.28) and near(max(no), 0.50) and near(min(yes), 0.06) and near(max(yes), 0.11), np.round([no, yes], 3).tolist())
 
 two = ("room_lamps", "room_window")
 show = lambda *names: {r[5:]: [round(ins[(r, *n[:2])][n[2]], 4) for n in names] for r in two}

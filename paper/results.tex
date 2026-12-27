@@ -153,8 +153,8 @@ $4\times4$ block averages, so it reflects the lighting and not the noise of the 
 
 \emph{Lighting model.} Lighting the objects from the field itself gives the lowest object
 error in every HDR room. A single environment map at the insertion point, computed from the
-same capture, has $10$ and $11$ times its error in \emph{Lamps} and \emph{Panels}, about
-$2.5$ times in \emph{Window} and \emph{Uplighter}, and $1.2$ times in \emph{Glow}. The
+same capture, has $10$ and $11$ times its error in \emph{Lamps} and \emph{Panels}, $2.4$ and
+$2.8$ times in \emph{Window} and \emph{Uplighter}, and $1.2$ times in \emph{Glow}. The
 objects are a few decimetres from the table and from each other, so near-field light matters most
 when the sources are small. Keeping only bright Gaussians drops the light of
 the walls (objects at least $45\%$ too dark). Point lights leave spots on glossy
@@ -167,7 +167,7 @@ dark, whether the field or an environment map lights them, and the two have prac
 \emph{Panels} and \emph{Window} that error is larger than what an environment map costs in HDR.
 
 \emph{Relighting the capture} matters for every method. Ignoring the objects' effect leaves
-an RMS error of $0.28$--$0.40$ in the ratio where that effect is visible; the received-light
+an RMS error of $0.28$--$0.50$ in the ratio where that effect is visible; the received-light
 ratio reduces it to $0.06$--$0.11$. The rest comes from the blurred edges of the
 capture and from the object not seeing its own shadow on the table.
 
