@@ -14,10 +14,10 @@ Gaussians overlap, and Sec.~\ref{sec:trained} turns to trained captures.
 All methods run in the same CPU renderer. We report relMSE~\cite{Rousselle2011} on
 the inserted objects only, because everywhere else the camera sees the field directly
 and all methods do the same work. Each number is the mean of 16 seeds at 2\,s per
-$160\times120$ render on 4 cores, against a reference whose own variance is measured
+$160\times120$ render on 7 cores of an otherwise idle processor, against a reference whose own variance is measured
 and subtracted. Intervals are 95\% bootstrap intervals over paired seeds. The seeds form the outer
-loop, and each runs all methods on all captures, because the speed of a shared machine drifts, and not by the same factor
-for every method: with all seeds of a capture in a row, two runs disagreed by more than their intervals. The references are rendered with our
+loop, and each runs all methods on all captures, so that a drift of the machine's speed affects all alike. Repeating the study on a processor of another make changed our error
+relative to BSDF sampling by at most \RepeatedMax\%. The references are rendered with our
 method. BSDF sampling, which shares none of its light sampling, converges to the same light on the objects: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$, and
 each 95\% interval contains $1$.
 
@@ -46,12 +46,11 @@ the light samples still lower the error per sample ($\OursClippedLampsSample\tim
 \emph{Compensation} improves on selection by power in all nine captures, with one weight per Gaussian
 ($\CompLow$--$\CompHigh\times$) as well as with one per ray ($\CompRayLow$--$\CompRayHigh\times$), each interval below $1$.
 
-\emph{One weight per ray} improves compensated selection again, to $\RayLow$--$\RayHigh\times$ in seven captures. In clipped
-\emph{Window} it changes nothing, and in clipped \emph{Lamps} it costs more than it gains ($\RayClippedLamps\times$). It helps although
+\emph{One weight per ray} improves compensated selection again, to $\RayLow$--$\RayHigh\times$ in eight captures. In clipped \emph{Lamps} it costs more than it gains ($\RayClippedLamps\times$). It helps although
 discs cover the lamps side by side here, because even so the ray of a light sample meets many of them
 (\LightsFused{} lights in \emph{Lamps}). It relies on compensation: with
-every Gaussian as a light the density runs over the whole capture, and in clipped \emph{Lamps} and \emph{Window} the
-error rises ($\RayPlainLamps\times$, $\RayPlainWindow\times$).
+every Gaussian as a light the density runs over the whole capture, and in \emph{Glow} and clipped \emph{Lamps} and \emph{Window} the
+error rises ($\RayPlainGlow\times$, $\RayPlainLamps\times$, $\RayPlainWindow\times$).
 
 \emph{The light hierarchy} is the clearest warning. With standard MIS it has a lower error \emph{per sample} than
 power selection in every capture, but evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the
@@ -74,8 +73,8 @@ BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfte
 range capture belong together.
 
 \emph{Stochastic transparency} does not pay here. It renders only \StochasticSamples\% more samples in the same time, and it replaces the
-blended light of a ray by that of one Gaussian, which adds noise. Its error is higher than with exact compositing in all nine
-captures ($\StochasticLow$--$\StochasticHigh\times$, for bounce rays alone $\HybridLow$--$\HybridHigh\times$).
+blended light of a ray by that of one Gaussian, which adds noise. The error of our method is higher with it in all nine
+captures ($\StochasticLow$--$\StochasticHigh\times$). With stochastic bounce rays alone the factor is $\HybridLow$--$\HybridHigh$, and for BSDF sampling $\StochasticBsdfLow$--$\StochasticBsdfHigh$.
 We expect the trade-off to differ on GPUs, where sorting is relatively more expensive.
 
 The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): from $1$ to $4$ the error changes by less than a quarter, and at $8$ it
@@ -153,7 +152,7 @@ $4\times4$ block averages, so it reflects the lighting and not the noise of the 
 
 \emph{Lighting model.} Lighting the objects from the field itself gives the lowest object
 error in every HDR room. A single environment map at the insertion point, computed from the
-same capture, has $9$ and $10$ times its error in \emph{Lamps} and \emph{Panels}, about
+same capture, has $10$ and $11$ times its error in \emph{Lamps} and \emph{Panels}, about
 $2.5$ times in \emph{Window} and \emph{Uplighter}, and $1.2$ times in \emph{Glow}. The
 objects are a few decimetres from the table and from each other, so near-field light matters most
 when the sources are small. Keeping only bright Gaussians drops the light of
@@ -167,6 +166,11 @@ dark, whether the field or an environment map lights them, and the two have prac
 \emph{Panels} and \emph{Window} that error is larger than what an environment map costs in HDR.
 
 \emph{Relighting the capture} matters for every method. Ignoring the objects' effect leaves
-an RMS error of $0.27$--$0.45$ in the ratio where that effect is visible; the received-light
-ratio reduces it to $0.05$--$0.11$. The rest comes from the blurred edges of the
+an RMS error of $0.28$--$0.40$ in the ratio where that effect is visible; the received-light
+ratio reduces it to $0.06$--$0.11$. The rest comes from the blurred edges of the
 capture and from the object not seeing its own shadow on the table.
+
+\emph{Trained captures} give the same picture. We insert the objects into captures of \emph{Lamps} and \emph{Window} that we trained again from the same photos (Fig.~\ref{fig:insertion}). With HDR photos,
+the field lights them about as accurately as in the fused captures, at most $3\%$ too bright, and an environment map has $8$ and $2.4$ times its error. With ordinary photos, the objects are $22$--$31\%$ too dark with either.
+The received-light ratio leaves errors of $0.11$ and $0.09$, about as in the fused captures, although trained surfaces are uneven by centimetres. Features thinner than the $10$\,cm over which we take
+the normals, such as the side of the table top, are shaded like their surroundings.

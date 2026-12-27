@@ -1,9 +1,9 @@
 \section{Introduction}\label{sec:intro}
 \begin{figure*}[t]\centering
 \includegraphics[width=\textwidth]{noise}
-\caption{Three objects lit by three captured rooms, path traced for the same time with each method. Following BSDF samples until they
-happen to meet a light leaves the most noise where the light is small. Selection by power and the light tree use standard multiple importance sampling,
-with one weight per Gaussian; the other two have one weight per ray. Numbers: relMSE on the objects.}
+\caption{Three objects lit by captured rooms, path traced for the same time with each method. The first two captures were trained by 3DGS from HDR photos, the third is
+fused (Sec.~\ref{sec:results}). BSDF sampling meets a small light only by chance. Selection by power and the light tree use standard multiple importance sampling,
+with one weight per Gaussian, and hardly help in the trained captures. The other two have one weight per ray. Numbers: relMSE on the objects.}
 \label{fig:noise}
 \end{figure*}
 Radiance fields captured from photographs can light synthetic objects. A path
@@ -29,7 +29,7 @@ which Gaussians to treat as lights. Our answer is a one-line change motivated by
 compensation~\cite{Karlik2019}: subtract the field's mean radiance before computing
 selection probabilities, and leave everything at or below it to BSDF rays. The
 estimator remains unbiased and needs no lamp segmentation. In our HDR captures it
-light-samples between 4\% and 27\% of the Gaussians. Fig.~\ref{fig:noise} shows the effect.
+light-samples between 4\% and 37\% of the Gaussians. Fig.~\ref{fig:noise} shows the effect.
 
 A second question decides whether light sampling pays off where Gaussians overlap: what one light sample stands for. The
 usual answer gives every light its own weight in multiple importance sampling (MIS). But

@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_rays,bias,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,trained_insertion,capture_planning} and writes
+Reads benchmarks/results/{rooms_rays,rooms_rays_intel,bias,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,trained_insertion,capture_planning} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -236,8 +236,8 @@ def fig_insertion():
 
 def insertion_rows():
     """(room, input, lighting): row, in the fused captures (input hdr, ldr) and in the trained ones (complete-hdr, complete, complete-plain)."""
-    files = [RESULTS / "insertion" / "table.csv", RESULTS / "insertion_uplight" / "table.csv", *(RESULTS / "trained_insertion").glob("room_*/table.csv")]
-    return {(r["capture"], r["input"], r["lighting"]): r for f in files if f.is_file() for r in csv.DictReader(open(f))}
+    files = [RESULTS / "insertion" / "table.csv", *(RESULTS / "trained_insertion").glob("room_*/table.csv")]
+    return {(r["capture"], r["input"], r["lighting"]): r for f in files for r in csv.DictReader(open(f))}
 
 
 def tex_tables():
@@ -284,7 +284,7 @@ def tex_tables():
     for title, label in (("Fused captures", fused), ("Trained captures", trained)):
         if any((r, *case) in ins for r in rooms for case in label):
             lines.append(rf"\multicolumn{{{1 + 2 * len(rooms)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
-            lines += [rf"\quad {text} & " + " & ".join(cell(r, case) for r in rooms) + r" \\" for case, text in label.items()]
+            lines += [rf"\quad {text} & " + " & ".join(cell(r, case) for r in rooms) + r" \\" for case, text in label.items() if any((r, *case) in ins for r in rooms)]
     (TAB / "insertion.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
@@ -368,9 +368,9 @@ def study_numbers():
     span("Standard", ours, "mis_power", eight)
     span("Comp", "comp_power", "mis_power")
     span("CompRay", ours, "mis_power_ray")
-    span("Ray", ours, "comp_power", [*hdr, ldr[1], ldr[3]])
+    span("Ray", ours, "comp_power", eight)
     out["RayClippedLamps"] = two(ratio(ldr[0], ours, "comp_power"))
-    out |= {"RayPlain" + n: two(ratio(s, "mis_power_ray", "mis_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]))}
+    out |= {"RayPlain" + n: two(ratio(s, "mis_power_ray", "mis_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]), ("Glow", glow))}
     out["TreeGlow"] = two(ratio(glow, "mis_tree"))
     out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
     span("TreeComp", "comp_tree", "mis_tree")
@@ -381,6 +381,9 @@ def study_numbers():
     out |= {n: two(gmean([ratio(s, ours) for s in v])) for n, v in (("ClippingBefore", hdr[:4]), ("ClippingAfter", ldr))}
     span("Stochastic", "comp_power_ray_sto", ours)
     span("Hybrid", "comp_power_ray_hybrid", ours)
+    span("StochasticBsdf", "bsdf_sto", "bsdf")
+    intel = seed_errors("rooms_rays_intel")  # the same study on another machine
+    out["RepeatedMax"] = f"{100 * max(abs(ratio(s, ours) / compare(intel, (s,), ours, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
     out["StochasticSamples"] = f"{100 * gmean([float(rows[s, 'comp_power_ray_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
 
     out["LightsFused"] = f"{json.loads((RESULTS / 'overlap' / 'lights.json').read_text())['room_lamps']['per_ray']:.0f}"

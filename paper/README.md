@@ -25,7 +25,7 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
       approval.
 - [ ] Move the text into the venue's template and page limit (Eurographics short papers:
       4 pages).
-- [ ] Rerun the study of the fused captures on a dedicated machine. On the shared cloud machine used so far the speed of the
-      methods drifts, also relative to each other.
+- [x] Rerun the study of the fused captures on a machine without other load (`benchmarks/results/rooms_rays`, 27 December 2026). The first
+      run, on a shared cloud machine with another processor, is in `rooms_rays_intel`: our error relative to BSDF sampling differs by at most 9%.
 - [ ] Disclose the use of AI tools as the venue and the university require.
 - [ ] Archive code and data with a DOI.

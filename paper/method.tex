@@ -94,7 +94,7 @@ depend on each other: if every Gaussian were a light, the density would run over
 
 \subsection{A light hierarchy}
 Instead of by power, lights can be chosen by their estimated contribution at $x$, with a hierarchy over $\mathcal C$: 6k to 37k of the roughly 139k Gaussians in our
-HDR rooms. We build it with binned splits that
+fused HDR captures. We build it with binned splits that
 minimize power times surface area~\cite{ContyEstevez2018} and descend it with a
 node importance made of three factors: squared distance, clamped by the node's size;
 a Cauchy--Schwarz bound on the projected area of the node's Gaussians toward $x$,
@@ -111,10 +111,9 @@ $i$ with probability $\alpha_i$, which is unbiased and needs neither. We test it
 An inserted object must also change the capture. Differential
 rendering~\cite{Debevec1998} adds the change that the object causes between two renders. Like others~\cite{GraftRay2026,LightHarmony3D2026} we multiply by it
 instead, as a ratio, but we need neither a proxy mesh nor estimated materials: we
-treat the first Gaussian a camera ray stops at as a white diffuse receiver whose
-normal is the Gaussian's shortest axis, and estimate the light it receives with and
-without the objects, $E_1$ and $E_0$. A trained surface is several layers thick and would shadow itself, so the capture does not
-block this light within $10$\,cm of the receiver; the objects block it at any distance. A captured pixel becomes
+treat the first Gaussian a camera ray stops at as a white diffuse receiver, and estimate the light it receives with and
+without the objects, $E_1$ and $E_0$. A trained surface is several layers thick, and one by one its Gaussians face in almost any direction. The receiver's normal is
+therefore the shortest axis of all Gaussians within $10$\,cm taken together, and the capture does not block its light within that distance; the objects block it at any distance. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
 meet the object cancel, and each is the median over five independent renders, which
 suppresses outliers at the price of a small bias. For diffuse receivers the ratio needs no albedo. It includes

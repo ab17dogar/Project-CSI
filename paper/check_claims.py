@@ -39,19 +39,21 @@ clipped_lamps, clipped_window = LDR[0], LDR[2]
 
 print("--- what to light-sample (abstract, conclusion, Sec. 5.1)")
 eight = [s for s in ALL if s != clipped_lamps]
-for b, name in (("bsdf", "BSDF sampling"), ("mis_power", "standard MIS")):
-    v = versus(OURS, b)
-    claim(f"ours beats {name} in eight of nine captures, all but clipped Lamps", where(v, below) == eight, show(v))
+v = versus(OURS)
+claim("ours beats BSDF sampling in eight of nine captures, all but clipped Lamps", where(v, below) == eight, show(v))
+v = versus(OURS, "mis_power")
+claim("ours beats standard MIS in all nine", len(where(v, below)) == 9, show(v))
+again = versus(OURS, data=m.seed_errors("rooms_rays_intel"))
+claim("on another processor our error relative to BSDF sampling differs by less than 10%", all(abs(versus(OURS)[s][0] / again[s][0] - 1) < 0.1 for s in ALL), show(again))
 v = {a: versus(a, scenes=[clipped_lamps])[clipped_lamps] for a in {k for s, k in rows} if a != "bsdf"}
 claim("clipped Lamps: no light sampling beats BSDF sampling, ours loses", not where(v, below) and above(v[OURS]), show({(k,): x for k, x in v.items()}))
 for u, name in (("", "Gaussian"), ("_ray", "ray")):
     v = versus("comp_power" + u, "mis_power" + u)
     claim(f"compensation improves selection by power in all nine, one weight per {name}", len(where(v, below)) == 9, show(v))
 v = versus(OURS, "comp_power")
-claim("one weight per ray improves compensated selection in seven captures, changes nothing in clipped Window and loses in clipped Lamps",
-      where(v, below) == [s for s in eight if s != clipped_window] and where(v, above) == [clipped_lamps], show(v))
+claim("one weight per ray improves compensated selection in eight captures and loses in clipped Lamps", where(v, below) == eight and where(v, above) == [clipped_lamps], show(v))
 v = versus("mis_power_ray", "mis_power")
-claim("without compensation it raises the error in clipped Lamps and Window", where(v, above) == [clipped_lamps, clipped_window], show(v))
+claim("without compensation it raises the error in Glow and in clipped Lamps and Window", where(v, above) == [HDR[4], clipped_lamps, clipped_window], show(v))
 per = column("mis_tree", "per_sample") / column("mis_power", "per_sample")
 claim("the hierarchy has a lower error per sample than power selection in every capture", (per < 1).all(), np.round(per, 2))
 spp = column("mis_tree", "spp") / column("mis_power", "spp")
@@ -68,9 +70,8 @@ v = versus(OURS, "emitters_ray", [f"{r}/{k}" for r in ROOMS[:3] for k in ("hdr",
 claim("lamps, panels, window: ours or thresholded emitters can be ahead", bool(where(v, below)) and bool(where(v, above)), show(v))
 v = versus(OURS, "emitters_ray", ["room_uplight/hdr", "room_uplight/ldr"])
 claim("Uplighter: about a third of the error of thresholded emitters", all(0.27 < x[0] < 0.36 for x in v.values()), show(v))
-for k in ("sto", "hybrid"):
-    v = versus(f"{OURS}_{k}", OURS)
-    claim(f"stochastic transparency ({k}) has a higher error in all nine", all(x[0] > 1 for x in v.values()), show(v))
+v = versus(OURS + "_sto", OURS)
+claim("the error of ours is higher with stochastic transparency in all nine", all(x[0] > 1 for x in v.values()), show(v))
 k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for r in m.table("kappa_rays")}
 change = {room[5:]: [round(k[room, f"kappa_{n}_ray"] / k[room, OURS], 2) for n in (2, 4, 8)] for room in dict.fromkeys(x[0] for x in k)}
 claim("kappa from 1 to 4 changes the error by less than a quarter, and 8 raises it by a third in Uplighter",
@@ -141,20 +142,20 @@ if all(s.is_file() for s in scenes):
           and near(power.min(), 38, 0) and near(power.max(), 46, 0), np.round(shares, 2).tolist())
     lit = [look_at_lights(s, rays=1) for s in scenes]
     share = [x["lit"] / x["gaussians"] for x in lit]
-    claim("light-sampled: 4% to 27% of the Gaussians, 6k to 37k of about 139k", near(min(share), 0.04) and near(max(share), 0.27)
+    share += [d["complete-hdr"]["lit"] / d["complete-hdr"]["gaussians"] for f in (m.RESULTS / "trained_rays").glob("*/lights.json") for d in [json.loads(f.read_text())]]
+    claim("light-sampled in the HDR captures: 4% to 37% of the Gaussians; fused 6k to 37k of about 139k", near(min(share), 0.04) and near(max(share), 0.37)
           and [round(f(x["lit"] for x in lit) / 1000) for f in (min, max)] == [6, 37] and all(abs(x["gaussians"] - 139000) < 1000 for x in lit), [(x["lit"], x["gaussians"]) for x in lit])
 else:
     print("skipped: needs captures/ (benchmarks/capture_rooms.py)")
 
 print("--- insertion")
-ins = {(r["capture"], r["input"], r["lighting"]): {k: float(v) for k, v in r.items() if k not in ("capture", "input", "lighting")}
-       for run in ("insertion", "insertion_uplight") for r in m.table(run)}
+ins = {key: {k: float(v) for k, v in r.items() if k not in ("capture", "input", "lighting")} for key, r in m.insertion_rows().items()}
 obj = lambda room, kind, model: ins[room, kind, model]["object_relmse"]
 others = {x[2] for x in ins} - {"field"}
 claim("the field has the lowest object error in every HDR room", all(obj(r, "hdr", "field") < min(obj(r, "hdr", x) for x in others) for r in ROOMS))
 env = [obj(r, "hdr", "envmap") / obj(r, "hdr", "field") for r in ROOMS]
-claim("environment map: 9 and 10 times the error in Lamps and Panels, about 2.5 in Window and Uplighter, 1.2 in Glow",
-      round(env[0]) == 9 and round(env[1]) == 10 and all(2.2 < v < 2.8 for v in env[2:4]) and near(env[4], 1.2, 1), np.round(env, 2))
+claim("environment map: 10 and 11 times the error in Lamps and Panels, about 2.5 in Window and Uplighter, 1.2 in Glow",
+      round(env[0]) == 10 and round(env[1]) == 11 and all(2.2 < v < 2.8 for v in env[2:4]) and near(env[4], 1.2, 1), np.round(env, 2))
 bright = [ins[r, "hdr", "bright"]["object_bias"] for r in ROOMS]
 claim("bright Gaussians only: objects at least 45% too dark", max(bright) <= -0.445, np.round(bright, 3))
 bias = [ins[r, "hdr", "field"]["object_bias"] for r in ROOMS]
@@ -165,7 +166,19 @@ claim("clipped: field and environment map have practically the same error", all(
 claim("clipping costs more than an environment map in HDR in Panels and Window", all(obj(r, "ldr", "field") > obj(r, "hdr", "envmap") for r in ("room_panels", "room_window")))
 no = [ins[r, "hdr", "field"]["influence_no_relighting"] for r in ROOMS]
 yes = [ins[r, "hdr", "field"]["influence_ratio_rmse"] for r in ROOMS]
-claim("ignoring the objects: RMS error 0.27-0.45, relit 0.05-0.11", near(min(no), 0.27) and near(max(no), 0.45) and near(min(yes), 0.05) and near(max(yes), 0.11))
+claim("ignoring the objects: RMS error 0.28-0.40, relit 0.06-0.11", near(min(no), 0.28) and near(max(no), 0.40) and near(min(yes), 0.06) and near(max(yes), 0.11), np.round([no, yes], 3).tolist())
+
+two = ("room_lamps", "room_window")
+show = lambda *names: {r[5:]: [round(ins[(r, *n[:2])][n[2]], 4) for n in names] for r in two}
+claim("trained, HDR photos: the field lights the objects about as accurately as in the fused captures", all(0.75 < obj(r, "complete-hdr", "field") / obj(r, "hdr", "field") < 1.25 for r in two), show(("complete-hdr", "field", "object_relmse"), ("hdr", "field", "object_relmse")))
+claim("trained, HDR photos: at most 3% too bright", all(0 < ins[r, "complete-hdr", "field"]["object_bias"] < 0.035 for r in two), show(("complete-hdr", "field", "object_bias")))
+env = [obj(r, "complete-hdr", "envmap") / obj(r, "complete-hdr", "field") for r in two]
+claim("trained, HDR photos: environment map 8 and 2.4 times the error", round(env[0]) == 8 and near(env[1], 2.4, 1), np.round(env, 2))
+dark = [ins[r, "complete", x]["object_bias"] for r in two for x in ("field", "envmap")]
+claim("trained, ordinary photos: objects 22-31% too dark with field and environment map", near(-max(dark), 0.22) and near(-min(dark), 0.31), np.round(dark, 3))
+yes = [ins[r, "complete-hdr", "field"]["influence_ratio_rmse"] for r in two]
+claim("trained, HDR photos: relit 0.11 and 0.09, within 0.02 of the fused captures", near(yes[0], 0.11) and near(yes[1], 0.09) and all(abs(y - ins[r, "hdr", "field"]["influence_ratio_rmse"]) < 0.02 for y, r in zip(yes, two)),
+      show(("complete-hdr", "field", "influence_ratio_rmse"), ("hdr", "field", "influence_ratio_rmse")))
 
 print(f"{len(bad)} wrong" if bad else "all claims hold")
 sys.exit(bool(bad))
