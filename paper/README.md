@@ -16,7 +16,7 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
 
 - [x] Trained captures with one weight per ray (`trained_rooms.py --steps noise`, results in `benchmarks/results/trained_rays`): the paper
       stands ([what came out](../docs/CAPTURES.md#decision-for-paper-1)). Objects in trained captures: `trained_rooms.py --steps insertion pictures`.
-- [ ] **A real room**, photographed with a camera ([how](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)). All captures so far come
+- [ ] **A real room**, photographed with a camera ([how](../docs/photo-guide.pdf)). All captures so far come
       from rendered photos. Reviewers will ask for one, at least as pictures.
 - [x] Compare every sentence about related work with the full texts (26 December 2026,
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)).
@@ -24,10 +24,10 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
 - [x] Check the method for bias in whole captures, against BSDF sampling, which shares none of its light sampling
       ([what came out](../docs/GAUSSIAN_FIELDS.md#check-for-bias-in-whole-captures)).
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
-- [ ] Authors and their order, agreed with everyone who contributed, and the supervisor's
-      approval.
-- [ ] Move the text into the venue's template and page limit (Eurographics short papers:
-      4 pages).
+- [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
+- [ ] The layout of Eurographics, and a poster abstract of 2 pages for Eurographics 2027
+      ([dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027)).
+- [ ] Make the repository private, or take the papers out of it, before the first submission: the review is anonymous.
 - [x] Rerun the study of the fused captures on a machine without other load (`benchmarks/results/rooms_rays`, 27 December 2026). The first
       run, on a shared cloud machine with another processor, is in `rooms_rays_intel`: our error relative to BSDF sampling differs by at most 9%.
 - [ ] Disclose the use of AI tools as the venue and the university require.

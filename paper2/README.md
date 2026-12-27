@@ -25,7 +25,8 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)). LightHarmony3D and AIR, both from December 2026, read the walls as we do.
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [ ] A learned baseline for completing the light, for example one of the insertion systems cited in the introduction.
-- [ ] Authors and their order, agreed with everyone who contributed, and the supervisor's approval.
-- [ ] The venue's template and page limit. Candidates: 3DV, ISMAR (capture guidance), EGSR, Eurographics.
+- [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
+- [ ] The venue's template and page limit. Candidates: Eurographics short papers (4 pages, 22 January 2027,
+      [dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027)), 3DV, ISMAR (capture guidance).
 - [ ] Disclose the use of AI tools as the venue and the university require.
 - [ ] Archive code and data with a DOI.
