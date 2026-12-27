@@ -402,6 +402,8 @@ def study_numbers():
     bias = [json.loads(f.read_text()) for f in (RESULTS / "bias").glob("*.json")]
     out |= {"BiasCaptures": ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(bias)],
             "BiasLow": f"{min(b['light'] for b in bias):.3f}", "BiasHigh": f"{max(b['light'] for b in bias):.3f}"}
+    narrow = min(bias, key=lambda b: b["hi"] - b["lo"])
+    out |= {"BiasNarrowLow": f"{narrow['lo']:.4f}", "BiasNarrowHigh": f"{narrow['hi']:.4f}"}
 
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}

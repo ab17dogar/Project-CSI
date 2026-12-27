@@ -18,8 +18,8 @@ $160\times120$ render on 7 cores of an otherwise idle processor, against a refer
 and subtracted. Intervals are 95\% bootstrap intervals over paired seeds. The seeds form the outer
 loop, and each runs all methods on all captures, so that a drift of the machine's speed affects all alike. Repeating the study on a processor of another make changed our error
 relative to BSDF sampling by at most \RepeatedMax\%. The references are rendered with our
-method. BSDF sampling, which shares none of its light sampling, converges to the same light on the objects: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$, and
-each 95\% interval contains $1$.
+method. BSDF sampling, which shares none of its light sampling, converges to the same light on the objects: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$,
+each 95\% interval contains $1$, and the narrowest is $\BiasNarrowLow$--$\BiasNarrowHigh$.
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
