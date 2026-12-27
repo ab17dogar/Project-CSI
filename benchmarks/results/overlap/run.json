@@ -1,9 +1,9 @@
 {
   "scenes": [
-    "/home/user/Project-CSI/captures/room_lamps/hdr.xml",
-    "/home/user/Project-CSI/captures/overlap/lamps_10/hdr.xml",
-    "/home/user/Project-CSI/captures/overlap/lamps_100/hdr.xml",
-    "/home/user/Project-CSI/captures/overlap/lamps_1000/hdr.xml"
+    "captures/room_lamps/hdr.xml",
+    "captures/overlap/lamps_10/hdr.xml",
+    "captures/overlap/lamps_100/hdr.xml",
+    "captures/overlap/lamps_1000/hdr.xml"
   ],
   "time": 2.0,
   "seeds": 16,
@@ -45,9 +45,9 @@
     ]
   },
   "machine": {
-    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
-    "logical_cores": 4,
-    "system": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39"
+    "cpu": "AMD EPYC 9554 64-Core Processor",
+    "logical_cores": 16,
+    "system": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39"
   },
-  "renderer_commit": "45c3778-dirty"
+  "renderer_commit": "f39cfa2"
 }
