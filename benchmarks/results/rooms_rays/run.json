@@ -19,6 +19,12 @@
       "--integrator",
       "bsdf"
     ],
+    "bsdf_sto": [
+      "--integrator",
+      "bsdf",
+      "--field-eval",
+      "stochastic"
+    ],
     "mis_power": [],
     "mis_tree": [
       "--field-sampler",
@@ -98,9 +104,9 @@
     ]
   },
   "machine": {
-    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
-    "logical_cores": 4,
-    "system": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39"
+    "cpu": "AMD EPYC 9554 64-Core Processor",
+    "logical_cores": 16,
+    "system": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39"
   },
-  "renderer_commit": "45c3778-dirty"
+  "renderer_commit": "f39cfa2"
 }
