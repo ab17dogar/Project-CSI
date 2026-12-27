@@ -192,6 +192,10 @@ public:
   // World-space normal of a Gaussian (its shortest axis) and that axis'
   // standard deviation.
   vec3 surface_normal(int i, double *thickness = nullptr) const;
+  // From now on that normal is the shortest axis of all Gaussians within
+  // `radius` (world space) of it taken together. One by one, the Gaussians of
+  // a trained surface face in nearly any direction.
+  void smooth_normals(double radius);
   // A Gaussian's mean in world space, its radiance (view-independent part)
   // and its mean projected area: what a virtual point light needs.
   void as_point_light(int i, point3 &p, color &radiance, double &area) const;
@@ -350,6 +354,7 @@ private:
   transfer transfer_ = transfer::linear;
   double gain_ = 1.0;
   double bounce_threshold_ = 0.0;
+  std::vector<float> normals_; // smooth_normals(): 3 per Gaussian, local frame
 
   // Light selection, built with the acceleration structure.
   // The hierarchy holds only the Gaussians light sampling covers.

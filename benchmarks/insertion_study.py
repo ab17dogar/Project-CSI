@@ -28,7 +28,8 @@ lighting model gets wrong and not the noise it was rendered with
 A captured surface receives light at the first Gaussian on the camera ray. The
 capture does not block it from nearer than --clear metres: a trained surface is
 several layers thick, and its own layers would hide the light. Objects block at
-any distance.
+any distance. All Gaussians within --clear together tell the direction it faces;
+one by one, those of a trained surface face anywhere.
 
 Reconstruction error is removed from the last two by comparing *changes*:
 relative error of the predicted ratio with / without objects against the

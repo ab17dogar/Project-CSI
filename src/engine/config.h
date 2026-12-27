@@ -62,7 +62,8 @@ public:
   double receiverOffset = 6.0; // lift off the surface, in Gaussian thicknesses
   // The capture neither blocks nor lights a receiver from nearer than this. A
   // trained surface is several layers thick, and its own layers would hide the
-  // light. Geometry counts at any distance, so contact shadows remain.
+  // light. Geometry counts at any distance, so contact shadows remain. Normals
+  // come from all Gaussians within it (gaussian_field::smooth_normals).
   double receiverClear = 0.0;
 
   // Enable OIDN AI denoiser (default true if available)

@@ -323,8 +323,9 @@ int main(int argc, char **argv) {
           << "                     points (--field-points N)\n"
           << "  --field-receivers  Light received by the captured surfaces (white\n"
           << "                     diffuse), for relighting the capture by ratio\n"
-          << "                     (--receiver-clear D: the capture does not block\n"
-          << "                     it within D, for trained captures)\n"
+          << "                     (--receiver-clear D, for trained captures: the\n"
+          << "                     capture does not block it within D, and normals\n"
+          << "                     come from all Gaussians within D)\n"
           << "  --field-sampler S  Gaussian light selection: power, tree,\n"
           << "                     tree-distance or tree-emitter (ablations)\n"
           << "  --geometry-out P   Write P_depth.pfm (z-depth) and P_normal.pfm\n"
@@ -436,6 +437,8 @@ int main(int argc, char **argv) {
       f.set_light_coverage(fieldCompensation, fieldNeeThreshold);
     if (fieldMis == "ray")
       f.set_mis_unit(gaussian_field::mis_unit::ray);
+    if (fieldReceivers && receiverClear > 0.0)
+      f.smooth_normals(receiverClear);
     if (!g_quiet.load())
       cerr << "Field: mean radiance " << f.mean_radiance() << ", " << f.sampled_gaussians()
            << " of " << f.size() << " Gaussians light-sampled\n";

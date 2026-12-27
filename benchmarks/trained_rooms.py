@@ -270,7 +270,7 @@ def insertion(room, args, pictures=False):
     how, where = ["--receiver-spp", "32"], f"{args.folder}_insertion/{room}"
     cases = [f"{n}_field" for n in names] + [f"{n}_envmap" for n in names if n != "complete-plain"]
     if pictures:
-        how = ["--width", "400", "--time", "50", "--truth-time", "120", "--receiver-spp", "12", "--pictures"]
+        how = ["--width", "400", "--time", "240", "--truth-time", "240", "--receiver-spp", "12", "--pictures"]
         where, cases = where + "/pictures", [c for c in cases if c in ("complete-hdr_field", "complete-hdr_envmap", "complete_field")]
     subprocess.run([sys.executable, str(Path(__file__).with_name("insertion_study.py")), str(d), *how, "--name", where, "--models", *cases], check=True)
 

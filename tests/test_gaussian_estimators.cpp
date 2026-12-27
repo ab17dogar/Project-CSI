@@ -500,6 +500,38 @@ TEST(field_receivers_see_past_their_own_surface) {
   CHECK(shadow.mean.x() == 0.0, "an object within the clear distance still blocks");
 }
 
+// A trained surface: Gaussians around a plane, each facing somewhere else.
+// Taken together with their neighbours they face as the plane does.
+TEST(field_smooth_normals_follow_the_surface) {
+  gaussian_field f;
+  const auto white = constant_sh(color(1, 1, 1));
+  std::vector<int> inside; // with neighbours on all sides
+  for (int x = -10; x <= 10; ++x)
+    for (int z = -10; z <= 10; ++z) {
+      if (std::abs(x) <= 5 && std::abs(z) <= 5)
+        inside.push_back(static_cast<int>(f.size()));
+      const double tilt = random_double(-50, 50) * PI / 180, around = random_double(0, PI);
+      const double q[4] = {std::cos(tilt / 2), std::sin(tilt / 2) * std::cos(around), 0,
+                           std::sin(tilt / 2) * std::sin(around)};
+      f.add(vec3(0.02 * x, random_double(-0.01, 0.01), 0.02 * z), vec3(0.02, 0.005, 0.03), q, 0.9,
+            white.data(), 0);
+    }
+  const int alone = static_cast<int>(f.size());
+  f.add(vec3(3, 0, 0), vec3(0.03, 0.03, 0.01), kIdentity, 0.9, white.data(), 0);
+  f.set_transform(vec3(1, 2, 3), 2.0, vec3(0, 0, 90)); // the field's y is the world's -x
+  f.build();
+  const auto off = [&](int i) { return std::acos(std::min(1.0, std::abs(f.surface_normal(i).x()))) * 180 / PI; };
+  double single = 0.0, worst = 0.0;
+  for (const int i : inside)
+    single += off(i) / static_cast<double>(inside.size());
+  f.smooth_normals(0.2); // world units: 10 cm in the field's own
+  for (const int i : inside)
+    worst = std::max(worst, off(i));
+  CHECK(single > 15.0, "the single Gaussians are tilted: " << single);
+  CHECK(worst < 6.0, "none of the smoothed normals is far off: " << worst);
+  CHECK_NEAR(std::abs(f.surface_normal(alone).z()), 1.0, 1e-6, "without neighbours it keeps its own");
+}
+
 // Captures trained on photographs store sRGB values: decoded, they light a
 // scene exactly like a field that stores the linear radiance.
 TEST(field_srgb_transfer_decodes_stored_colours) {

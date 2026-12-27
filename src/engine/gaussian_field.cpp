@@ -7,6 +7,7 @@
 #include <fstream>
 #include <numeric>
 #include <sstream>
+#include <unordered_map>
 
 #include "util/util.h"
 
@@ -36,6 +37,40 @@ void mat_mul(const double A[9], const double B[9], double C[9]) {
   for (int i = 0; i < 3; ++i)
     for (int j = 0; j < 3; ++j)
       C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+}
+
+// Unit eigenvector of the smallest eigenvalue of the symmetric matrix A
+// (row-major, overwritten), by Jacobi rotations.
+void smallest_axis(double A[9], double axis[3]) {
+  double V[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}; // columns: eigenvectors
+  for (int sweep = 0; sweep < 12; ++sweep)
+    for (int p = 0; p < 2; ++p)
+      for (int q = p + 1; q < 3; ++q) {
+        const double apq = A[p * 3 + q];
+        if (std::abs(apq) <= 1e-15 * std::sqrt(std::abs(A[p * 4] * A[q * 4])))
+          continue;
+        const double theta = 0.5 * (A[q * 4] - A[p * 4]) / apq;
+        const double t = (theta < 0 ? -1.0 : 1.0) / (std::abs(theta) + std::sqrt(theta * theta + 1));
+        const double c = 1.0 / std::sqrt(t * t + 1), s = t * c;
+        for (int k = 0; k < 3; ++k) { // A J
+          const double kp = A[k * 3 + p], kq = A[k * 3 + q];
+          A[k * 3 + p] = c * kp - s * kq;
+          A[k * 3 + q] = s * kp + c * kq;
+        }
+        for (int k = 0; k < 3; ++k) { // J^T A
+          const double pk = A[p * 3 + k], qk = A[q * 3 + k];
+          A[p * 3 + k] = c * pk - s * qk;
+          A[q * 3 + k] = s * pk + c * qk;
+        }
+        for (int k = 0; k < 3; ++k) {
+          const double kp = V[k * 3 + p], kq = V[k * 3 + q];
+          V[k * 3 + p] = c * kp - s * kq;
+          V[k * 3 + q] = s * kp + c * kq;
+        }
+      }
+  const int m = A[0] < A[4] ? (A[0] < A[8] ? 0 : 2) : (A[4] < A[8] ? 1 : 2);
+  for (int k = 0; k < 3; ++k)
+    axis[k] = V[k * 3 + m];
 }
 
 struct ply_property {
@@ -1507,13 +1542,82 @@ vec3 gaussian_field::surface_normal(int i, double *thickness) const {
       best = k;
     }
   }
-  const double l[3] = {M[best * 3] / best_len, M[best * 3 + 1] / best_len,
-                       M[best * 3 + 2] / best_len};
+  double l[3] = {M[best * 3] / best_len, M[best * 3 + 1] / best_len, M[best * 3 + 2] / best_len};
   if (thickness)
     *thickness = scale_ / best_len;
+  if (!normals_.empty())
+    std::copy_n(&normals_[3 * static_cast<size_t>(i)], 3, l);
   return vec3(rot_[0] * l[0] + rot_[3] * l[1] + rot_[6] * l[2],
               rot_[1] * l[0] + rot_[4] * l[1] + rot_[7] * l[2],
               rot_[2] * l[0] + rot_[5] * l[1] + rot_[8] * l[2]);
+}
+
+void gaussian_field::smooth_normals(double radius) {
+  // The covariance of the mixture of the Gaussians around each one: the spread
+  // of their means and their own covariances. Weights: opacity times area
+  // (product of the two longest axes), falling to zero at the radius. A
+  // Gaussian without neighbours keeps its own shortest axis.
+  const double reach = radius / scale_;
+  const size_t n = g_.size();
+  std::vector<double> cov(6 * n), weight(n); // xx, xy, xz, yy, yz, zz
+  std::unordered_map<int64_t, std::vector<int>> cells;
+  const auto cell = [&](const float *x, int k) {
+    return static_cast<int64_t>(std::floor(x[k] / reach));
+  };
+  const auto key = [](int64_t x, int64_t y, int64_t z) {
+    constexpr int64_t mask = (int64_t{1} << 21) - 1;
+    return (x & mask) << 42 | (y & mask) << 21 | (z & mask);
+  };
+  for (size_t i = 0; i < n; ++i) {
+    const gaussian &g = g_[i];
+    double s[3];
+    for (int k = 0; k < 3; ++k) { // rows of M: axes over their standard deviations
+      const float *a = &g.whiten[3 * k];
+      const double inv2 = static_cast<double>(a[0]) * a[0] + static_cast<double>(a[1]) * a[1] +
+                          static_cast<double>(a[2]) * a[2];
+      s[k] = 1.0 / std::sqrt(inv2);
+      for (int r = 0, e = 0; r < 3; ++r)
+        for (int c = r; c < 3; ++c, ++e)
+          cov[6 * i + static_cast<size_t>(e)] += static_cast<double>(a[r]) * a[c] / (inv2 * inv2);
+    }
+    weight[i] = g.opacity * s[0] * s[1] * s[2] / std::min({s[0], s[1], s[2]});
+    cells[key(cell(g.mean, 0), cell(g.mean, 1), cell(g.mean, 2))].push_back(static_cast<int>(i));
+  }
+  std::vector<float> out(3 * n);
+  for (size_t i = 0; i < n; ++i) {
+    const float *x = g_[i].mean;
+    double w = 0.0, first[3] = {0, 0, 0}, second[6] = {0, 0, 0, 0, 0, 0}; // moments around x
+    for (int64_t a = -1; a <= 1; ++a)
+      for (int64_t b = -1; b <= 1; ++b)
+        for (int64_t c = -1; c <= 1; ++c) {
+          const auto found = cells.find(key(cell(x, 0) + a, cell(x, 1) + b, cell(x, 2) + c));
+          if (found == cells.end())
+            continue;
+          for (const int j : found->second) {
+            const float *y = g_[static_cast<size_t>(j)].mean;
+            const double d[3] = {static_cast<double>(y[0]) - x[0], static_cast<double>(y[1]) - x[1],
+                                 static_cast<double>(y[2]) - x[2]};
+            const double near = 1.0 - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) / (reach * reach);
+            if (!(near > 0.0))
+              continue;
+            const double wj = near * weight[static_cast<size_t>(j)];
+            w += wj;
+            for (int r = 0, e = 0; r < 3; ++r) {
+              first[r] += wj * d[r];
+              for (int q = r; q < 3; ++q, ++e)
+                second[e] += wj * (d[r] * d[q] + cov[6 * static_cast<size_t>(j) + static_cast<size_t>(e)]);
+            }
+          }
+        }
+    double A[9], axis[3];
+    for (int r = 0, e = 0; r < 3; ++r)
+      for (int q = r; q < 3; ++q, ++e)
+        A[r * 3 + q] = A[q * 3 + r] = second[e] / w - first[r] * first[q] / (w * w);
+    smallest_axis(A, axis);
+    for (int k = 0; k < 3; ++k)
+      out[3 * i + static_cast<size_t>(k)] = static_cast<float>(axis[k]);
+  }
+  normals_ = std::move(out);
 }
 
 void gaussian_field::as_point_light(int i, point3 &p, color &radiance, double &area) const {
