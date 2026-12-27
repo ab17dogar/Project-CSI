@@ -33,7 +33,8 @@ light-samples between 4\% and 27\% of the Gaussians. Fig.~\ref{fig:noise} shows 
 
 A second question decides whether light sampling pays off where Gaussians overlap: what one light sample stands for. The
 usual answer gives every light its own weight in multiple importance sampling (MIS). But
-where many Gaussians share a place, each looks badly sampled on its own, and BSDF rays get nearly all of the weight back. We treat the
+where many Gaussians share a place, each looks badly sampled on its own, and BSDF rays get nearly all of the weight back. In one of our trained captures, a ray
+toward a lamp meets \TrLightsLamps{} of them. We treat the
 chosen Gaussians as one light instead: a light sample is a direction, weighted with the density of all of them on its ray. Forward next event
 estimation does this for the voxels of smoke and fire~\cite{Simon2017}; for Gaussians the density has a closed form.
 
@@ -43,7 +44,7 @@ Our contributions are:
   forward next event estimation, with one MIS weight per ray from the closed-form density of the lights on it (Sec.~\ref{sec:method});
 \item an equal-time study on five rooms, in HDR and clipped form, that compares it with
   BSDF sampling, power selection, a light hierarchy, emitter thresholding and stochastic
-  transparency, and a test of what happens when Gaussians overlap (Sec.~\ref{sec:results});
+  transparency, a test of what happens when Gaussians overlap, and the same comparison in twelve captures trained by 3DGS (Sec.~\ref{sec:results});
 \item an attribution of insertion error to its sources (clipped input, lighting
   model, missing shadows) with every method implemented in one renderer and compared
   with path-traced ground truth.

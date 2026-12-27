@@ -90,18 +90,43 @@ claim("N = 1000: about a thousand lights on the ray of a light sample", 900 < me
 v = versus(OURS, scenes=steps, data=oseeds)
 claim("one weight per ray stays below BSDF sampling", len(where(v, below)) == 3, show(v))
 
-print("--- trained captures, one weight per Gaussian (Sec. 5.3)")
-_, trained = m.trained_rows("trained_sampling")
-six = list(dict.fromkeys(x[:2] for x in trained))
-for b, name in (("bsdf", "BSDF sampling"), ("mis_power", "selection by power")):
-    v = versus("comp_power", b, six, trained)
-    claim(f"compensated selection beats {name} in all six", len(six) == 6 and len(where(v, below)) == 6, show(v))
-v = versus("bsdf_sto", "bsdf", six, trained)
-claim("stochastic transparency makes BSDF sampling a little better in all six", len(where(v, below)) == 6 and min(x[0] for x in v.values()) > 0.9, show(v))
-v = versus("comp_power_sto", "bsdf_sto", six, trained)
-claim("with stochastic transparency on both sides compensated selection beats BSDF sampling in all six", len(where(v, below)) == 6, show(v))
-v = versus("mis_tree", scenes=six, data=trained)
-claim("the hierarchy without compensation is worse than BSDF sampling in five of six", len(where(v, above)) == 5, show(v))
+print("--- no bias (Sec. 5, protocol)")
+bias = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / "bias").glob("*.json"))}
+claim("BSDF sampling and ours converge to the same light on the objects", all(b["lo"] <= 1 <= b["hi"] for b in bias.values()), {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in bias.items()})
+
+print("--- trained captures (Fig. 3, Sec. 5.3)")
+_, trained = m.trained_rows("trained_rays")
+twelve = list(dict.fromkeys(x[:2] for x in trained))
+hdr, ordinary = [s for s in twelve if s[1] == "complete-hdr"], [s for s in twelve if s[1] != "complete-hdr"]
+bright, per_ray = [s for s in hdr if s[0] != "room_glow"], m.trained_lights()
+claim("twelve captures of four rooms, 14 methods with 10 seeds each", len(twelve) == 12 and {len(trained[k]) for k in trained} == {10} and len(trained) == 12 * 14, sorted({s[0] for s in twelve}))
+lamp = ("room_lamps", "complete-hdr")
+claim("Lamps, HDR photos: the ray of a light sample meets the most lights", per_ray[lamp] == max(per_ray.values()), {"/".join(s)[5:]: round(v) for s, v in per_ray.items()})
+v = {(s[0], a): versus(a, scenes=[s], data=trained)[s] for s in (lamp, ("room_panels", "complete-hdr")) for a in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")}
+claim("Lamps and Panels, HDR photos: every way to select gains little with one weight per Gaussian", all(x[0] > 0.75 for x in v.values()), {"/".join(a)[5:]: np.round(x, 2).tolist() for a, x in v.items()})
+v = versus(OURS, scenes=ordinary, data=trained)
+claim("ordinary photos: ours beats BSDF sampling in all", len(where(v, below)) == len(ordinary), show(v))
+v = versus(OURS, "bsdf", hdr, trained)
+claim("HDR photos: ours beats BSDF sampling in all", len(where(v, below)) == len(hdr), show(v))
+v = versus(OURS, "comp_power", ordinary, trained)
+claim("ordinary photos: one weight per ray beats one per Gaussian in all", len(where(v, below)) == len(ordinary), show(v))
+v = versus(OURS, "mis_power_ray", twelve, trained)
+claim("compensation improves on power selection in all twelve, in eleven with an interval below 1", all(x[0] < 1 for x in v.values()) and len(where(v, below)) == 11, show(v))
+v = versus("comp_tree_ray", OURS, twelve, trained)
+claim("the hierarchy is worse than power selection in all twelve", len(where(v, above)) == 12, show(v))
+v = versus(OURS, "emitters_ray", [s for s in twelve if s in bright or s[0] == "room_panels"], trained)
+claim("Panels, and HDR photos of Lamps and Window: thresholded emitters are about as good as ours", all(0.9 < x[0] < 1.1 for x in v.values()), show(v))
+v = versus(OURS, "emitters_ray", [s for s in twelve if s not in bright and s[0] != "room_panels"], trained)
+claim("the other seven: ours beats thresholded emitters", len(v) == 7 and len(where(v, below)) == 7, show(v))
+v = versus("bsdf_sto", "bsdf", twelve, trained)
+claim("stochastic transparency lowers the error of BSDF sampling a little in all", all(0.9 < x[0] < 1 for x in v.values()), show(v))
+v = versus(OURS + "_sto", OURS, twelve, trained)
+claim("and that of ours", all(x[0] < 1 for x in v.values()), show(v))
+table = m.trained_rows("trained_rays")[0]
+best = {s: min(float(r["ratio"]) for k, r in table.items() if k[:2] == s) for s in twelve}
+claim("ours with it is the best in all twelve, or its interval reaches the best", all(float(table[(*s, OURS + "_sto")]["lo"]) <= best[s] for s in twelve), {"/".join(s)[5:]: (table[(*s, OURS + "_sto")]["ratio"][:5], round(b, 3)) for s, b in best.items()})
+v = versus(OURS + "_sto", "bsdf_sto", twelve, trained)
+claim("with it on both sides ours beats BSDF sampling in all", len(where(v, below)) == 12, show(v))
 
 print("--- the captures (Sec. 1 and 3)")
 scenes = [m.ROOT / "captures" / f"{s}.xml" for s in HDR]

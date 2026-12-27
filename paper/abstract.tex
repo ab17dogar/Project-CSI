@@ -5,16 +5,14 @@ have: \emph{every} captured surface emits, so the question is not only how to ch
 among many lights, but what should count as a light. We sample the Gaussians of a 3D
 Gaussian splatting capture as lights and show that standard choices are poor.
 Selection by power wastes shadow rays on large dim surfaces, a light hierarchy can be
-up to $\TreeMax\times$ worse than sampling no lights at all, and weighing each Gaussian on its own
-fails where many of them overlap. Two simple changes fix this. Subtracting the field's
+$\TreeMax\times$ worse than sampling no lights at all, and one weight per Gaussian
+fails where many of them overlap, as in trained captures. Two simple changes fix this. Subtracting the field's
 mean radiance before computing selection probabilities leaves dim surfaces to BSDF
-sampling. Treating the remaining Gaussians on a ray as one light, as is done for the voxels of fire and smoke,
-makes the weights independent of how many Gaussians form a lamp, and the density that this takes has a closed form.
-The estimator stays unbiased. In eight of nine captures of five rooms, in high dynamic
-range and clipped, it has lower error at equal time than BSDF sampling ($\OursLow$--$\OursHigh\times$) and than
-standard multiple importance sampling ($\StandardLow$--$\StandardHigh\times$). In the ninth, a room whose small lamps are
-clipped, no light sampling pays off. The method needs no segmentation of lamps, and has about a third of the error of sampling
-segmented lamps when the dominant source is an indirectly lit surface. We use it to insert objects into captures with shadows and reflected
+sampling. Treating the remaining Gaussians on a ray as one light, as is done for the voxels of smoke and fire,
+makes the weights independent of their number, and the density that this takes has a closed form.
+The estimator is unbiased and needs no segmentation of lamps. In \CapturesWon{} of \CapturesAll{} captures, idealized or trained from
+photos, its error at equal time is lower than that of BSDF sampling; in the other, whose small lamps
+are clipped, no light sampling pays off. In a room with two small lamps, trained from high dynamic range photos, it is \TrGainLamps{} times lower,
+against \TrStandardGainLamps{} times with standard multiple importance sampling. We insert objects into captures with shadows and reflected
 light, and attribute the remaining error to its sources.
-\todo{One sentence on trained captures when Sec.~\ref{sec:trained} is complete.}
 \end{abstract}

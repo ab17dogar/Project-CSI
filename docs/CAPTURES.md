@@ -152,10 +152,13 @@ Our method is `comp_power_ray`: compensated selection with one MIS weight per ra
 selection had a lower error than BSDF sampling and than selection by power in all six captures, but in five of them only 4 to 16% lower than BSDF sampling. The
 likely cause: training stacks many Gaussians in a lamp, and each had its own weight. `benchmarks/overlap_study.py` shows the effect with lamps made of overlapping Gaussians.
 
-**The next run** (`--steps noise`, results in `benchmarks/results/trained_rays`) has one weight per ray:
+**The second run** (`--steps noise`, four rooms, results in `benchmarks/results/trained_rays`) has one weight per ray. What each outcome would have meant, and what came out:
 
-- `comp_power_ray` clearly below `bsdf`, `mis_power` and `comp_power` on HDR captures: the sampling paper stands on trained data.
-- Equal to `emitters_ray` everywhere: the contribution shrinks to "no emitter mask needed". Lead with [light-aware capture](LIGHT_AWARE_CAPTURE.md) instead.
-- Worse than `bsdf`: possible where clipped photos leave little to gain, as in the clipped `room_lamps`. In an HDR capture it would be a bug or a new effect.
+- `comp_power_ray` clearly below `bsdf`, `mis_power` and `comp_power` on HDR captures: the sampling paper stands on trained data. **This is what happened**:
+  8.5 to 18 times less error than BSDF sampling in the HDR captures of lamps, panels and window, and less error in all twelve captures
+  ([table](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)).
+- Equal to `emitters_ray` everywhere: the contribution would shrink to "no emitter mask needed". It is equal with HDR photos and in the panel room, but clearly better with ordinary
+  photos of the lamp and window rooms (0.59-0.83x), and in the fused `uplight`, where no lamp is visible.
+- Worse than `bsdf`: did not occur in a trained capture.
 
 `lights.json` next to the results tells how many light-sampled Gaussians the ray of a light sample meets, which is what one weight per Gaussian suffers from.

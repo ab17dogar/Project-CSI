@@ -27,15 +27,15 @@ where its lamps are*.
 | 5b | Relighting the capture by the received-light ratio (C2, C3) | **done** for diffuse receivers |
 | 5c | Rooms as synthetic captures; equal-time study with confidence intervals; error attribution; clipped input | **done** |
 | 5d | One MIS weight per ray (`--field-mis ray`), because Gaussians overlap; test with overlapping lamps (`overlap_study.py`) | **done** |
-| 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | captures of five rooms trained. With one weight per Gaussian light sampling gains little in them, which led to stage 5d. The run with one weight per ray is **open** ([CAPTURES.md](CAPTURES.md#decision-for-paper-1)) |
+| 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | **done: go.** With one weight per Gaussian light sampling gained little in trained captures, which led to stage 5d. With one weight per ray it beats BSDF sampling in all twelve captures of four rooms, by 8.5 to 18 times with HDR photos of lamps, panels and window ([CAPTURES.md](CAPTURES.md#decision-for-paper-1)) |
 | 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | needs library / arXiv access |
-| 8 | Paper 1: `paper/`, complete draft except for the open run of stage 6 | after 6 and 7 |
+| 8 | Paper 1: `paper/`, complete draft with trained captures. Open: a real room, authors, the venue's template ([list](../paper/README.md#before-submission)) | after 6 and 7 |
 | 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on fused captures and on trained captures of five rooms |
 | 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | needs a camera, an afternoon and a GPU |
 
 Venue for paper 1: EGSR 2027 (Lugano, 5-7 July; deadline not announced, a third-party
 calendar estimates mid-April). The Eurographics short-paper deadline, 22 January 2027,
-is only realistic if stage 6 is finished by about 10 January.
+needs a version of 4 pages and everyone's agreement by then; stage 6 is finished.
 
 ## After paper 1, ranked
 

@@ -278,9 +278,9 @@ ray their light gets one weight with the same density; the light of the others k
 **Evaluation of bounce and shadow rays** (`--field-eval`): `exact`; `single` (one
 Gaussian, drawn by contribution, stands for the ray's sum, so one MIS weight per ray);
 `stochastic` (stochastic transparency for bounce and shadow rays); `hybrid` (stochastic
-bounce rays, exact shadow rays). All are unbiased. **None beats `exact` at equal
-time**: they save little time and add more noise than that buys. `exact` stays
-the default.
+bounce rays, exact shadow rays). All are unbiased. **In fused captures none beats `exact` at equal
+time**: they save little time and add more noise than that buys. In trained captures `stochastic` does.
+`exact` stays the default.
 
 relMSE on the inserted objects relative to BSDF sampling, 2 s per render, 16 paired seeds
 (`benchmarks/results/rooms_rays`):
@@ -328,6 +328,30 @@ BSDF sampling at equal time):
 | lights on the ray of a light sample | 27 | 20 | 96 | 975 |
 | compensated, one weight per Gaussian | 0.026 | 0.020 | 0.23 | 2.09 |
 | **compensated, one weight per ray** | 0.010 | 0.012 | 0.029 | 0.45 |
+
+**In captures trained by 3DGS** this decides everything (`benchmarks/results/trained_rays`, relative to BSDF sampling at equal time,
+10 s per render on 7 cores, 10 paired seeds):
+
+| Capture | photos | lights on a ray | power, per Gaussian | compensated, per Gaussian | lamps by threshold, per ray | **compensated, per ray** | same, stochastic rays |
+|---|---|---:|---:|---:|---:|---:|---:|
+| lamps | HDR | 742 | 0.84 | 0.79 | 0.052 | 0.054 | 0.054 |
+| lamps | ordinary | 43 | 1.02 | 0.95 | 1.52 | 0.89 | 0.82 |
+| lamps | ordinary, plain 3DGS | 39 | 1.03 | 0.96 | 1.08 | 0.90 | 0.84 |
+| panels | HDR | 248 | 0.90 | 0.83 | 0.12 | 0.12 | 0.094 |
+| panels | ordinary | 113 | 0.99 | 0.79 | 0.28 | 0.28 | 0.25 |
+| panels | ordinary, plain 3DGS | 135 | 1.03 | 0.87 | 0.28 | 0.29 | 0.27 |
+| window | HDR | 97 | 0.55 | 0.41 | 0.11 | 0.10 | 0.091 |
+| window | ordinary | 55 | 0.97 | 0.83 | 0.78 | 0.55 | 0.48 |
+| window | ordinary, plain 3DGS | 119 | 1.02 | 0.96 | 0.86 | 0.65 | 0.55 |
+| glow | HDR | 66 | 1.07 | 1.04 | 1.02 | 0.81 | 0.73 |
+| glow | ordinary | 79 | 1.05 | 1.04 | 1.16 | 0.82 | 0.66 |
+| glow | ordinary, plain 3DGS | 116 | 1.14 | 1.14 | 1.31 | 0.85 | 0.70 |
+
+- With HDR photos our method has 8.5 to 18 times less error than BSDF sampling where lamps, panels or a window light the objects.
+  With one weight per Gaussian most of that is lost.
+- Its error is below that of BSDF sampling in all twelve captures, and below that of the same selection with one weight per Gaussian.
+- The light tree is worse than selection by power in all twelve.
+- Stochastic rays (`--field-eval stochastic`) pay off in trained captures, because many more Gaussians overlap on a ray: 0.80-0.99x our error.
 
 The earlier runs `rooms_sampling`, `rooms_sampling_uplight`, `kappa` and `kappa_uplight` had one weight per
 Gaussian only. They also contain `single`.

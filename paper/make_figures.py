@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_rays,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,trained_insertion,capture_planning} and writes
+Reads benchmarks/results/{rooms_rays,bias,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,trained_insertion,capture_planning} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -194,9 +194,9 @@ def fig_densities():
 
 
 def fig_noise():
-    """One render per method after the same time (noise_images.py); trained captures come first if there are any."""
-    names = ["room_lamps_complete-hdr", "room_lamps_hdr", "room_window_hdr", "room_uplight_hdr"]
-    folders = [RESULTS / "noise_images" / n for n in names if (RESULTS / "noise_images" / n / "errors.json").is_file()]
+    """One render per method after the same time (noise_images.py), in the trained capture of a room if there is one."""
+    folders = [next(d for c in ("complete-hdr", "hdr") for d in [RESULTS / "noise_images" / f"{room}_{c}"] if (d / "errors.json").is_file())
+               for room in ("room_lamps", "room_window", "room_uplight")]
     cols = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "mis_tree": "Light tree", "emitters_ray": "Emitters by threshold",
             "comp_power_ray": "Compensated (ours)", "reference": "Reference"}
     shape = plt.imread(folders[0] / "reference.png").shape
@@ -311,15 +311,20 @@ def compare(runs, scene, a, b):
     return (x.mean() / y.mean(), *np.percentile(x[i].mean(1) / y[i].mean(1), [2.5, 97.5]))
 
 
+def trained_lights():
+    """(room, capture): the light-sampled Gaussians on the ray of a light sample."""
+    return {(f.parent.name, c): v["per_ray"] for f in (RESULTS / "trained_rays").glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
+
+
 def trained_table(rows, runs):
     """The main comparison again, in trained captures, and the numbers for the text."""
     rooms = [r for r in ROOMS if any(k[0] == r for k in rows)]
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
     ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
     wide = len(scenes) > 6  # over both columns of the page, with full names
-    lights = {(f.parent.name, c): v["per_ray"] for f in (RESULTS / "trained_rays").glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
+    lights = trained_lights()
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
-             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
+             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r].replace('Glowing ceiling', 'Glow')}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
              " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule",
              *(["lights on a ray & " + " & ".join(f"{lights[s]:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
@@ -389,18 +394,33 @@ def study_numbers():
     out["DensityBelow"] = f"{100 * density['singles_below_bsdf_at_center']:.0f}"
     out["DensityRatio"] = f"{round(density['all_over_bsdf_at_center'], -2):.0f}"
 
-    # Trained captures, one weight per Gaussian, and the same method in the fused captures.
-    seeds = seed_errors()
-    out |= {"Fused" + n: times(1 / ratio(s, "comp_power")) for n, s in (("Lamps", lamps), ("Window", window))}
-    _, trained = trained_rows("trained_sampling")
+    bias = [json.loads(f.read_text()) for f in (RESULTS / "bias").glob("*.json")]
+    out |= {"BiasCaptures": ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(bias)],
+            "BiasLow": f"{min(b['light'] for b in bias):.3f}", "BiasHigh": f"{max(b['light'] for b in bias):.3f}"}
+
+    # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
+    out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}
+    _, trained = trained_rows("trained_rays")
     scenes = list(dict.fromkeys(k[:2] for k in trained))
-    ratios = lambda a, b="bsdf", where=scenes: [compare(trained, s, a, b)[0] for s in where]
-    for name, v in (("TrOurs", ratios("comp_power")), ("TrPower", ratios("comp_power", "mis_power")),
-                    ("TrStochastic", ratios("bsdf_sto")), ("TrBoth", ratios("comp_power_sto", "bsdf_sto")),
-                    ("TrSelection", [ratios(a, where=[("room_lamps", "complete-hdr")])[0] for a in ("mis_power", "emitters", "comp_power", "comp_tree")])):
-        out[name + "Low"], out[name + "High"] = two(min(v)), two(max(v))
-    out["TrTreeMax"] = two(max(ratios("mis_tree")))
-    out |= {"Tr" + n: times(1 / ratios("comp_power", where=[(r, "complete-hdr")])[0]) for n, r in (("Lamps", "room_lamps"), ("Window", "room_window"))}
+    bright, ordinary = [s for s in scenes if s[1] == "complete-hdr" and s[0] != "room_glow"], [s for s in scenes if s[1] != "complete-hdr"]
+    per_ray = trained_lights()
+    for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", ours, "comp_power", bright),
+                              ("RayOrdinary", ours, "comp_power", ordinary), ("Comp", ours, "mis_power_ray", scenes), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
+                              ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("Tree", "mis_tree", "bsdf", scenes), ("TreeOurs", "comp_tree_ray", ours, scenes),
+                              ("StochasticBsdf", "bsdf_sto", "bsdf", scenes), ("Stochastic", ours + "_sto", ours, scenes), ("Both", ours + "_sto", "bsdf_sto", scenes)):
+        v = [compare(trained, s, a, b)[0] for s in where]
+        out["Tr" + name + "Low"], out["Tr" + name + "High"] = (number(x) if x < 0.1 else two(x) for x in (min(v), max(v)))
+    for room, _ in bright:
+        s, name = (room, "complete-hdr"), ROOMS[room]
+        out |= {"TrGain" + name: times(1 / compare(trained, s, ours, "bsdf")[0]), "TrGaussian" + name: two(compare(trained, s, "comp_power", "bsdf")[0]), "TrLights" + name: f"{per_ray[s]:.0f}"}
+    rest = [v for s, v in per_ray.items() if s != ("room_lamps", "complete-hdr")]
+    out |= {"TrLightsLow": f"{min(rest):.0f}", "TrLightsHigh": f"{max(rest):.0f}"}
+    gains = [1 / compare(trained, s, ours, "bsdf")[0] for s in bright]
+    out |= {"TrGainLow": times(min(gains)), "TrGainHigh": times(max(gains)), "TrStandardGainLamps": times(1 / compare(trained, ("room_lamps", "complete-hdr"), "mis_power", "bsdf")[0])}
+    won = [compare(seed_errors(), (s,), ours, "bsdf")[2] < 1 for s in hdr + ldr] + [compare(trained, s, ours, "bsdf")[2] < 1 for s in scenes]
+    out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
+    if ("room_glow", "complete-hdr") in scenes:
+        out["TrGlow"] = two(compare(trained, ("room_glow", "complete-hdr"), ours, "bsdf")[0])
     return out
 
 
@@ -413,16 +433,15 @@ def main():
     fig_densities()
     fig_noise()
     fig_insertion()
-    info = [json.loads(f.read_text()) for f in sorted((RESULTS / "light_trained").glob("*_training.json"))]
+    rows, runs = trained_rows("trained_rays")
+    info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
+            if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
     info = [d[c] for d in info for c in TRAINED]
     light = [d["traced"]["mean"] for d in info]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {
         **study_numbers(), "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
         "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
         "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
-    rows, runs = trained_rows("trained_rays")
-    if not rows:  # the first study, before one weight per ray
-        rows, runs = trained_rows("trained_sampling")
     trained_table(rows, runs)
     print("wrote", FIG, "and", TAB)
 

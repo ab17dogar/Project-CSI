@@ -17,7 +17,9 @@ and all methods do the same work. Each number is the mean of 16 seeds at 2\,s pe
 $160\times120$ render on 4 cores, against a reference whose own variance is measured
 and subtracted. Intervals are 95\% bootstrap intervals over paired seeds. The seeds form the outer
 loop, and each runs all methods on all captures, because the speed of a shared machine drifts, and not by the same factor
-for every method: with all seeds of a capture in a row, two runs disagreed by more than their intervals.
+for every method: with all seeds of a capture in a row, two runs disagreed by more than their intervals. The references are rendered with our
+method. BSDF sampling, which shares none of its light sampling, converges to the same light on the objects: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$, and
+each 95\% interval contains $1$.
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
@@ -28,12 +30,13 @@ is better). Bold: the best method and those whose 95\% interval reaches it.}
 
 \begin{figure*}[t]\centering
 \includegraphics[width=\textwidth]{sampling}
-\caption{The HDR columns of Table~\ref{tab:sampling} with 95\% confidence intervals.}
+\caption{The HDR captures of Tables~\ref{tab:sampling} and~\ref{tab:trained}, with 95\% confidence intervals: every method in the fused capture of a room and in one trained by 3DGS (none of \emph{Uplighter}).
+Left of the line at $1$, a method beats BSDF sampling. With one weight per Gaussian, little of the gain in \emph{Lamps} and \emph{Panels} survives the training; with one weight per ray most of it does.}
 \label{fig:sampling}
 \end{figure*}
 
 \subsection{What to light-sample}
-Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
+Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} (circles) give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
 objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method, compensated selection with one weight per
 ray, divides its error by \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window} and
 \GainUplighter{} in \emph{Uplighter}, and is ahead even in \emph{Glow} ($\OursGlow\times$). It loses only in clipped \emph{Lamps}
@@ -103,28 +106,31 @@ selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=1
 still has $\OverlapRay\times$ the error of BSDF sampling.
 
 \subsection{Trained captures}\label{sec:trained}
-The captures above were fused, not trained. We therefore train captures of \emph{Lamps} and \emph{Window} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
+The captures above were fused, not trained. We therefore train captures of \emph{Lamps}, \emph{Panels}, \emph{Window} and \emph{Glow} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
 photos of the whole room ($640\times480$, $64$ samples per pixel), and insert the same objects. \emph{Plain 3DGS} is what most programs produce. For \emph{ordinary} and
 \emph{HDR} photos the second half of the training evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does, and uses sparse distances. HDR photos are
-compared on a logarithmic scale, while light is blended linearly. Path traced, all six captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
-error of \TrPixelError\% per pixel.
+compared on a logarithmic scale, while light is blended linearly. Path traced, all twelve captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
+error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with $10$ seeds at $10$\,s on 7 cores, and Fig.~\ref{fig:sampling} compares it with the fused captures.
 
-\begin{table}[t]\centering\footnotesize
-\caption{Trained captures, one weight per Gaussian: relMSE at equal time relative to BSDF sampling, on the inserted objects (10 seeds, $20$\,s per
-render on 7 cores).}
+\begin{table*}[t]\centering\footnotesize
+\caption{Captures trained by 3DGS: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.}
 \label{tab:trained}
+\setlength{\tabcolsep}{5.2pt}
 \input{tables/trained}
-\end{table}
+\end{table*}
 
-Table~\ref{tab:trained} repeats the main comparison with one weight per Gaussian. The ranking carries over: compensated selection has a
-lower error than BSDF sampling in all six captures ($\TrOursLow$--$\TrOursHigh\times$), and than selection by power
-($\TrPowerLow$--$\TrPowerHigh\times$), each interval below $1$. The light hierarchy without compensation is worse than BSDF sampling in
-five of the six, by up to $\TrTreeMax\times$. Stochastic transparency makes BSDF sampling a little better here ($\TrStochasticLow$--$\TrStochasticHigh\times$).
-With it on both sides, compensated selection stays ahead in all six ($\TrBothLow$--$\TrBothHigh\times$). The size of the gain does not carry over. With HDR photos the error of compensated
-selection is \TrLamps{} times lower than that of BSDF sampling in \emph{Lamps}, against \FusedLamps{} times in the fused capture, and
-\TrWindow{} times in \emph{Window}, against \FusedWindow. In \emph{Lamps} every other way to select Gaussians gains as little
-($\TrSelectionLow$--$\TrSelectionHigh\times$, the hierarchy without compensation nothing), as with the overlapping lamps of Sec.~\ref{sec:overlap}.
-\todo{Repeat with one weight per ray, on the trained captures of four rooms (benchmarks/trained\_rooms.py --steps noise), and count the light-sampled Gaussians per ray there.}
+\emph{Training piles Gaussians up.} In \emph{Lamps} with HDR photos, the ray of a light sample meets \TrLightsLamps{} lights, against \LightsFused{} in the fused capture. As with the lamps of
+Sec.~\ref{sec:overlap}, one weight per Gaussian then loses most of the gain, however the Gaussians are selected. The error of compensated selection rises from $\FusedGaussianLamps\times$ that of BSDF sampling in the fused capture
+to $\TrGaussianLamps\times$ in \emph{Lamps}, and from $\FusedGaussianPanels\times$ to $\TrGaussianPanels\times$ in \emph{Panels}. One weight per ray restores it. With HDR photos, the error of our method is \TrGainLamps{} times lower than that of BSDF sampling in \emph{Lamps}, \TrGainPanels{} times in \emph{Panels}
+and \TrGainWindow{} times in \emph{Window}, and $\TrRayLow$--$\TrRayHigh$ times that of the same selection with one weight per Gaussian. In \emph{Glow}, where little can be gained, it is $\TrGlow\times$ that of BSDF sampling.
+
+\emph{Ordinary photos} clip the lamps, so less can be gained. Our method still has a lower error than BSDF sampling in all of these captures ($\TrOursOrdinaryLow$--$\TrOursOrdinaryHigh\times$), and than with one weight per
+Gaussian ($\TrRayOrdinaryLow$--$\TrRayOrdinaryHigh\times$), each interval below $1$.
+
+\emph{The other results carry over.} Compensation improves on selection by power ($\TrCompLow$--$\TrCompHigh\times$, in all but one capture with an interval below $1$), and the hierarchy is worse than power selection. Thresholded emitters are about as good as our method in
+\emph{Panels} and with HDR photos of \emph{Lamps} and \emph{Window} (our error is $\TrEmittersLow$--$\TrEmittersHigh$ times theirs), but not in the other captures ($\TrEmittersDimLow$--$\TrEmittersDimHigh\times$), whose sources are not much brighter than the walls.
+One result does not: here stochastic transparency pays off, because many more Gaussians overlap on a ray. It lowers the error of BSDF sampling a little ($\TrStochasticBsdfLow$--$\TrStochasticBsdfHigh\times$) and ours more
+($\TrStochasticLow$--$\TrStochasticHigh\times$), and ours with stochastic rays is the best method, or not distinguishable from it, in all twelve captures. With it on both sides, our method has $\TrBothLow$--$\TrBothHigh\times$ the error of BSDF sampling.
 
 \subsection{Where insertion error comes from}
 \begin{table*}[t]\centering\footnotesize

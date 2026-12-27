@@ -10,16 +10,14 @@ cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 
 Every number in the tables, and nearly every number in the text (`numbers.tex`), is generated from committed
 result files. `check_claims.py` tests what the text says about them, for example that a method is better in all
-nine captures, and the numbers that are typed. The insertion figure also needs the renders in `captures/`,
-which are not committed (`benchmarks/capture_rooms.py`, then
-`benchmarks/insertion_study.py`).
+nine captures, and the numbers that are typed. The figures need nothing but committed files either.
 
 ## Before submission
 
-- [ ] **Trained captures with one weight per ray.** The first study of trained captures (`benchmarks/results/trained_sampling`) had one MIS
-      weight per Gaussian and gained little. Repeat it with one weight per ray (`trained_rooms.py --steps noise`, results in
-      `benchmarks/results/trained_rays`); `make_figures.py` then writes the new `tables/trained.tex` and prints the numbers for the text.
-      This decides whether the paper stands ([what the outcomes mean](../docs/CAPTURES.md#decision-for-paper-1)). After that, a real room.
+- [x] Trained captures with one weight per ray (`trained_rooms.py --steps noise`, results in `benchmarks/results/trained_rays`): the paper
+      stands ([what came out](../docs/CAPTURES.md#decision-for-paper-1)). Objects in trained captures: `trained_rooms.py --steps insertion pictures`.
+- [ ] **A real room**, photographed with a camera ([how](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)). All captures so far come
+      from rendered photos. Reviewers will ask for one, at least as pictures.
 - [x] Compare every sentence about related work with the full texts (26 December 2026,
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)).
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
