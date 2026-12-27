@@ -20,6 +20,9 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
       from rendered photos. Reviewers will ask for one, at least as pictures.
 - [x] Compare every sentence about related work with the full texts (26 December 2026,
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)).
+- [x] Compare the bibliography with arXiv, Crossref and the publishers (27 December 2026).
+- [x] Check the method for bias in whole captures, against BSDF sampling, which shares none of its light sampling
+      ([what came out](../docs/GAUSSIAN_FIELDS.md#check-for-bias-in-whole-captures)).
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [ ] Authors and their order, agreed with everyone who contributed, and the supervisor's
       approval.

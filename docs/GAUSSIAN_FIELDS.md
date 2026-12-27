@@ -362,6 +362,24 @@ machine drifts: a first version ran each method's seeds as a block, and the same
 in two runs whose errors per sample were identical. With all seeds of a capture in a row, one ratio
 still came out as 0.97 and as 1.20. Now every seed runs all methods on all captures.
 
+## Check for bias in whole captures
+
+The references of the studies are rendered with our method. If it were biased, every other method would look worse than it is.
+`benchmarks/bias_check.py` therefore renders a capture for a long time with BSDF sampling, which samples no lights and
+so cannot share such a mistake, and for as long with ours, and compares the light on the objects
+(`benchmarks/results/bias`):
+
+| Capture | BSDF sampling / ours | 95% interval | per method, 4 cores |
+|---|---:|---:|---:|
+| `lamps` | 0.9989 | 0.9977-1.0001 | 500 s |
+| `lamps`, clipped | 0.9998 | 0.9995-1.0001 | 160 s |
+| `uplight` | 1.0000 | 0.9995-1.0005 | 160 s |
+| `lamps`, each lamp made of 1000 overlapping Gaussians | 0.9997 | 0.9972-1.0022 | 500 s |
+| `lamps`, trained, HDR photos | 0.9985 | 0.9959-1.0011 | 500 s |
+| `window`, trained, HDR photos | 0.9996 | 0.9988-1.0004 | 500 s |
+
+Every interval contains 1.
+
 ## Baselines in the same renderer
 
 `--field-lighting` replaces the field as the light on objects; the camera still sees it.
