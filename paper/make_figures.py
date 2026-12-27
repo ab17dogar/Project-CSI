@@ -27,7 +27,7 @@ RESULTS = ROOT / "benchmarks" / "results"
 FIG, TAB = HERE / "figures", HERE / "tables"
 BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
-         "room_glow": "Glowing ceiling"}
+         "room_glow": "Glow"}
 # How to select a Gaussian, with one MIS weight per Gaussian or per ray.
 SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters by threshold", "comp_power": "compensated",
           "comp_tree": "compensated + tree"}
@@ -249,7 +249,7 @@ def tex_tables():
         lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
                  r" & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\",
                  r"\cmidrule(lr){2-6}\cmidrule(lr){7-10}",
-                 " & " + " & ".join(ROOMS[s.split("/")[0]].replace("Glowing ceiling", "Glow") for s in scenes) + r" \\", r"\midrule",
+                 " & " + " & ".join(ROOMS[s.split("/")[0]] for s in scenes) + r" \\", r"\midrule",
                  *ratio_lines(lambda s, m: rows.get((s, m)), scenes, more=CHEAPER, key=key)]
         (TAB / f"{name}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
@@ -326,7 +326,7 @@ def trained_table(rows, runs):
     wide = len(scenes) > 6  # over both columns of the page, with full names
     lights = trained_lights()
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
-             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r].replace('Glowing ceiling', 'Glow')}}}" for r in rooms) + r" \\",
+             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
              " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule",
              *(["lights on a ray & " + " & ".join(f"{lights[s]:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
