@@ -31,8 +31,8 @@ check below (18 October) is kept; this section overrides it where they differ.
 | [GraftRay](https://arxiv.org/abs/2610.37036), Ai and Nießner (Oct 2026) | Path traces meshes and 2D / 3D Gaussians together with stochastic transparency; windows and lamps as analytic area emitters whose radiance is recovered from LDR views; next event estimation toward those emitters with MIS (power heuristic); diffusion priors for materials; differential compositing. Evaluated against path-traced ground truth (FIPT, Physicl) | **Takes C2 and C3 as headlines**, and light sampling of *segmented emitters*. Our remaining difference in sampling: no segmentation, every Gaussian is a potential light, and what is sampled is decided by compensation. A `--field-nee-threshold` baseline imitates its emitter sampling |
 | [LiveRelight](https://arxiv.org/abs/2611.34226), Rothenberger, Verbin, Belongie, Kerbl (Nov 2026) | Sub-second relighting edits in Gaussian interiors: visibility-aware sampling of one-sided emitters, sparse radiosity on a triangle proxy | Another emitter-segmentation method; competitor for interactive editing, which we do not target. Read: it picks Gaussians of masked fixtures by radiance times area times opacity and draws a point from each, our "selection by power", for diffuse receivers and without MIS |
 | [3DIS](https://arxiv.org/abs/2612.34372), You et al. (Dec 2026) | Approximates a 3DGS scene's illumination by optimized virtual point lights; real-time insertion with shadow maps | Closest to C1's goal, by a biased approximation. `--field-lighting points` is a rough stand-in (power-drawn lights, one energy factor; 3DIS optimizes its lights) |
-| [EAG-PT](https://dl.acm.org/doi/full/10.1145/3799902.3811054) (SIGGRAPH 2026) | Names emitter importance sampling with MIS as a way to reduce variance, apparently as future work | Clears one **verify** item in our favour, pending the full text |
-| [PTIR-GS](https://arxiv.org/abs/2606.09606) | MIS between BRDF and a spherical-Gaussian *environment* | Clears another, pending the full text |
+| [EAG-PT](https://dl.acm.org/doi/full/10.1145/3799902.3811054) (SIGGRAPH 2026) | Names emitter importance sampling with MIS as a way to reduce variance, as future work | Clears one **verify** item in our favour, confirmed in the full text |
+| [PTIR-GS](https://arxiv.org/abs/2606.09606) | MIS between BRDF and a spherical-Gaussian *environment* | Clears another, confirmed in the full text |
 | [AEGIR](https://arxiv.org/abs/2606.28635) | Explicit area emitters, balance heuristic | As before |
 | [Blender 5.3](https://digitalproduction.com/2026/11/11/blender-5-3-splat-happens-and-everything-else-gets-better/) (Nov 2026) | Native splats in Cycles with an emission shader; reported to affect reflections and indirect light. Nothing found on whether the light tree samples them | A baseline reviewers can ask for |
 
@@ -190,6 +190,10 @@ Every sentence in the two papers about the works above was compared with their f
 Forward citations on Semantic Scholar, by title: none of the 21 papers citing MIS compensation and of the 22 citing Simon
 et al. is about Gaussians or radiance fields, and none of the 538 citing Inverse Global Illumination is about bounding or
 planning light.
+
+Bibliography (27 December 2026): title, authors, venue, volume and pages of every reference of both papers were compared with
+arXiv, Crossref, DataCite and the publishers' pages. EAG-PT and FisherRF were published under other titles than their first
+preprints; both papers now use the published ones.
 
 Still to do, right before submission: the same search again, the SIGGRAPH Asia 2026 program and arXiv cs.GR. The closest
 works are a few weeks old, so more will come.

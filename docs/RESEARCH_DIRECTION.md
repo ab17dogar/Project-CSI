@@ -28,8 +28,8 @@ where its lamps are*.
 | 5c | Rooms as synthetic captures; equal-time study with confidence intervals; error attribution; clipped input | **done** |
 | 5d | One MIS weight per ray (`--field-mis ray`), because Gaussians overlap; test with overlapping lamps (`overlap_study.py`) | **done** |
 | 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | **done: go.** With one weight per Gaussian light sampling gained little in trained captures, which led to stage 5d. With one weight per ray it beats BSDF sampling in all twelve captures of four rooms, by 8.5 to 18 times with HDR photos of lamps, panels and window ([CAPTURES.md](CAPTURES.md#decision-for-paper-1)) |
-| 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | needs library / arXiv access |
-| 8 | Paper 1: `paper/`, complete draft with trained captures. Open: a real room, authors, the venue's template ([list](../paper/README.md#before-submission)) | after 6 and 7 |
+| 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | **done** ([notes](LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)); search again right before submission |
+| 8 | Paper 1: `paper/`, complete draft with trained captures. Open: a real room, authors, the venue's template ([list](../paper/README.md#before-submission)) | needs you |
 | 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on fused captures and on trained captures of five rooms |
 | 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | needs a camera, an afternoon and a GPU |
 
