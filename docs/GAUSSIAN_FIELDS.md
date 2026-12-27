@@ -372,7 +372,7 @@ so cannot share such a mistake, and for as long with ours, and compares the ligh
 | Capture | BSDF sampling / ours | 95% interval | per method, 4 cores |
 |---|---:|---:|---:|
 | `lamps` | 0.9989 | 0.9977-1.0001 | 500 s |
-| `lamps`, clipped | 0.9998 | 0.9995-1.0001 | 160 s |
+| `lamps`, clipped | 1.0000 | 0.9999-1.0001 | 960 s |
 | `uplight` | 1.0000 | 0.9995-1.0005 | 160 s |
 | `lamps`, each lamp made of 1000 overlapping Gaussians | 0.9997 | 0.9972-1.0022 | 500 s |
 | `lamps`, trained, HDR photos | 0.9985 | 0.9959-1.0011 | 500 s |
