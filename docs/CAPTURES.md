@@ -157,8 +157,8 @@ likely cause: training stacks many Gaussians in a lamp, and each had its own wei
 - `comp_power_ray` clearly below `bsdf`, `mis_power` and `comp_power` on HDR captures: the sampling paper stands on trained data. **This is what happened**:
   8.5 to 18 times less error than BSDF sampling in the HDR captures of lamps, panels and window, and less error in all twelve captures
   ([table](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)).
-- Equal to `emitters_ray` everywhere: the contribution would shrink to "no emitter mask needed". It is equal with HDR photos and in the panel room, but clearly better with ordinary
-  photos of the lamp and window rooms (0.59-0.83x), and in the fused `uplight`, where no lamp is visible.
+- Equal to `emitters_ray` everywhere: the contribution would shrink to "no emitter mask needed". It is equal in the panel room and with HDR photos
+  of the lamp and window rooms, but clearly better in the other seven trained captures (0.59-0.83x), whose lamps are not much brighter than the walls, and in the fused `uplight`, where no lamp is visible.
 - Worse than `bsdf`: did not occur in a trained capture.
 
 `lights.json` next to the results tells how many light-sampled Gaussians the ray of a light sample meets, which is what one weight per Gaussian suffers from.
