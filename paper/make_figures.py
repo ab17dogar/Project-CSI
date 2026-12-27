@@ -100,10 +100,10 @@ def fig_sampling():
                 ax.plot([lo, hi], [y, y], color=c, lw=1.5, solid_capstyle="round", zorder=2)
                 ax.plot(v, y, "os"[k], color=c, ms=4.0 - 0.4 * k, mec="white", mew=0.6, zorder=3)
                 if m == "comp_power_ray":
-                    ax.annotate(number(v), (hi, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=6.0, color=INK)
+                    ax.annotate(number(v), (hi, y), xytext=(4, (-1.4 if k else 1.4) if both else 0), textcoords="offset points", va="center", fontsize=6.0, color=INK)
         ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
         ax.set_xscale("log")
-        ax.set_xlim(0.005, 4)
+        ax.set_xlim(0.005, 6)
         ax.set_xticks([0.01, 0.1, 1], ["0.01", "0.1", "1"])
         ax.minorticks_off()
         ax.set_title(title, fontsize=7.5, loc="left")
@@ -223,14 +223,16 @@ def fig_insertion():
         return print("no pictures of trained captures with objects; skipping the image grid")
     cols = [("truth", "Ground truth"), ("complete-hdr_field", "Trained capture + objects"), ("complete-hdr_field_composite", "+ relit capture (ours)"),
             ("complete-hdr_envmap_composite", "Environment map"), ("complete_field_composite", "Ours, ordinary photos")]
-    fig, axes = plt.subplots(len(rooms), len(cols), figsize=(7.1, 1.09 * len(rooms) + 0.16), squeeze=False)
+    part = slice(45, 250), slice(5, 395)  # the objects and what they shade
+    height = 7.1 / len(cols) * (part[0].stop - part[0].start) / (part[1].stop - part[1].start)
+    fig, axes = plt.subplots(len(rooms), len(cols), figsize=(7.1, height * len(rooms) + 0.16), squeeze=False)
     for i, room in enumerate(rooms):
         for j, (name, label) in enumerate(cols):
-            axes[i][j].imshow(plt.imread(RESULTS / "trained_insertion" / room / "pictures" / f"{room}_{name}.png"), interpolation="nearest")
+            axes[i][j].imshow(plt.imread(RESULTS / "trained_insertion" / room / "pictures" / f"{room}_{name}.png")[part], interpolation="nearest", aspect="auto")
             axes[i][j].set_axis_off()
             if i == 0:
                 axes[i][j].set_title(label, fontsize=7, loc="left", pad=3)
-    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (1.09 * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
+    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
     fig.savefig(FIG / "insertion.png", dpi=450)
 
 

@@ -88,7 +88,7 @@ $p_b^2 / (p_b^2 + p_L^2)$. If $N$ equal Gaussians replace one and share its prob
 estimation~\cite{Simon2017}, which was introduced for smoke and fire. There the density is integrated by a march through a coarse copy of the voxel
 grid~\cite{Simon2017,Huang2021}. Gaussians need none, because Appendix~\ref{sec:appendix} gives each integral in closed form.
 
-The price is a second traversal that sums the density, but it visits $\mathcal C$ only. A BSDF ray needs it only when it has
+The price is a second traversal that sums the density, but in a bounding volume hierarchy of $\mathcal C$ only. A BSDF ray needs it only when it has
 met a light, and only for the lights behind the surface it ends on, because it has met the others already. The two ideas thus
 depend on each other: if every Gaussian were a light, the density would run over the whole capture.
 

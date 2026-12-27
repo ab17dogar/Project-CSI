@@ -93,6 +93,28 @@ that the ray of a light sample meets, and the relMSE of compensated selection re
 \input{tables/overlap}
 \end{table}
 
+\begin{table*}[t]\centering\footnotesize
+\caption{Captures trained by 3DGS: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.}
+\label{tab:trained}
+\setlength{\tabcolsep}{5.2pt}
+\input{tables/trained}
+\end{table*}
+
+\begin{table*}[t]\centering\footnotesize
+\caption{Insertion error against path-traced ground truth. \emph{obj.}: relMSE on the
+objects (block averages). \emph{infl.}: RMS error of the predicted change (ratio with / without the
+objects) where the true change exceeds 5\%.}
+\label{tab:insertion}
+\input{tables/insertion}
+\end{table*}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{insertion}
+\caption{Insertion into captures trained by 3DGS. The capture itself lights the objects, except in the first and the fourth column. Relighting the capture by the ratio of received light adds
+shadows and reflected light. One environment map cannot tell near lamps from distant ones, and ordinary photos lose most of the lamps' light.}
+\label{fig:insertion}
+\end{figure*}
+
 \subsection{Lamps made of overlapping Gaussians}\label{sec:overlap}
 Fusion covers a lamp with discs side by side. Training is free to pile Gaussians up. To isolate the effect, we replace each
 of the two lamps by $N$ Gaussians of its radiance and about its size, on top of each other, and change nothing else
@@ -111,16 +133,9 @@ photos of the whole room ($640\times480$, $64$ samples per pixel), and insert th
 compared on a logarithmic scale, while light is blended linearly. Path traced, all twelve captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
 error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with $10$ seeds at $10$\,s on 7 cores, and Fig.~\ref{fig:sampling} compares it with the fused captures.
 
-\begin{table*}[t]\centering\footnotesize
-\caption{Captures trained by 3DGS: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.}
-\label{tab:trained}
-\setlength{\tabcolsep}{5.2pt}
-\input{tables/trained}
-\end{table*}
-
 \emph{Training piles Gaussians up.} In \emph{Lamps} with HDR photos, the ray of a light sample meets \TrLightsLamps{} lights, against \LightsFused{} in the fused capture. As with the lamps of
 Sec.~\ref{sec:overlap}, one weight per Gaussian then loses most of the gain, however the Gaussians are selected. The error of compensated selection rises from $\FusedGaussianLamps\times$ that of BSDF sampling in the fused capture
-to $\TrGaussianLamps\times$ in \emph{Lamps}, and from $\FusedGaussianPanels\times$ to $\TrGaussianPanels\times$ in \emph{Panels}. One weight per ray restores it. With HDR photos, the error of our method is \TrGainLamps{} times lower than that of BSDF sampling in \emph{Lamps}, \TrGainPanels{} times in \emph{Panels}
+to $\TrGaussianLamps\times$ in \emph{Lamps}, and from $\FusedGaussianPanels\times$ to $\TrGaussianPanels\times$ in \emph{Panels}. One weight per ray restores most of it. With HDR photos, the error of our method is \TrGainLamps{} times lower than that of BSDF sampling in \emph{Lamps}, \TrGainPanels{} times in \emph{Panels}
 and \TrGainWindow{} times in \emph{Window}, and $\TrRayLow$--$\TrRayHigh$ times that of the same selection with one weight per Gaussian. In \emph{Glow}, where little can be gained, it is $\TrGlow\times$ that of BSDF sampling.
 
 \emph{Ordinary photos} clip the lamps, so less can be gained. Our method still has a lower error than BSDF sampling in all of these captures ($\TrOursOrdinaryLow$--$\TrOursOrdinaryHigh\times$), and than with one weight per
@@ -132,21 +147,7 @@ One result does not: here stochastic transparency pays off, because many more Ga
 ($\TrStochasticLow$--$\TrStochasticHigh\times$), and ours with stochastic rays is the best method, or not distinguishable from it, in all twelve captures. With it on both sides, our method has $\TrBothLow$--$\TrBothHigh\times$ the error of BSDF sampling.
 
 \subsection{Where insertion error comes from}
-\begin{table*}[t]\centering\footnotesize
-\caption{Insertion error against path-traced ground truth. \emph{obj.}: relMSE on the
-objects (block averages). \emph{infl.}: RMS error of the predicted change (ratio with / without the
-objects) where the true change exceeds 5\%.}
-\label{tab:insertion}
-\input{tables/insertion}
-\end{table*}
 
-\begin{figure*}[t]\centering
-\includegraphics[width=\textwidth]{insertion}
-\caption{Insertion into three captures. The capture lights the objects in all but the
-first column; relighting the capture by the ratio of received light adds shadows and
-reflected light. Clipped input loses the lamps' share.}
-\label{fig:insertion}
-\end{figure*}
 Table~\ref{tab:insertion} replaces one component at a time. Object error is measured on
 $4\times4$ block averages, so it reflects the lighting and not the noise of the render.
 
