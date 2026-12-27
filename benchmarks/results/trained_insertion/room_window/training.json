@@ -1,0 +1,56 @@
+{
+  "complete-hdr": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 164770,
+    "psnr_held_out": 30.92044439139746,
+    "psnr_trained": 31.411835600214417,
+    "light_ratio": 0.988736605644226,
+    "opacity": 0.9991830011208852,
+    "rays": true,
+    "linear": true,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 2510,
+    "device": "cpu",
+    "gpu": null,
+    "gpu_memory_gb": null,
+    "traced": {
+      "mean": 0.9823556460310706,
+      "median": 0.9828413831490803,
+      "error": 0.03132599351834425,
+      "bright": 1.0003258153454035,
+      "opacity": 0.9995295584756985,
+      "off_median_m": 0.020130623832273674,
+      "off_90_m": 0.05194165823454257
+    }
+  },
+  "complete": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 130416,
+    "psnr_held_out": 32.73664041114401,
+    "psnr_trained": 33.24353074581955,
+    "light_ratio": 0.9902769307295481,
+    "opacity": 0.9990707953770955,
+    "rays": true,
+    "linear": false,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 2290,
+    "device": "cpu",
+    "gpu": null,
+    "gpu_memory_gb": null,
+    "traced": {
+      "mean": 0.9867372298628727,
+      "median": 0.985458519829214,
+      "error": 0.031711833091327316,
+      "bright": 1.0019028287294902,
+      "opacity": 0.9993534075768612,
+      "off_median_m": 0.01963349084114135,
+      "off_90_m": 0.050472816820407065
+    }
+  }
+}
