@@ -410,7 +410,7 @@ RMS error of the predicted change on the capture:
 | environment map, trained capture, HDR photos | 0.039 (0.13) |  | 0.026 (0.10) |  |  |
 | field, trained capture, ordinary photos | 0.035 (0.12) |  | 0.060 (0.15) |  |  |
 
-Clipped input makes the objects 26-39% too dark in the three rooms whose lamps clip
+Clipped input makes the objects 24-39% too dark in the three rooms whose lamps clip
 strongly, whatever the lighting model.
 
 ## Radiance of trained captures
