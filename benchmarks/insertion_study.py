@@ -2,6 +2,7 @@
 """Two-way insertion into a capture, with the error attributed to its source.
 
     python3 benchmarks/insertion_study.py captures/room_*
+    python3 benchmarks/insertion_study.py captures/room_uplight --truth-time 1200    # see below
     python3 benchmarks/trained_rooms.py room_lamps --steps insertion    # the same in captures trained by 3DGS
 
 For each synthetic capture (capture_rooms.py) renders, converged:
@@ -18,7 +19,10 @@ lights instead of the field, and no relighting of the capture. Errors are
 relMSE against truth, per region:
 
   object      the inserted objects
-  influence   other pixels they change by more than --threshold in truth
+  influence   other pixels they change by more than --threshold in truth.
+              Noise of truth and room above the threshold passes for such a
+              change: room_uplight, lit by its ceiling alone, needs 1200 s
+              each to come near the noise that the others have after 25 s
   rest        everything else
 
 object_relmse is computed on 4x4 block averages, so that it measures what the

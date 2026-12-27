@@ -391,7 +391,8 @@ shortest axis of all Gaussians within D taken together, there 5 and 9 degrees of
 the predicted change in the trained `lamps` from 0.153 to 0.112, where the fused capture has 0.111
 (0.102 without it). Features thinner than D, such as the side of the table top, get the direction of
 their surroundings.
-`benchmarks/insertion_study.py` does this and scores it against path-traced truth.
+`benchmarks/insertion_study.py` does this and scores it against path-traced truth. The truth of `uplight` needs
+`--truth-time 1200`: where noise exceeds the threshold of 5%, it passes for an effect of the objects.
 Glossy captured surfaces are treated as diffuse, and the object does not see its own
 shadow on the capture.
 
@@ -400,12 +401,12 @@ RMS error of the predicted change on the capture:
 
 | Lighting | lamps | panels | window | uplight | glow |
 |---|---:|---:|---:|---:|---:|
-| ignoring the objects | (0.28) | (0.31) | (0.36) | (0.40) | (0.31) |
-| **field (ours)** | 0.006 (0.11) | 0.007 (0.07) | 0.011 (0.09) | 0.006 (0.10) | 0.018 (0.06) |
-| environment map | 0.058 (0.13) | 0.073 (0.10) | 0.025 (0.11) | 0.015 (0.12) | 0.021 (0.07) |
-| bright Gaussians only | 0.278 (0.16) | 0.147 (0.09) | 0.416 (0.26) | 0.077 (0.27) | 0.772 (0.31) |
-| 1024 point lights | 0.043 (0.17) | 0.023 (0.19) | 0.391 (0.19) | 0.008 (0.25) | 0.031 (0.17) |
-| field, clipped capture | 0.039 (0.13) | 0.096 (0.19) | 0.062 (0.15) | 0.006 (0.11) | 0.018 (0.06) |
+| ignoring the objects | (0.28) | (0.31) | (0.36) | (0.50) | (0.31) |
+| **field (ours)** | 0.006 (0.11) | 0.007 (0.07) | 0.011 (0.09) | 0.005 (0.10) | 0.018 (0.06) |
+| environment map | 0.058 (0.13) | 0.073 (0.10) | 0.025 (0.11) | 0.016 (0.13) | 0.021 (0.07) |
+| bright Gaussians only | 0.278 (0.16) | 0.147 (0.09) | 0.416 (0.26) | 0.076 (0.28) | 0.772 (0.31) |
+| 1024 point lights | 0.043 (0.17) | 0.023 (0.19) | 0.391 (0.19) | 0.007 (0.19) | 0.031 (0.17) |
+| field, clipped capture | 0.039 (0.13) | 0.096 (0.19) | 0.062 (0.15) | 0.006 (0.10) | 0.018 (0.06) |
 | **field, trained capture, HDR photos** | 0.005 (0.11) |  | 0.011 (0.09) |  |  |
 | environment map, trained capture, HDR photos | 0.039 (0.13) |  | 0.026 (0.10) |  |  |
 | field, trained capture, ordinary photos | 0.035 (0.12) |  | 0.060 (0.15) |  |  |
