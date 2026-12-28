@@ -1,0 +1,12 @@
+{
+  "complete-hdr": {
+    "per_ray": 95.77,
+    "lit": 49136,
+    "gaussians": 199051,
+    "hidden": 0.935937,
+    "thin": 0.0258396,
+    "hidden_ours": 0.740276,
+    "thin_ours": 0.00451981,
+    "aim_seconds": 0.790433
+  }
+}
