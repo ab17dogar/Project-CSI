@@ -91,7 +91,7 @@ blended light of a ray by that of one Gaussian, which adds noise. The error of o
 captures ($\StochasticLow$--$\StochasticHigh\times$). With stochastic bounce rays alone the factor is $\HybridLow$--$\HybridHigh$, and for BSDF sampling $\StochasticBsdfLow$--$\StochasticBsdfHigh$.
 We expect the trade-off to differ on GPUs, where sorting is relatively more expensive.
 
-The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): from $1$ to $4$ the error changes by less than a quarter, and at $8$ it
+The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): from $1$ to $4$ the error changes by at most a quarter, for the better in \emph{Lamps}, and at $8$ it
 is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes.
 
 \begin{table}[t]\centering\footnotesize
@@ -102,7 +102,7 @@ is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS co
 
 \begin{table}[t]\centering\footnotesize
 \caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
-that the ray of a light sample meets, and the relMSE of compensated selection relative to BSDF sampling.}
+that the ray of a light sample meets, and the relMSE relative to BSDF sampling, with compensation throughout.}
 \label{tab:overlap}
 \input{tables/overlap}
 \end{table}
@@ -137,8 +137,11 @@ of the two lamps by $N$ Gaussians of its radiance and about its size, on top of 
 With one weight per Gaussian the benefit fades as $N$ grows. At $N=1000$ a sample is hardly better than one of BSDF sampling
 ($\OverlapSample\times$), and it has to weigh about a thousand lights, so that the error at equal time is \OverlapGaussian{} times as high. Power
 selection and thresholded emitters fail alike ($\OverlapPower\times$, $\OverlapEmitters\times$): the weights are at fault, not the
-selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=100$ and by \OverlapGainThousand{} at $N=1000$, where it
-still has $\OverlapRay\times$ the error of BSDF sampling.
+selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=100$ and by \OverlapGainThousand{} at $N=1000$, where our
+method, which also selects by arriving light, has $\OverlapOurs\times$ the error of BSDF sampling.
+
+What remains is the price of the sum. At $N=1000$ our method takes \OverlapSpeed{} times fewer samples than BSDF sampling in the same time, because it adds up the densities of about a thousand lights
+for each ray. A map of the light gets the density of a direction from one of its pixels. Its error is \OverlapMapHundred{} times ours at $N=100$, but \OverlapMapThousand{} times at $N=1000$.
 
 \subsection{Trained captures}\label{sec:trained}
 The captures above were fused, not trained. We therefore train captures of \emph{Lamps}, \emph{Panels}, \emph{Window} and \emph{Glow} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced

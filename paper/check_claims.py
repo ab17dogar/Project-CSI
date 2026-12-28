@@ -87,8 +87,8 @@ v = versus(OURS + "_sto", OURS)
 claim("the error of ours is higher with stochastic transparency in all nine", all(x[0] > 1 for x in v.values()), show(v))
 k = {(s.split("/")[0], a.replace("_arrival", "_ray") if a.startswith("kappa") else a): float(r["ratio"]) for (s, a), r in m.sampling_rows("kappa_arrival").items()}
 change = {room[5:]: [round(k[room, f"kappa_{n}_ray"] / k[room, OURS], 2) for n in (2, 4, 8)] for room in dict.fromkeys(x[0] for x in k)}
-claim("kappa from 1 to 4 changes the error by less than a quarter, and 8 raises it by a third in Uplighter",
-      all(0.75 < x < 1.25 for c in change.values() for x in c[:2]) and 1.28 < change["uplight"][2] < 1.39, change)
+claim("kappa from 1 to 4 changes the error by at most a quarter, for the better in Lamps, and 8 raises it by a third in Uplighter",
+      all(0.75 <= x <= 1.25 for c in change.values() for x in c[:2]) and max(change["lamps"][:2]) < 0.9 and 1.28 < change["uplight"][2] < 1.39, change)
 
 print("--- overlapping Gaussians (Fig. 2, Sec. 5.2)")
 density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
@@ -103,6 +103,8 @@ claim("N = 1000: worse than BSDF sampling however the Gaussians are selected", a
 claim("N = 1000: about a thousand lights on the ray of a light sample", 900 < met["lamps_1000/hdr"]["per_ray"] < 1100, {n: round(x["per_ray"]) for n, x in met.items()})
 v = versus(OURS, scenes=steps, data=oseeds)
 claim("one weight per ray stays below BSDF sampling", len(where(v, below)) == 3, show(v))
+v = versus("map_ray", OURS, scenes=steps, data=oseeds)
+claim("a map of the light is behind ours at N = 100 and ahead at N = 1000", where(v, above) == steps[:2] and where(v, below) == steps[2:], show(v))
 
 print("--- no bias (Sec. 5, protocol)")
 bias = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_arrival")).glob("*.json"))}

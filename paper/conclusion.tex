@@ -2,7 +2,8 @@
 \paragraph*{Limitations.}
 The captures with a ground truth come from rendered views of synthetic rooms with exact poses. In the real rooms we can measure the noise of a method, but not whether an inserted
 object looks as it would in that room. Selection by arriving light has one table for all points of the objects. That suits objects that are small against the room;
-several tables, or a hierarchy built on what arrives, would suit larger ones. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
+several tables, or a hierarchy built on what arrives, would suit larger ones. The density of a light sample is a sum over all lights on its ray, which is slow where hundreds overlap
+(Sec.~\ref{sec:overlap}). Since a light sample is only a direction, a smaller mixture could stand in for them, with lights on top of each other merged. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
 a mean per region could adapt to captures that span bright and dark rooms. We take a light sample at every path vertex, also where it costs
 more than it gains. Efficiency-aware MIS~\cite{Grittmann2022}, which chooses sample counts by estimated cost and variance, could decide that for
 each capture. Our renderer

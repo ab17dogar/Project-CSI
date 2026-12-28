@@ -340,17 +340,23 @@ relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 co
   `lamps`, 0.86x in the clipped `window`, 1.05x and 1.12x in `uplight` and `window`), and far behind where they are small (2.8x in `panels`, 7.1x in `lamps`).
 - Clipped captures lose most of the benefit: their lamps are no longer much brighter than
   the walls.
-- K is not critical: from 1 to 4 the error changes by less than a quarter, and 8 is a third worse in `uplight`
-  (`benchmarks/results/kappa_rays`).
+- K is not critical: from 1 to 4 the error changes by at most a quarter (for the better in `lamps`), and 8 is a third worse in `uplight`
+  (`benchmarks/results/kappa_arrival`).
 
-Where Gaussians overlap, the weights decide (`benchmarks/results/overlap`, the room `lamps` in HDR, relative to
-BSDF sampling at equal time):
+Where Gaussians overlap, the weights decide (`benchmarks/results/overlap_arrival`, the room `lamps` in HDR, relative to
+BSDF sampling at equal time, 3 s per render, 16 paired seeds):
 
 | Each lamp made of | discs side by side | 10 overlapping | 100 overlapping | 1000 overlapping |
 |---|---:|---:|---:|---:|
 | lights on the ray of a light sample | 27 | 20 | 96 | 975 |
-| compensated, one weight per Gaussian | 0.025 | 0.020 | 0.23 | 2.34 |
-| **compensated, one weight per ray** | 0.010 | 0.012 | 0.033 | 0.53 |
+| compensated, one weight per Gaussian | 0.023 | 0.019 | 0.23 | 2.27 |
+| compensated, one weight per ray | 0.010 | 0.012 | 0.032 | 0.49 |
+| **the same, by arriving light** | 0.010 | 0.012 | 0.031 | 0.42 |
+| one map of the light per object | 0.065 | 0.056 | 0.067 | 0.20 |
+
+With 1000 Gaussians in a lamp, a sample of ours is as good as one from a map (0.058 and 0.056x the error of BSDF sampling at equal samples), but takes twice as
+long: the densities of about a thousand lights have to be added up for each ray, and a map gets its density from one pixel. Any mixture may stand in for the
+lights when a direction is drawn, as long as its density goes into the weights, so lights on top of each other could be merged. This is not implemented.
 
 **In captures trained by 3DGS** this decides everything (`benchmarks/results/trained_rays`, relative to BSDF sampling at equal time,
 10 s per render on 7 cores, 10 paired seeds):

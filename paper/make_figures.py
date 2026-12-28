@@ -378,8 +378,9 @@ def tex_tables():
              "lights on a ray & " + " & ".join(f"{met[c]['per_ray']:.0f}" for c in cases) + r" \\"]
     for key, title in (("ratio", "Equal time"), ("per_sample", "Equal samples")):
         lines.append(rf"\multicolumn{{{1 + len(cases)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
-        for m, label in (("comp_power", UNITS[""]), (POWER, UNITS["_ray"]), (OURS, r"\quad and by arriving light \emph{(ours)}")):
-            lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
+        for m, label in (("comp_power", UNITS[""]), (POWER, UNITS["_ray"]), (OURS, r"\quad and by arriving light \emph{(ours)}"), ("map_ray", "one map of the light per object")):
+            if (cases[-1], m) in o:
+                lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
     (TAB / "overlap.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
     ins = insertion_rows()
@@ -523,8 +524,11 @@ def study_numbers():
     out["LightsFused"] = f"{lights_of('overlap_arrival')['room_lamps/hdr']['per_ray']:.0f}"
     seeds = seed_errors("overlap_arrival")
     hundred, thousand = "lamps_100/hdr", "lamps_1000/hdr"
-    out |= {"OverlapGain" + n: times(ratio(s, "comp_power", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
-    out |= {"Overlap" + n: two(ratio(thousand, a)) for n, a in (("Gaussian", "comp_power"), ("Power", "mis_power"), ("Emitters", "emitters"), ("Ray", ours))}
+    out |= {"OverlapGain" + n: times(ratio(s, "comp_power", POWER)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
+    out |= {"Overlap" + n: two(ratio(thousand, a)) for n, a in (("Gaussian", "comp_power"), ("Power", "mis_power"), ("Emitters", "emitters"), ("Ours", ours))}
+    if ("lamps_1000/hdr", "map_ray") in seeds:
+        out |= {"OverlapMap" + n: two(ratio(s, "map_ray", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
+        out["OverlapSpeed"] = f"{float(sampling_rows('overlap_arrival')[thousand, 'bsdf']['spp']) / float(sampling_rows('overlap_arrival')[thousand, ours]['spp']):.0f}"
     out["OverlapSample"] = two(float(sampling_rows("overlap_arrival")[thousand, "comp_power"]["per_sample"]))
 
     density = json.loads((RESULTS / "ray_densities" / "summary.json").read_text())
