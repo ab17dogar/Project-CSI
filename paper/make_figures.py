@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_arrival,trained_arrival,real_rays,overlap_arrival,kappa_arrival,bias_arrival,ray_densities,noise_images,insertion,trained_insertion,capture_planning} and writes
+Reads benchmarks/results/{rooms_arrival,trained_arrival,real_rays,overlap_arrival,kappa_arrival,bias_arrival,ray_densities,noise_images,insertion,trained_insertion,capture_planning,real_places,reach} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -132,9 +132,9 @@ def fig_sampling():
     """The HDR captures: every method in the fused capture of a room and in the trained one."""
     fused, trained = sampling_rows(), trained_rows("trained_arrival")[0]
     kinds = [("fused capture", BLUE, lambda room, m: fused.get((f"{room}/hdr", m))), ("trained capture", ORANGE, lambda room, m: trained.get((room, "complete-hdr", m)))]
-    fig, axes = plt.subplots(1, 5, figsize=(7.1, 2.75), sharey=True)
-    shown = [m for m in METHODS if m != "bsdf" and all((f"{room}/hdr", m) in fused for room in ROOMS)]
-    group = lambda m: (m not in BASE) + m.endswith("_ray") - (shown[0] not in BASE)
+    fig, axes = plt.subplots(1, 5, figsize=(7.1, 3.0), sharey=True)
+    shown = [m for m in [*METHODS, "map_ray"] if m != "bsdf" and all((f"{room}/hdr", m) in fused for room in ROOMS)]
+    group = lambda m: (m not in BASE) + m.endswith("_ray") + (m in MAPS) - (shown[0] not in BASE)
     at = {m: i + 1.25 * group(m) for i, m in enumerate(shown)}  # a gap before each group
     for ax, (room, title) in zip(axes, ROOMS.items()):
         ours = at[OURS]
@@ -160,10 +160,11 @@ def fig_sampling():
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
         ax.set_ylim(max(at.values()) + 0.6, -0.6 if shown[0] in BASE else -1.4)
-    axes[0].set_yticks(list(at.values()), ["by arriving light (ours)" if m == OURS else BASE.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
-    for u, first in (("", "mis_power"), ("_ray", "mis_power_ray")):
-        axes[0].annotate("MIS, " + UNITS[u], (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
-                         ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
+    axes[0].set_yticks(list(at.values()), ["by arriving light (ours)" if m == OURS else BASE.get(m) or MAPS.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
+    for title, first in ((UNITS[""], "mis_power"), (UNITS["_ray"], "mis_power_ray"), ("maps of the light", "map_ray")):
+        if first in at:
+            axes[0].annotate("MIS, " + title, (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
+                             ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
     handles = [plt.Line2D([], [], color=c, marker="os"[k], ms=4, lw=1.5, mec="white", mew=0.6, label=name) for k, (name, c, _) in enumerate(kinds)]
     fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.005, 0.0), ncols=1, frameon=False, fontsize=6.8, handlelength=1.8, labelspacing=0.3, borderpad=0)
     fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2, x=0.6)
@@ -310,6 +311,39 @@ def fig_real():
                 axes[i][j].text(0.98, 0.04, text, transform=axes[i][j].transAxes, ha="right", fontsize=6.5, color="white", bbox=dict(facecolor="black", alpha=0.55, lw=0, pad=1.2))
     fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
     fig.savefig(FIG / "real.png", dpi=450)
+
+
+def fig_places():
+    """The objects at other places of the real rooms (real_rooms.py --steps places): every place, a few methods."""
+    runs = errors_in_parts("real_places")
+    spots = list(dict.fromkeys(k[0] for k in runs))
+    if not spots:
+        return print("no results at other places; skipping their figure")
+    shown = {"mis_power": "power, standard MIS", "emitters_ray": "emitters by threshold", "map_ray": "maps at the objects", POWER: "ours, by emitted power", OURS: "ours"}
+    look = dict(zip(REAL, ((BLUE, "o"), (ORANGE, "s"), (GREEN, "^"))))
+    fig, ax = plt.subplots(figsize=(3.4, 1.95))
+    for i, m in enumerate(shown):
+        for j, s in enumerate(spots):
+            color, marker = look[s.split("/")[0]]
+            v, lo, hi = compare(runs, (s,), m, "bsdf")
+            y = i + 0.72 * ((j + 0.5) / len(spots) - 0.5)
+            ax.plot([lo, hi], [y, y], color=color, lw=0.9, alpha=0.55, solid_capstyle="round", zorder=2)
+            ax.plot(v, y, marker, color=color, ms=3.6, mec="white", mew=0.4, zorder=3)
+    ax.axhspan(len(shown) - 1.5, len(shown) - 0.5, color=GRID, alpha=0.5, lw=0, zorder=0)
+    ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
+    ax.set_xscale("log")
+    ticks = [x for x in (0.02, 0.05, 0.1, 0.2, 0.5, 1, 2) if ax.get_xlim()[0] <= x <= ax.get_xlim()[1]]
+    ax.set_xticks(ticks, [f"{x:g}" for x in ticks])
+    ax.minorticks_off()
+    ax.set_yticks(range(len(shown)), list(shown.values()))
+    ax.set_ylim(len(shown) - 0.5, -0.5)
+    ax.tick_params(length=0)
+    ax.grid(axis="x", color=GRID, lw=0.5)
+    ax.set_xlabel("relMSE relative to BSDF sampling (log scale)", fontsize=7)
+    handles = [plt.Line2D([], [], color=c, marker=k, ls="", ms=4, mec="white", mew=0.4, label=REAL[r]) for r, (c, k) in look.items() if any(s.startswith(r + "/") for s in spots)]
+    fig.legend(handles=handles, loc="upper center", ncols=len(handles), frameon=False, fontsize=6.8, handletextpad=0.2, columnspacing=1.4, borderpad=0, bbox_to_anchor=(0.62, 1.0))
+    fig.tight_layout(pad=0.3, rect=(0, 0, 1, 0.93))
+    fig.savefig(FIG / "places.pdf", metadata={"CreationDate": None})
 
 
 def insertion_rows():
@@ -643,7 +677,7 @@ def main():
     trained_table()
     trained_table("real_rays", REAL, "real")
     poster_table(rows)
-    for draw in (fig_sampling, fig_planning, fig_densities, fig_noise, fig_insertion, fig_real):
+    for draw in (fig_sampling, fig_planning, fig_densities, fig_places, fig_noise, fig_insertion, fig_real):
         draw()
     print("wrote", FIG, "and", TAB)
 
