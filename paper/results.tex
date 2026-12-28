@@ -73,7 +73,8 @@ table (Sec.~\ref{sec:arrival}) could be stored by direction as well. We give suc
 rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. A light sample is a direction drawn from the map and collects all light along it, which needs no sum of densities and leaves time for more
 samples. With large sources this comes close to our method or even passes it: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter} and \MapGlow{} times in \emph{Glow}. With small ones it does not, with \MapPanels{} times our error in \emph{Panels}
 and \MapLamps{} times in \emph{Lamps}: seen from the two sides of an object of $40$\,cm a lamp lies in different directions, and a map has to spread it over all of them. Eight maps per object
-from the same number of rays do not solve this ($\MapsLow$--$\MapsHigh$ times the error of one), because each is noisier. The Gaussians need no such compromise, because they are where the light is.
+from the same number of rays do not solve this ($\MapsLow$--$\MapsHigh$ times the error of one), because each is noisier. Mixture models for path guiding can be warped to follow the
+parallax~\cite{Ruppert2020}, with distances that have to be estimated. Our lights are such a mixture, and its components have a place in the room from the start.
 
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
 BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfter$ over the four rooms that we clip. Light sampling and high dynamic

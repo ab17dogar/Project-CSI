@@ -512,7 +512,14 @@ forgotten, light samples that look through surfaces or through Gaussians or stop
 dim light weighted on BSDF rays or brought back by light samples, swapped weights, light
 counted twice without MIS, stale branch probabilities, a density integral cut off too early.
 Three of them first slipped through; the last two tests above, and the across-points test
-below with ray weights, were written or sharpened for them.
+below with ray weights, were written or sharpened for them. And 14 in selection by arriving light
+and in the maps: a wrong density of the measuring rays, a mean or an arrival that ignores what hides
+the light, the measurement or the part by power left out, the field's own mean instead of the one that
+arrives, rays from one of two objects only, a selection density 10% off; map densities per texel
+instead of per solid angle, a transposed or wrongly mirrored map, BSDF rays that keep their full weight,
+light samples that end early, a map looked up from the wrong point. One slipped through at first (the
+test with two objects was written for it). Three more only cost accuracy, and no test notices them: one or two
+rounds of measuring instead of three, and maps from which the mean is not subtracted.
 
 `tests/test_gaussians.cpp`:
 

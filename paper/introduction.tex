@@ -58,7 +58,8 @@ Forward next event estimation~\cite{Simon2017} keeps only the direction to that 
 the direction becomes an integral along the ray, evaluated on a coarse voxel grid~\cite{Simon2017,Huang2021}. We carry this to the Gaussians
 of a capture, where the integral has a closed form, and show what is at stake: with one weight per Gaussian, light sampling can be worse than none.
 Where most lights are hidden, their importance has been estimated with a few paths beforehand~\cite{Wald2003}, or cached at points of the scene with
-their visibility~\cite{Georgiev2012}. LiveRelight~\cite{LiveRelight2026} also draws light samples from Gaussians, by power, but only from marked lamps, for diffuse surfaces and without MIS. MIS compensation~\cite{Karlik2019} sharpens one technique to
+their visibility~\cite{Georgiev2012}. Path guiding learns from which directions light comes, as maps for regions of the scene~\cite{Mueller2017} or as mixtures that follow the
+parallax~\cite{Ruppert2020}; we compare with maps in Sec.~\ref{sec:results}. LiveRelight~\cite{LiveRelight2026} also draws light samples from Gaussians, by power, but only from marked lamps, for diffuse surfaces and without MIS. MIS compensation~\cite{Karlik2019} sharpens one technique to
 account for the others, in its simplest form by subtracting a constant from a tabulated
 density, and was applied to environment maps and path guiding. We transfer it to a field of
 discrete, overlapping, view-dependent emitters, where it decides which of them are lights at
