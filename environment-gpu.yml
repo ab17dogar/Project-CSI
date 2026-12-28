@@ -13,6 +13,9 @@ dependencies:
   - matplotlib
   - pillow
   - highspy
+  - pip
+  - pip:
+      - OpenEXR  # HDR photos of real rooms (benchmarks/real_rooms.py)
   # for the C++ renderer
   - cmake
   - make
