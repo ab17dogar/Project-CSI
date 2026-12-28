@@ -353,7 +353,7 @@ def preview(pairs, path):
 
 
 def train(frames, points, colors, out, iterations=15000, linear=False, rays=True, sh_degree=2, most=1_500_000, device="cuda", hold_out=8, seed=0,
-          resets=True, depth=0.2):
+          resets=True, depth=0.2, grow=2e-4):
     """rays: a path tracer follows rays through the Gaussians, whereas 3DGS
     draws an approximation of each on the screen, and what was trained for one
     looks different in the other. So the second half of the training, after
@@ -363,7 +363,9 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
     everything nearly transparent now and then, as 3DGS does against floaters.
     depth: weight of the distances to the points a photo saw, where they are
     known (frames[i]["samples"], a slice of points). A bare wall looks the same
-    at any distance, so without them it ends up anywhere."""
+    at any distance, so without them it ends up anywhere. grow: how large the
+    error on the screen must be to add a Gaussian there; 3DGS has 2e-4, and more
+    gives a smaller capture."""
     import torch
     from gsplat import DefaultStrategy, export_splats, rasterization
     if device == "cuda" and not torch.cuda.is_available():
@@ -411,7 +413,7 @@ def train(frames, points, colors, out, iterations=15000, linear=False, rays=True
         opt["sh0"].param_groups[0]["lr"] *= 8
         decay.append(torch.optim.lr_scheduler.ExponentialLR(opt["sh0"], 0.03 ** (1 / iterations)))
         limit = torch.tensor((tone.brightest - 0.5) / C0, dtype=torch.float32, device=device)
-    strategy = DefaultStrategy(refine_stop_iter=iterations // 2, **({} if resets else {"reset_every": 10 * iterations}))
+    strategy = DefaultStrategy(refine_stop_iter=iterations // 2, grow_grad2d=grow, **({} if resets else {"reset_every": 10 * iterations}))
     strategy.check_sanity(P, opt)
     state = strategy.initialize_state(scene_scale=scale)
 
