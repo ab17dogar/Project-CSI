@@ -903,6 +903,10 @@ class Objects:
         c, s = math.cos(p[4]), math.sin(p[4])
         return np.array([p[2], TABLE + self.box[2] / 2, p[3]]), np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]), np.array([self.box[0], self.box[2], self.box[1]]) / 2
 
+    def middles(self):
+        (a, _), (c, _) = self.balls(self.p)
+        return a, self.box_frame(self.p)[0], c
+
     def seen(self, eye, d, p=None):
         """What rays from the eye meet: 0 nothing, 1 the white ball, 2 the box, 3 the silver ball."""
         p = self.p if p is None else p
@@ -1058,13 +1062,15 @@ def compare(args):
     inside = [inside[3 * n:3 * n + 3] for n in range(len(views))]
     out = common.RESULTS_DIR / "real_objects" / args.room
     out.mkdir(parents=True, exist_ok=True)
+    fmt = lambda x: ",".join(f"{float(c):.7f}" for c in x)
+    # Lights by what arrives where the objects stand, with them and without
+    ours = [*OURS, "--field-sampler", "arrival", *(x for c in objects.middles() for x in ("--field-aim-at", fmt(c)))]
 
     def render(scene, view, extra, label, k=k):
         M, f = np.array(view["c2w"]), view["focal"]
-        fmt = lambda x: ",".join(f"{float(c):.7f}" for c in x)
         pfm = work / f"{label}.pfm"
         subprocess.run([str(x) for x in (renderer, "--scene", scene, "--width", view["width"] // k, "--look-from", fmt(M[:3, 3]), "--look-at", fmt(M[:3, 3] + M[:3, 2]), "--up", fmt(-M[:3, 1]),
-                                         "--fov", 2 * math.degrees(math.atan(view["height"] / 2 / f)), "--no-denoise", "--quiet", "--out", work / f"{label}.png", "--pfm", pfm, *OURS, *extra)],
+                                         "--fov", 2 * math.degrees(math.atan(view["height"] / 2 / f)), "--no-denoise", "--quiet", "--out", work / f"{label}.png", "--pfm", pfm, *ours, *extra)],
                        check=True, capture_output=True)
         return read_pfm(pfm)
 
