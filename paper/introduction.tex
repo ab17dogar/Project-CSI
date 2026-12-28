@@ -33,7 +33,7 @@ estimation does this for the voxels of smoke and fire~\cite{Simon2017}; for Gaus
 
 The third question is which lights can be seen. The Gaussians of a trained lamp hide each other, so the power they emit says little about the light that
 gets out. In captures of real rooms they do so unevenly. Where many lie on top of each other, many light samples go, and other parts of the same lamp get hardly any.
-We therefore select lights by what arrives at the objects, which a few thousand rays measure before the rendering
+We therefore select lights by what arrives at the objects, which $2^{16}$ rays measure before the rendering
 starts. Idealized captures hardly notice, but in captures of real rooms this divides the error by another \ArrivalRealGainLow{} to \ArrivalRealGainHigh{}.
 
 Our contributions are:

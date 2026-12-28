@@ -13,11 +13,14 @@ Gaussians overlap, and Sec.~\ref{sec:trained} turns to trained captures.
 \paragraph*{Protocol.}
 All methods run in the same CPU renderer. We report relMSE~\cite{Rousselle2011} on
 the inserted objects only, because everywhere else the camera sees the field directly
-and all methods do the same work. Each number is the mean of 16 seeds at 2\,s per
-$160\times120$ render on 7 cores of an otherwise idle processor, against a reference whose own variance is measured
+and all methods do the same work. Each number is the mean of \StudySeeds{} seeds at \StudySeconds\,s per
+$160\times120$ render on four cores of an otherwise idle processor, against a reference whose own variance is measured
 and subtracted. Intervals are 95\% bootstrap intervals over paired seeds. The seeds form the outer
-loop, and each runs all methods on all captures, so that a drift of the machine's speed affects all alike. Repeating the study on a processor of another make changed our error
-relative to BSDF sampling by at most \RepeatedMax\%. The references are rendered with our
+loop, and each runs all methods on all captures, so that a drift of the machine's speed affects all alike. On a processor of another make, the error of our method with selection by power,
+relative to BSDF sampling, differed by at most \RepeatedMax\%.
+The time is that of the rendering alone. Measuring what arrives at the objects (Sec.~\ref{sec:arrival}) is a preparation, like building a light hierarchy. Were it part of the time, our error would be up to \AimCostStudy\% higher in
+these captures and up to \AimCostReal\% in those of real rooms.
+The references are rendered with our
 method. BSDF sampling, which shares none of its light sampling, converges to the same light on the objects: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$,
 each 95\% interval contains $1$, and the narrowest is $\BiasNarrowLow$--$\BiasNarrowHigh$.
 
@@ -89,7 +92,7 @@ The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): from $1$ to $4$ t
 is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes.
 
 \begin{table}[t]\centering\footnotesize
-\caption{Sensitivity to $\kappa$: relMSE of our method relative to BSDF sampling, HDR, $1.5$\,s per render.}
+\caption{Sensitivity to $\kappa$: relMSE of our method relative to BSDF sampling, HDR, \KappaSeconds\,s per render.}
 \label{tab:kappa}
 \input{tables/kappa}
 \end{table}
@@ -176,7 +179,7 @@ Numbers: relMSE on the objects. Selection by emitted power leaves bright pixels 
 \label{fig:real}
 \end{figure*}
 
-\emph{All three steps count.} With HDR photos, the error of our method is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. Standard MIS is at most
+\emph{All three steps count.} With HDR photos, our method beats every other one in all three rooms. Its error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. Standard MIS is at most
 \RealStandardGainHigh{} times better than BSDF sampling and gains nothing in the lecture room, and the light hierarchy is worse in all three rooms ($\RealTreeLow$--$\RealTreeHigh\times$). Of the gain, compensation contributes $\RealCompLow$--$\RealCompHigh\times$, one weight per ray
 $\RealRayLow$--$\RealRayHigh\times$, and selection by arriving light $\RealArrivalLow$--$\RealArrivalHigh\times$.
 

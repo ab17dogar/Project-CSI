@@ -3,7 +3,8 @@
 
     python3 benchmarks/capture_rooms.py room_lamps
     python3 benchmarks/overlap_study.py
-    python3 benchmarks/overlap_study.py --look SCENE.xml ...   # only look at the lights of any capture
+    python3 benchmarks/overlap_study.py --look SCENE.xml ...   # only look at the lights of any capture, on an idle machine
+    python3 benchmarks/overlap_study.py --look --name rooms_arrival SCENE.xml ...   # and save it as lights.json of that study
     python3 benchmarks/overlap_study.py --densities            # only the densities below, for lamps made before
 
 Fusion covers a lamp with discs side by side. Training piles Gaussians up in
@@ -123,8 +124,15 @@ def ray_densities(n=1000, shown=40):
 
 def main():
     if sys.argv[1:2] == ["--look"]:
-        for scene in sys.argv[2:]:
-            print(scene, {**look_at_lights(scene), **what_arrives(scene)}, flush=True)
+        named = sys.argv[2:3] == ["--name"]
+        found = {}
+        for scene in map(Path, sys.argv[4 if named else 2:]):
+            found[f"{scene.parent.name}/{scene.stem}"] = look = {**look_at_lights(scene), **what_arrives(scene)}
+            print(scene, look, flush=True)
+        if named:
+            out = common.RESULTS_DIR / sys.argv[3] / "lights.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(found, indent=2) + "\n")
         return
     if sys.argv[1:2] == ["--densities"]:
         return ray_densities()

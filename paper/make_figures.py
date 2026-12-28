@@ -41,15 +41,22 @@ CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "our
 STUDIES = {"rooms_arrival": "rooms_rays", "trained_arrival": "trained_rays", "overlap_arrival": "overlap", "kappa_arrival": "kappa_rays", "bias_arrival": "bias"}
 
 
+def finished(name):
+    return any(f.stem != "lights" for p in ("table.csv", "*/table.csv", "*.json") for f in (RESULTS / name).glob(p) if f.name != "run.json")
+
+
 def study(name):
-    if name in STUDIES and not (RESULTS / name).is_dir():
-        print(f"WARNING: {name} is missing; {STUDIES[name]} stands in for it", file=sys.stderr)
+    if name in STUDIES and not finished(name):
+        if name not in warned:
+            print(f"WARNING: {name} is missing; {STUDIES[name]} stands in for it", file=sys.stderr)
+        warned.add(name)
         return STUDIES[name]
     return name
 
 
+warned = set()
 # The study of the fused captures on another machine, without selection by arriving light.
-OTHER_MACHINE = "rooms_rays" if (RESULTS / "rooms_arrival").is_dir() else "rooms_rays_intel"
+OTHER_MACHINE = "rooms_rays" if finished("rooms_arrival") else "rooms_rays_intel"
 
 
 def stand_in(rows):
@@ -79,6 +86,20 @@ def seed_errors(name="rooms_arrival"):
     for r in table(study(name), "runs.csv"):
         out[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
     return stand_in(out)
+
+
+def lights_of(name):
+    """scene: the report on its lights (overlap_study.py --look)"""
+    f = RESULTS / study(name) / "lights.json"
+    return {k if "/" in k else k + "/hdr": v for k, v in json.loads(f.read_text()).items()} if f.is_file() else {}
+
+
+def setup(name):
+    """How a study was run: seconds per render, seeds, methods and so on. A study in parts was run the same way in all."""
+    d = RESULTS / study(name)
+    runs = [json.loads(f.read_text()) for f in ([d / "run.json"] if (d / "run.json").is_file() else d.glob("*/run.json"))]
+    assert len({(r["time"], r["seeds"]) for r in runs}) == 1, name
+    return runs[0]
 
 
 def number(v):
@@ -317,10 +338,10 @@ def tex_tables():
     (TAB / "kappa.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
     # The lamps as N overlapping Gaussians each; the first scene is the fused capture itself.
-    o, met = sampling_rows("overlap_arrival"), json.loads((RESULTS / "overlap" / "lights.json").read_text())
+    o, met = sampling_rows("overlap_arrival"), lights_of("overlap_arrival")
     cases = list(dict.fromkeys(x[0] for x in o))
     lines = [r"\begin{tabular}{@{}lrrrr@{}}", r"\toprule", r" & discs & " + " & ".join(rf"$N={c.split('/')[0].split('_')[1]}$" for c in cases[1:]) + r" \\", r"\midrule",
-             "lights on a ray & " + " & ".join(f"{met[c.split('/')[0]]['per_ray']:.0f}" for c in cases) + r" \\"]
+             "lights on a ray & " + " & ".join(f"{met[c]['per_ray']:.0f}" for c in cases) + r" \\"]
     for key, title in (("ratio", "Equal time"), ("per_sample", "Equal samples")):
         lines.append(rf"\multicolumn{{{1 + len(cases)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
         for m, label in (("comp_power", UNITS[""]), (POWER, UNITS["_ray"]), (OURS, r"\quad and by arriving light \emph{(ours)}")):
@@ -370,9 +391,9 @@ def compare(runs, scene, a, b):
     return (x.mean() / y.mean(), *np.percentile(x[i].mean(1) / y[i].mean(1), [2.5, 97.5]))
 
 
-def trained_lights(folder="trained_rays"):
-    """(room, capture): the light-sampled Gaussians on the ray of a light sample."""
-    return {(f.parent.name, c): v["per_ray"] for f in (RESULTS / folder).glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
+def trained_lights(folder="trained_arrival"):
+    """(room, capture): the report on its lights. per_ray is the number of light-sampled Gaussians on the ray of a light sample."""
+    return {(f.parent.name, c): v for f in (RESULTS / study(folder)).glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
 
 
 def trained_table(folder="trained_arrival", names=ROOMS, out="trained"):
@@ -384,12 +405,12 @@ def trained_table(folder="trained_arrival", names=ROOMS, out="trained"):
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
     ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
     wide = len(scenes) > 6  # over both columns of the page, with full names
-    lights = trained_lights("real_rays" if names is REAL else "trained_rays")
+    lights = trained_lights(folder)
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
              " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{names[r]}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
              " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule",
-             *(["lights on a ray & " + " & ".join(f"{lights[s]:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
+             *(["lights on a ray & " + " & ".join(f"{lights[s]['per_ray']:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
              *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, *((str, CHEAPER) if wide else (SHORT.get,)))]
     (TAB / f"{out}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
     print(f"{folder}, error at equal time [95% interval]:")
@@ -454,7 +475,7 @@ def study_numbers():
     out["RepeatedMax"] = f"{100 * max(abs(ratio(s, POWER) / compare(other, (s,), POWER, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
     out["StochasticSamples"] = f"{100 * gmean([float(rows[s, ours + '_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
 
-    out["LightsFused"] = f"{json.loads((RESULTS / 'overlap' / 'lights.json').read_text())['room_lamps']['per_ray']:.0f}"
+    out["LightsFused"] = f"{lights_of('overlap_arrival')['room_lamps/hdr']['per_ray']:.0f}"
     seeds = seed_errors("overlap_arrival")
     hundred, thousand = "lamps_100/hdr", "lamps_1000/hdr"
     out |= {"OverlapGain" + n: times(ratio(s, "comp_power", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
@@ -476,7 +497,7 @@ def study_numbers():
     _, trained = trained_rows("trained_arrival")
     scenes = list(dict.fromkeys(k[:2] for k in trained))
     bright, ordinary = [s for s in scenes if s[1] == "complete-hdr" and s[0] != "room_glow"], [s for s in scenes if s[1] != "complete-hdr"]
-    per_ray = trained_lights()
+    per_ray = {s: v["per_ray"] for s, v in trained_lights().items()}
     for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", POWER, "comp_power", bright),
                               ("RayOrdinary", POWER, "comp_power", ordinary), ("Comp", POWER, "mis_power_ray", scenes), ("Arrival", ours, POWER, scenes), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
                               ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("Tree", "mis_tree", "bsdf", scenes), ("TreeOurs", "comp_tree_ray", POWER, scenes),
@@ -512,14 +533,29 @@ def study_numbers():
         count = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(scenes)]
         info = [json.loads(f.read_text()) for f in sorted((RESULTS / "real_rays").glob("*/captures.json"))]
         used = [d[c] for d in info for c in TRAINED if c in d]
-        out |= {"RealCaptures": count, "RealBrightest": f"{max(d['brightest'] for d in info):.0f}",
-                "RealGaussLow": round(min(d["gaussians"] for d in used) / 1000), "RealGaussHigh": round(max(d["gaussians"] for d in used) / 1000),
-                "RealPsnrLow": f"{min(d['psnr_held_out'] for d in used):.0f}", "RealPsnrHigh": f"{max(d['psnr_held_out'] for d in used):.0f}",
-                "RealLightLow": f"{min(d['light'] for d in used):.2f}", "RealLightHigh": f"{max(d['light'] for d in used):.2f}"}
-        lights = [json.loads(f.read_text())["complete-hdr"] for f in sorted((RESULTS / "real_rays").glob("*/lights.json"))]
+        out["RealCaptures"] = count
+        if info:
+            out |= {"RealBrightest": f"{max(d['brightest'] for d in info):.0f}",
+                    "RealGaussLow": round(min(d["gaussians"] for d in used) / 1000), "RealGaussHigh": round(max(d["gaussians"] for d in used) / 1000),
+                    "RealPsnrLow": f"{min(d['psnr_held_out'] for d in used):.0f}", "RealPsnrHigh": f"{max(d['psnr_held_out'] for d in used):.0f}",
+                    "RealLightLow": f"{min(d['light'] for d in used):.2f}", "RealLightHigh": f"{max(d['light'] for d in used):.2f}"}
+        lights = [v for (_, c), v in trained_lights("real_rays").items() if c == "complete-hdr"]
         out |= {"HiddenPower": f"{100 * max(d['hidden'] for d in lights):.0f}", "HiddenPowerLow": f"{100 * min(d['hidden'] for d in lights):.0f}",
-                "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.0f}", "AimLow": f"{min(d['aim_seconds'] for d in lights):.1f}", "AimHigh": f"{max(d['aim_seconds'] for d in lights):.1f}"}
+                "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.0f}"}
     out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
+
+    # The protocol, and what measuring the arriving light would cost if it were part of the time. The error falls with one over the time.
+    aims = {}
+    for name, folder, looks in (("Study", "rooms_arrival", lights_of("rooms_arrival")), ("Tr", "trained_arrival", trained_lights()), ("Real", "real_rays", trained_lights("real_rays"))):
+        if looks or name == "Study":
+            how = setup(folder)
+            out |= {name + "Seconds": f"{how['time']:g}", name + "Seeds": how["seeds"]}
+            if aim := [v["aim_seconds"] for v in looks.values() if "aim_seconds" in v]:
+                aims[name] = aim
+                out["AimCost" + name] = f"{100 * (how['time'] / (how['time'] - max(aim)) - 1):.0f}"
+    if aims:
+        out |= {"AimLow": f"{min(map(min, aims.values())):.1f}", "AimHigh": f"{max(map(max, aims.values())):.1f}"}
+    out["KappaSeconds"] = f"{setup('kappa_arrival')['time']:g}"
     if ("room_glow", "complete-hdr") in scenes:
         out["TrGlow"] = two(compare(trained, ("room_glow", "complete-hdr"), ours, "bsdf")[0])
     return out

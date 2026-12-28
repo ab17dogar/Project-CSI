@@ -26,7 +26,7 @@ and without a sheet of paper, and compares with the path-traced truth.
 Results: benchmarks/results/light_trained/<room>.csv, the training's own numbers and
 a picture of photos (above) and capture (below) next to it. The noise step compares
 ways to sample the light (field_study.py) in the captures of the whole room and looks at
-the lights themselves; results: benchmarks/results/trained_rays. The insertion step puts
+the lights themselves; results: benchmarks/results/trained_arrival. The insertion step puts
 objects into these captures and compares with the path-traced truth (insertion_study.py), and the
 pictures step renders them larger, to look at; results: benchmarks/results/trained_insertion. Finished steps are kept, so
 an interrupted run continues where it stopped; --folder NAME starts afresh in
@@ -249,11 +249,11 @@ def noise_study(room, args):
             xml.write_text(scene_xml(OBJECT_MATERIALS, f'<GaussianField file="point_cloud.ply" transfer="{transfer}"/>' + OBJECTS))
             scenes.append(str(xml))
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "10", "--seeds", "10",
-                    "--ref-time", "600", "--name", f"{args.folder}_rays/{room}"], check=True)
-    from overlap_study import look_at_lights
-    lights = {Path(x).parent.name: look_at_lights(x) for x in scenes}
+                    "--ref-time", "600", "--name", f"{args.folder}_arrival/{room}"], check=True)
+    from overlap_study import look_at_lights, what_arrives
+    lights = {Path(x).parent.name: {**look_at_lights(x), **what_arrives(x)} for x in scenes}
     print(f"{room}: light samples: {lights}", flush=True)
-    (common.RESULTS_DIR / f"{args.folder}_rays" / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
+    (common.RESULTS_DIR / f"{args.folder}_arrival" / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
 def insertion(room, args, pictures=False):

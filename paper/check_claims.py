@@ -81,13 +81,13 @@ print("--- overlapping Gaussians (Fig. 2, Sec. 5.2)")
 density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
 claim("lamp of 1000: nearly every single density is below that of BSDF sampling, all together are about 600 times above",
       density["gaussians"] == 1000 and density["singles_below_bsdf_at_center"] > 0.95 and 550 < density["all_over_bsdf_at_center"] < 650, density)
-o, oseeds, met = m.sampling_rows("overlap_arrival"), m.seed_errors("overlap_arrival"), json.loads((m.RESULTS / "overlap" / "lights.json").read_text())
+o, oseeds, met = m.sampling_rows("overlap_arrival"), m.seed_errors("overlap_arrival"), m.lights_of("overlap_arrival")
 steps = [f"lamps_{n}/hdr" for n in (10, 100, 1000)]
 v = versus("comp_power", scenes=steps, data=oseeds)
 claim("one weight per Gaussian: the benefit fades as N grows", np.all(np.diff([x[0] for x in v.values()]) > 0), show(v))
 v = {a: versus(a, scenes=steps[2:], data=oseeds)[steps[2]] for a in ("comp_power", "mis_power", "emitters")}
 claim("N = 1000: worse than BSDF sampling however the Gaussians are selected", all(above(x) for x in v.values()), {a: np.round(x, 2) for a, x in v.items()})
-claim("N = 1000: about a thousand lights on the ray of a light sample", 900 < met["lamps_1000"]["per_ray"] < 1100, {n: round(x["per_ray"]) for n, x in met.items()})
+claim("N = 1000: about a thousand lights on the ray of a light sample", 900 < met["lamps_1000/hdr"]["per_ray"] < 1100, {n: round(x["per_ray"]) for n, x in met.items()})
 v = versus(OURS, scenes=steps, data=oseeds)
 claim("one weight per ray stays below BSDF sampling", len(where(v, below)) == 3, show(v))
 
@@ -99,7 +99,7 @@ print("--- trained captures (Fig. 3, Sec. 5.3)")
 _, trained = m.trained_rows("trained_arrival")
 twelve = list(dict.fromkeys(x[:2] for x in trained))
 hdr, ordinary = [s for s in twelve if s[1] == "complete-hdr"], [s for s in twelve if s[1] != "complete-hdr"]
-bright, per_ray = [s for s in hdr if s[0] != "room_glow"], m.trained_lights()
+bright, per_ray = [s for s in hdr if s[0] != "room_glow"], {s: x["per_ray"] for s, x in m.trained_lights().items()}
 claim("twelve captures of four rooms with 10 seeds each", len(twelve) == 12 and {len(trained[k]) for k in trained} == {10}, sorted({s[0] for s in twelve}))
 lamp = ("room_lamps", "complete-hdr")
 claim("Lamps, HDR photos: the ray of a light sample meets the most lights", per_ray[lamp] == max(per_ray.values()), {"/".join(s)[5:]: round(v) for s, v in per_ray.items()})
@@ -129,6 +129,27 @@ claim("ours with it is the best in all twelve, or its interval reaches the best"
 v = versus(OURS + "_sto", "bsdf_sto", twelve, trained)
 claim("with it on both sides ours beats BSDF sampling in all", len(where(v, below)) == 12, show(v))
 
+print("--- real rooms (Sec. 5.4)")
+table, real = m.trained_rows("real_rays")
+rooms = [s for s in dict.fromkeys(x[:2] for x in real) if s[1] == "complete-hdr"]
+claim("three rooms with 10 seeds each", len(rooms) == 3 and {len(real[k]) for k in real} == {10}, [s[0] for s in rooms])
+show = lambda v: {s[0]: "{:.2f} [{:.2f}, {:.2f}]".format(*x) for s, x in v.items()}
+v = {a: versus(OURS, a, rooms, real) for a in {k[2] for k in real} - {OURS}}
+claim("HDR photos: ours beats every other method in all three", all(below(x) for w in v.values() for x in w.values()), {a: round(max(x[2] for x in w.values()), 2) for a, w in v.items()})
+v = versus("mis_power", "bsdf", rooms, real)
+claim("standard MIS gains nothing in the lecture room", v["lectureroom", "complete-hdr"][1] < 1 < v["lectureroom", "complete-hdr"][2], show(v))
+v = versus("mis_tree", "bsdf", rooms, real)
+claim("the light hierarchy is worse than BSDF sampling in all three", len(where(v, above)) == 3, show(v))
+for a, b, step in ((POWER, "mis_power_ray", "compensation"), (POWER, "comp_power", "one weight per ray"), (OURS, POWER, "selection by arriving light")):
+    v = versus(a, b, rooms, real)
+    claim(f"{step} lowers the error in all three", len(where(v, below)) == 3, show(v))
+for a, b in (("bsdf_sto", "bsdf"), (OURS + "_sto", OURS), (OURS + "_hybrid", OURS)):
+    v = versus(a, b, rooms, real)
+    claim(f"stochastic transparency raises the error of {b} in all three ({a})", len(where(v, above)) == 3, show(v))
+seconds, aim = m.setup("real_rays")["time"], {s: x["aim_seconds"] for s, x in m.trained_lights("real_rays").items() if s in rooms}
+v = {s: float(table[(*s, OURS)]["ratio"]) * seconds / (seconds - aim[s]) / min(float(r["ratio"]) for k, r in table.items() if k[:2] == s and not k[2].startswith(OURS)) for s in rooms}
+claim("measuring the arriving light, if it were part of the time, would leave ours ahead of all others in all three", all(x < 1 for x in v.values()), {s[0]: round(x, 2) for s, x in v.items()})
+
 print("--- the captures (Sec. 1 and 3)")
 scenes = [m.ROOT / "captures" / f"{s}.xml" for s in HDR]
 if all(s.is_file() for s in scenes):
@@ -142,7 +163,7 @@ if all(s.is_file() for s in scenes):
           and near(power.min(), 38, 0) and near(power.max(), 46, 0), np.round(shares, 2).tolist())
     lit = [look_at_lights(s, rays=1) for s in scenes]
     share = [x["lit"] / x["gaussians"] for x in lit]
-    share += [d["complete-hdr"]["lit"] / d["complete-hdr"]["gaussians"] for f in (m.RESULTS / "trained_rays").glob("*/lights.json") for d in [json.loads(f.read_text())]]
+    share += [x["lit"] / x["gaussians"] for (_, c), x in m.trained_lights().items() if c == "complete-hdr"]
     claim("light-sampled in the HDR captures: 4% to 37% of the Gaussians; fused 6k to 37k of about 139k", near(min(share), 0.04) and near(max(share), 0.37)
           and [round(f(x["lit"] for x in lit) / 1000) for f in (min, max)] == [6, 37] and all(abs(x["gaussians"] - 139000) < 1000 for x in lit), [(x["lit"], x["gaussians"]) for x in lit])
 else:
