@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "config.h"
+#include "gaussian_field.h"
 #include "hittable.h"
 
 class sun;
@@ -35,6 +36,9 @@ public:
   virtual bool bounding_box(aabb &output_box) const override;
   // The middles of the objects' bounding boxes, of at most so many objects.
   std::vector<point3> objectCenters(size_t most = 64) const;
+  // Their bounding boxes, each cut into cells^3, with points all over the part
+  // of the object's surface in each. Boxes without any are left out.
+  std::vector<gaussian_field::guide> objectGuides(int cells = 1) const;
 
   // Build BVH from current objects (call after scene is loaded)
   void buildBVH();

@@ -2,6 +2,7 @@
 #define GAUSSIAN_FIELD_H
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -247,6 +248,12 @@ public:
    *                  arriving there. The same everywhere too, so as cheap as
    *                  power, which counts every layer of a lamp though most of
    *                  them are hidden: 99% of the power in a real capture
+   *   map            a baseline that draws directions, not Gaussians: every
+   *                  object has a map of the radiance that arrives there, less
+   *                  the mean (set_guides), as if it came from infinity. A
+   *                  light sample is a direction with the density of the map
+   *                  and brings back all light along it. What path guiding
+   *                  learns, measured beforehand
    *   tree_distance  light hierarchy on the acceleration structure: each
    *                  node weighted by power over squared distance (clamped
    *                  by its size) from the shading point
@@ -261,13 +268,24 @@ public:
    * Any choice is unbiased: MIS weights use the same probabilities, and a
    * Gaussian that is never picked keeps full weight on BSDF rays.
    */
-  enum class selection { power, arrival, tree_distance, tree_emitter, tree };
+  enum class selection { power, arrival, map, tree_distance, tree_emitter, tree };
   static bool parse_selection(const std::string &name, selection &out);
   void set_selection(selection s);
   // Points in or on the objects to be lit, in world space, for
   // selection::arrival; without any it is the same as power. Call last: it
   // traces so many rays from them.
   void set_targets(std::vector<point3> targets, size_t rays = 1 << 16);
+  // The maps of selection::map, each for the part of an object that is in its
+  // box; a point in none uses the nearest. A map is measured by rays, per_texel
+  // of them through each texel, from the points given on that surface, away from
+  // it; blocked: whether an object stands in the way of a ray. Call last too; it
+  // makes one weight per ray the unit of MIS.
+  struct guide {
+    aabb box;
+    std::vector<point3> points;
+    std::vector<vec3> normals;
+  };
+  void set_guides(const std::vector<guide> &guides, size_t rays, int per_texel, const std::function<bool(const ray &)> &blocked);
   // Light samples at the targets, whatever the selection.
   //   hidden   share of the light they were sent for that others hide, 1 - T_i
   //   per_ray  Gaussians covered by light sampling that the ray of one meets
@@ -361,6 +379,9 @@ private:
   bool same_everywhere() const {
     return selection_ == selection::power || selection_ == selection::arrival;
   }
+  // The guide of a point, and its density for the direction w (selection::map).
+  const sampling::distribution1d *guide_of(const point3 &x) const;
+  double guide_pdf(const point3 &x, const vec3 &w) const;
   double to_radiance(double stored) const; // one channel, >= 0
   color to_radiance(const color &stored) const {
     return color(to_radiance(stored.x()), to_radiance(stored.y()), to_radiance(stored.z()));
@@ -371,7 +392,7 @@ private:
     return transfer_ == transfer::linear && gain_ == 1.0 ? stored : to_radiance(stored);
   }
   double nee_radiance(double lum) const;
-  bool covered(int i) const { return g_power_[static_cast<size_t>(i)] > 0.0; }
+  bool covered(int i) const { return selection_ == selection::map || g_power_[static_cast<size_t>(i)] > 0.0; }
   // The weight of the covered Gaussians' light on a BSDF ray (mis_unit::ray),
   // direction_pdf given.
   static double ray_weight(const mis_context &mis, double direction_pdf);
@@ -404,6 +425,9 @@ private:
   selection selection_ = selection::power;
   std::vector<point3> targets_;
   size_t target_rays_ = 1 << 16;
+  std::vector<aabb> guide_boxes_;
+  std::vector<sampling::distribution1d> guides_; // guide_side_^2 texels of the equal-area octahedral map each
+  int guide_side_ = 0;
   std::vector<double> g_power_;    // per Gaussian, local units
   std::vector<double> node_power_; // per node: sum over its Gaussians
   std::vector<int> parent_;        // per node (-1 for the root)

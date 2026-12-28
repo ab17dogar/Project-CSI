@@ -1,0 +1,164 @@
+{
+  "scenes": [
+    "/home/user/Project-CSI/captures/room_lamps/hdr.xml",
+    "/home/user/Project-CSI/captures/room_window/hdr.xml"
+  ],
+  "time": 3.0,
+  "seeds": 4,
+  "ref_time": 90.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "comp_arrival_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-sampler",
+      "arrival"
+    ],
+    "s1_r4": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      1,
+      "--field-aim-rays",
+      65536,
+      "--field-map-texel-rays",
+      4
+    ],
+    "s1_r16": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      1,
+      "--field-aim-rays",
+      65536,
+      "--field-map-texel-rays",
+      16
+    ],
+    "s1_r64": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      1,
+      "--field-aim-rays",
+      65536,
+      "--field-map-texel-rays",
+      64
+    ],
+    "s1_r16_k0": [
+      "--field-compensation",
+      0,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      1,
+      "--field-aim-rays",
+      65536,
+      "--field-map-texel-rays",
+      16
+    ],
+    "s1_19_r16": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      1,
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      16
+    ],
+    "s1_19_r64": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      1,
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      64
+    ],
+    "s2_19_r16": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      2,
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      16
+    ],
+    "s2_19_r64": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      2,
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      64
+    ],
+    "s4_19_r16": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      4,
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      16
+    ],
+    "s4_22_r16": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      4,
+      "--field-aim-rays",
+      4194304,
+      "--field-map-texel-rays",
+      16
+    ],
+    "s4_22_r64": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-map-cells",
+      4,
+      "--field-aim-rays",
+      4194304,
+      "--field-map-texel-rays",
+      64
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "e6212ab-dirty"
+}

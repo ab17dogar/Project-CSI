@@ -162,6 +162,7 @@ void gaussian_field::sh_basis(const vec3 &dir, double Y[16]) {
 bool gaussian_field::parse_selection(const std::string &name, selection &out) {
   if (name == "power") out = selection::power;
   else if (name == "arrival") out = selection::arrival;
+  else if (name == "map") out = selection::map;
   else if (name == "tree") out = selection::tree;
   else if (name == "tree-distance") out = selection::tree_distance;
   else if (name == "tree-emitter") out = selection::tree_emitter;
@@ -459,6 +460,110 @@ double gaussian_field::nee_radiance(double lum) const {
   return std::max(0.0, lum - compensation_ * mean_radiance_);
 }
 
+namespace {
+
+// splitmix64: the same in every run, and the render's own random numbers stay as they are.
+struct own_random {
+  uint64_t state;
+  double operator()() {
+    uint64_t z = (state += 0x9e3779b97f4a7c15ull);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return static_cast<double>((z ^ (z >> 31)) >> 11) * 0x1.0p-53;
+  }
+};
+
+// The equal-area octahedral map between the unit square and the sphere (Clarberg 2008).
+vec3 square_to_sphere(double s, double t) {
+  const double u = 2.0 * s - 1.0, v = 2.0 * t - 1.0, a = std::abs(u), b = std::abs(v);
+  const double side = 1.0 - (a + b), r = 1.0 - std::abs(side);
+  const double phi = (r == 0.0 ? 1.0 : (b - a) / r + 1.0) * PI / 4.0, h = r * std::sqrt(2.0 - r * r);
+  return vec3(std::copysign(std::cos(phi), u) * h, std::copysign(std::sin(phi), v) * h, std::copysign(1.0 - r * r, side));
+}
+
+void sphere_to_square(const vec3 &w, double &s, double &t) {
+  const double a = std::abs(w.x()), b = std::abs(w.y()), r = std::sqrt(std::max(0.0, 1.0 - std::abs(w.z())));
+  double v = a == 0.0 && b == 0.0 ? 0.0 : std::atan2(b, a) * 2.0 / PI * r, u = r - v;
+  if (w.z() < 0.0) {
+    std::swap(u, v);
+    u = 1.0 - u;
+    v = 1.0 - v;
+  }
+  s = 0.5 * (std::copysign(u, w.x()) + 1.0);
+  t = 0.5 * (std::copysign(v, w.y()) + 1.0);
+}
+
+} // namespace
+
+void gaussian_field::set_guides(const std::vector<guide> &guides, size_t rays, int per_texel, const std::function<bool(const ray &)> &blocked) {
+  mis_unit_ = mis_unit::ray;
+  guide_boxes_.clear();
+  guides_.clear();
+  if (guides.empty())
+    return;
+  guide_side_ = std::max(4, static_cast<int>(std::sqrt(static_cast<double>(rays / guides.size()) / per_texel)));
+  const size_t N = static_cast<size_t>(guide_side_), texels = N * N;
+  std::vector<double> light(guides.size() * texels, 0.0);
+  parallel_for(light.size(), [&](size_t k) {
+    static thread_local std::vector<term> terms;
+    own_random uniform{(uint64_t{11} << 32) + k};
+    const guide &from = guides[k / texels];
+    for (int j = 0; j < per_texel; ++j) {
+      const double s = (static_cast<double>(k % N) + uniform()) / static_cast<double>(N), t = (static_cast<double>(k % texels / N) + uniform()) / static_cast<double>(N);
+      const vec3 w = square_to_sphere(s, t), d = unit_vector(normal_to_local(w));
+      size_t at = from.points.size();
+      for (int tries = 0; tries < 32 && at == from.points.size(); ++tries) { // a part of the surface that faces this way
+        const size_t i = std::min(from.points.size() - 1, static_cast<size_t>(uniform() * static_cast<double>(from.points.size())));
+        if (dot(from.normals[i], w) > 0.0)
+          at = i;
+      }
+      if (at == from.points.size())
+        continue;
+      const ray r(from.points[at] + 1e-4 * from.normals[at], w);
+      if (blocked && blocked(r))
+        continue;
+      compose(r, 0.0, INF, terms);
+      for (const term &g : terms)
+        light[k] += g.weight * luminance(radiance_of(g_[static_cast<size_t>(g.index)], d)) / per_texel;
+    }
+  });
+  for (size_t b = 0; b < guides.size(); ++b) {
+    std::vector<double> map(light.begin() + static_cast<std::ptrdiff_t>(b * texels), light.begin() + static_cast<std::ptrdiff_t>((b + 1) * texels));
+    const double mean = std::accumulate(map.begin(), map.end(), 0.0) / static_cast<double>(texels);
+    for (double &v : map)
+      v = std::max(0.0, v - compensation_ * mean);
+    guide_boxes_.push_back(guides[b].box);
+    guides_.emplace_back(map);
+  }
+}
+
+const sampling::distribution1d *gaussian_field::guide_of(const point3 &x) const {
+  double best = INF;
+  const sampling::distribution1d *out = nullptr;
+  for (size_t b = 0; b < guides_.size(); ++b) {
+    double d2 = 0.0; // to the box, then to its middle
+    for (int a = 0; a < 3; ++a) {
+      const double lo = guide_boxes_[b].min()[a], hi = guide_boxes_[b].max()[a], out_by = std::max({lo - x[a], x[a] - hi, 0.0}), off = x[a] - 0.5 * (lo + hi);
+      d2 += out_by * out_by + 1e-6 * off * off;
+    }
+    if (d2 < best) {
+      best = d2;
+      out = &guides_[b];
+    }
+  }
+  return out;
+}
+
+double gaussian_field::guide_pdf(const point3 &x, const vec3 &w) const {
+  const sampling::distribution1d *guide = guide_of(x);
+  if (!guide)
+    return 0.0;
+  double s, t;
+  sphere_to_square(unit_vector(w), s, t);
+  const auto cell = [&](double v) { return std::min(guide_side_ - 1, std::max(0, static_cast<int>(v * guide_side_))); };
+  return guide->discrete_pmf(static_cast<size_t>(cell(t)) * static_cast<size_t>(guide_side_) + static_cast<size_t>(cell(s))) * guide_side_ * guide_side_ / (4.0 * PI);
+}
+
 double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vector<double> *light, double *thin) const {
   const double anywhere = 1.0 / (4.0 * PI);
   const size_t K = targets_.size(), P = 16; // parts that are summed in order: the same on any number of cores
@@ -466,13 +571,7 @@ double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vecto
   std::vector<std::vector<double>> parts(P, std::vector<double>(light ? g_.size() : 0, 0.0));
   auto one = [&](size_t k) {
     static thread_local std::vector<term> terms;
-    uint64_t state = (round << 32) + k;
-    auto uniform = [&] { // splitmix64: the same in every run, and the render's own random numbers stay as they are
-      uint64_t z = (state += 0x9e3779b97f4a7c15ull);
-      z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-      z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-      return static_cast<double>((z ^ (z >> 31)) >> 11) * 0x1.0p-53;
-    };
+    own_random uniform{(round << 32) + k};
     const point3 &x = targets_[k % K];
     const double u[4] = {uniform(), uniform(), uniform(), uniform()};
     vec3 w;
@@ -1063,6 +1162,22 @@ bool gaussian_field::sample_emission(const point3 &x, const vec3 &n, double u_se
   if (g_.empty() || !(total_power_ > 0.0))
     return false;
   double pmf = 0.0;
+  if (selection_ == selection::map) {
+    const sampling::distribution1d *guide = guide_of(x);
+    if (!guide)
+      return false;
+    const size_t texel = guide->sample_discrete(u_select, pmf), N = static_cast<size_t>(guide_side_);
+    out.wi = square_to_sphere((static_cast<double>(texel % N) + u[0]) / static_cast<double>(N), (static_cast<double>(texel / N) + u[1]) / static_cast<double>(N));
+    out.dist = INF;
+    out.p = x + out.wi;
+    out.n = vec3(0, 0, 0);
+    out.is_delta = false;
+    out.field_index = -1;
+    out.whole_ray = true;
+    out.li = color(1, 1, 1);
+    out.pdf = pmf * static_cast<double>(N * N) / (4.0 * PI);
+    return out.pdf > 0.0;
+  }
   const int selected = select_local(point_to_local(x), normal_to_local(n), u_select, pmf);
   if (selected < 0 || !(pmf > 0.0))
     return false;
@@ -1139,6 +1254,13 @@ double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 
   }
   if (light_nodes_.empty() || !(total_power_ > 0.0))
     return 0.0;
+  if (selection_ == selection::map) {
+    if (reach) {
+      reach[0] = 0.0;
+      reach[1] = INF;
+    }
+    return guide_pdf(x, w);
+  }
   point3 o;
   vec3 d;
   to_local(ray(x, w), o, d);
@@ -1374,6 +1496,7 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
     if (!same_everywhere() && !hits.empty())
       memo_begin();
   }
+  const bool by_map = selection_ == selection::map;
   radiance = color(0, 0, 0);
   double T = 1.0;
   if (mis && mis_unit_ == mis_unit::ray) {
@@ -1388,7 +1511,7 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
       const color c = T * h.alpha * radiance_of(g_[static_cast<size_t>(h.index)], d);
       if (covered(h.index)) {
         lights += c;
-        pdf += density(h.index);
+        pdf += by_map ? 0.0 : density(h.index);
       } else {
         radiance += c;
       }
@@ -1397,9 +1520,11 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
     if (!is_black(lights)) {
       // Those behind the surface the ray ends on count too, and those it skipped.
       const auto add = [&](double, double, double, int i) { pdf += density(i); };
-      if (t_max < INF)
+      if (by_map)
+        pdf = guide_pdf(mis->origin, r.direction());
+      if (t_max < INF && !by_map)
         visit(light_nodes_, light_leaves_, o, d, t_max, INF, add);
-      if (mis->near_lights)
+      if (mis->near_lights && !by_map)
         visit(light_nodes_, light_leaves_, o, d, 0.0, t_min, add);
       radiance += ray_weight(*mis, pdf) * lights;
     }

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <random>
 
 world::world() = default;
 world::~world() = default;
@@ -121,6 +122,46 @@ std::vector<point3> world::objectCenters(size_t most) const {
     aabb box;
     if (objects[i]->bounding_box(box))
       out.push_back(0.5 * (box.min() + box.max()));
+  }
+  return out;
+}
+
+std::vector<gaussian_field::guide> world::objectGuides(int cells) const {
+  std::vector<gaussian_field::guide> out;
+  std::mt19937_64 random(5);
+  std::uniform_real_distribution<double> uniform(0.0, 1.0);
+  for (const auto &object : objects) {
+    aabb box;
+    if (!object->bounding_box(box))
+      continue;
+    std::vector<gaussian_field::guide> parts(static_cast<size_t>(cells * cells * cells));
+    const vec3 size = (box.max() - box.min()) / cells;
+    for (int k = 0; k < cells * cells * cells; ++k) {
+      const point3 corner = box.min() + vec3(k % cells * size.x(), k / cells % cells * size.y(), k / cells / cells * size.z());
+      parts[static_cast<size_t>(k)].box = aabb(corner, corner + size);
+    }
+    // Random lines through the bounding sphere meet a surface evenly.
+    const point3 middle = 0.5 * (box.min() + box.max());
+    const double radius = 0.5 * (box.max() - box.min()).length();
+    const int points = 2048 * cells * cells;
+    for (int found = 0, tries = 0; found < points && tries < 50 * points; ++tries) {
+      const double z = 1.0 - 2.0 * uniform(random), h = std::sqrt(std::max(0.0, 1.0 - z * z)), phi = 2.0 * PI * uniform(random);
+      const vec3 d(h * std::cos(phi), z, h * std::sin(phi));
+      const vec3 a = unit_vector(cross(d, std::abs(d.x()) < 0.9 ? vec3(1, 0, 0) : vec3(0, 1, 0))), b = cross(d, a);
+      const double r = radius * std::sqrt(uniform(random)), psi = 2.0 * PI * uniform(random);
+      hit_record rec;
+      if (!object->hit(ray(middle - 2.0 * radius * d + r * std::cos(psi) * a + r * std::sin(psi) * b, d), 0.0, INF, rec))
+        continue;
+      int k = 0;
+      for (int c = 2; c >= 0; --c)
+        k = k * cells + std::min(cells - 1, std::max(0, static_cast<int>((rec.p[c] - box.min()[c]) / std::max(size[c], 1e-12))));
+      parts[static_cast<size_t>(k)].points.push_back(rec.p);
+      parts[static_cast<size_t>(k)].normals.push_back(dot(rec.normal, d) < 0.0 ? rec.normal : -rec.normal);
+      ++found;
+    }
+    for (gaussian_field::guide &part : parts)
+      if (part.points.size() >= 8)
+        out.push_back(std::move(part));
   }
   return out;
 }

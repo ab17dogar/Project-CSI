@@ -35,6 +35,7 @@ UNITS = {"": "one weight per Gaussian", "_ray": "one weight per ray"}
 BASE = {"bsdf": "BSDF sampling", "bsdf_sto": "BSDF sampling, stochastic rays"}
 OURS, POWER = "comp_arrival_ray", "comp_power_ray"  # selection by arriving light, and by emitted power
 METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT] + [OURS]
+MAPS = {"map_ray": "one map per object", "maps_ray": "eight maps per object"}  # light samples are directions from a map of the light there
 CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic bounce and shadow rays"}
 # The studies, and the ones from before there was selection by arriving light, which stand in for a missing one.
 STUDIES = {"rooms_arrival": "rooms_rays", "trained_arrival": "trained_rays", "overlap_arrival": "overlap", "kappa_arrival": "kappa_rays", "bias_arrival": "bias"}
@@ -45,6 +46,10 @@ def study(name):
         print(f"WARNING: {name} is missing; {STUDIES[name]} stands in for it", file=sys.stderr)
         return STUDIES[name]
     return name
+
+
+# The study of the fused captures on another machine, without selection by arriving light.
+OTHER_MACHINE = "rooms_rays" if (RESULTS / "rooms_arrival").is_dir() else "rooms_rays_intel"
 
 
 def stand_in(rows):
@@ -83,7 +88,7 @@ def number(v):
 def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     """Lines of a table of errors relative to BSDF sampling, row(scene, method), with more methods at the end.
     At equal time (key="ratio") or equal sample counts ("per_sample"). Methods without results are left out."""
-    known = [m for m in [*METHODS, *more] if all(row(s, m) for s in scenes)]
+    known = [m for m in [*METHODS, *MAPS, *more] if all(row(s, m) for s in scenes)]
     best = {s: min(float(row(s, m)["ratio"]) for m in known) for s in scenes}
     # Bold, at equal time: the lowest, and those whose interval reaches it.
     bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
@@ -95,7 +100,11 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
             lines += [line(r"\quad " + label(SELECT[m]), m + u) for m in SELECT if m + u in known]
             lines += [line(r"\quad compensated, by arriving light \emph{(ours)}", OURS)] if u and OURS in known else []
-    return lines + [line(r"\quad " + name, m) for m, name in more.items() if m in known]
+    lines += [line(r"\quad " + name, m) for m, name in more.items() if m in known]
+    if any(m in known for m in MAPS):
+        lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, directions from maps of the light at the objects}}}} \\")
+        lines += [line(r"\quad " + name, m) for m, name in MAPS.items() if m in known]
+    return lines
 
 
 def fig_sampling():
@@ -436,7 +445,7 @@ def study_numbers():
     span("Stochastic", f"{ours}_sto", ours)
     span("Hybrid", f"{ours}_hybrid", ours)
     span("StochasticBsdf", "bsdf_sto", "bsdf")
-    other = seed_errors("rooms_rays" if study("rooms_arrival") == "rooms_arrival" else "rooms_rays_intel")  # the same study on another machine, without selection by arriving light
+    other = seed_errors(OTHER_MACHINE)
     out["RepeatedMax"] = f"{100 * max(abs(ratio(s, POWER) / compare(other, (s,), POWER, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
     out["StochasticSamples"] = f"{100 * gmean([float(rows[s, ours + '_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
 

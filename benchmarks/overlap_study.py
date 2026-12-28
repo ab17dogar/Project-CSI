@@ -51,11 +51,9 @@ def read_gaussians(scene):
 
 
 def look_at_lights(scene, rays=1000, seed=0):
-    """Light samples (compensated, kappa = 1) taken at the objects, on average:
+    """Light samples (compensated, kappa = 1) taken at the objects, by emitted power, on average:
     per_ray  light-sampled Gaussians on the ray of one; with one weight per
              Gaussian they share what one weight per ray gives to all of them
-    useful   share of samples whose ray brings back at least a tenth of the
-             radiance they were sent for; the others went to hidden lights
     lit      number of light-sampled Gaussians"""
     mean, axes, size, opacity, radiance, area = read_gaussians(scene)
     power, at = area * np.maximum(0, radiance - (area * radiance).sum() / area.sum()), np.array(OBJECT_CENTER, float)
@@ -63,17 +61,28 @@ def look_at_lights(scene, rays=1000, seed=0):
     k = rng.choice(len(mean), rays, p=power / power.sum())
     to = mean[k] + np.einsum("nij,nj->ni", axes[k], size[k] * rng.normal(size=(rays, 3))) - at
     whiten = np.swapaxes(axes, 1, 2) / size[:, :, None]
-    a, met, useful = np.einsum("nij,nj->ni", whiten, at - mean), [], []
-    for i, v in zip(k, to):
+    a, met = np.einsum("nij,nj->ni", whiten, at - mean), []
+    for v in to:
         b = whiten @ v
         t = -(a * b).sum(1) / (b * b).sum(1)
         alpha = opacity * np.exp(-0.5 * ((a + t[:, None] * b) ** 2).sum(1))
-        on = np.flatnonzero((t > 0) & (alpha >= 1 / 255))
-        on = on[np.argsort(t[on])]
-        met.append((power[on] > 0).sum())
-        seen = np.cumprod(np.append(1, 1 - alpha[on]))[:-1] * alpha[on]
-        useful.append((seen * radiance[on]).sum() >= 0.1 * radiance[i])
-    return {"per_ray": float(np.mean(met)), "useful": float(np.mean(useful)), "lit": int((power > 0).sum()), "gaussians": len(mean)}
+        met.append((power[(t > 0) & (alpha >= 1 / 255)] > 0).sum())
+    return {"per_ray": float(np.mean(met)), "lit": int((power > 0).sum()), "gaussians": len(mean)}
+
+
+def what_arrives(scene):
+    """The renderer's own report on these lights, from the middles of the objects:
+    hidden       how much of a light sample's Gaussian is hidden by others, on average
+    thin         share of the light sampled lights send that comes from directions where light
+                 samples are rarer than BSDF samples can be (density below 1 / pi)
+    aim_seconds  how long it takes to measure what arrives
+    ..._ours     the same with lights chosen by what arrives instead of by emitted power"""
+    renderer, out = common.find_renderer(None), {}
+    for sampler, end in (("power", ""), ("arrival", "_ours")):
+        r = json.loads(subprocess.run([str(x) for x in (renderer, "--scene", scene, "--quiet", "--field-report", "--field-compensation", 1, "--field-tree", "cost", "--field-mis", "ray", "--field-sampler", sampler)],
+                                      check=True, capture_output=True, text=True).stdout.splitlines()[-1])
+        out |= {k + end: r[k] for k in ("hidden", "thin")}
+    return {**out, "aim_seconds": r["aim_seconds"]}
 
 
 def direction_density(x, w, mean, whiten):
@@ -115,7 +124,7 @@ def ray_densities(n=1000, shown=40):
 def main():
     if sys.argv[1:2] == ["--look"]:
         for scene in sys.argv[2:]:
-            print(scene, look_at_lights(scene), flush=True)
+            print(scene, {**look_at_lights(scene), **what_arrives(scene)}, flush=True)
         return
     if sys.argv[1:2] == ["--densities"]:
         return ray_densities()

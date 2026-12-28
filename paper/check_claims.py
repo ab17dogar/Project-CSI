@@ -15,7 +15,7 @@ from overlap_study import look_at_lights, read_gaussians  # noqa: E402
 
 ROOMS = ["room_lamps", "room_panels", "room_window", "room_uplight", "room_glow"]
 HDR, LDR = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in ROOMS[:4]]
-ALL, OURS = HDR + LDR, "comp_power_ray"
+ALL, OURS, POWER = HDR + LDR, m.OURS, m.POWER  # selection by arriving light, and by emitted power
 bad = []
 
 
@@ -43,14 +43,14 @@ v = versus(OURS)
 claim("ours beats BSDF sampling in eight of nine captures, all but clipped Lamps", where(v, below) == eight, show(v))
 v = versus(OURS, "mis_power")
 claim("ours beats standard MIS in all nine", len(where(v, below)) == 9, show(v))
-again = versus(OURS, data=m.seed_errors("rooms_rays_intel"))
-claim("on another processor our error relative to BSDF sampling differs by less than 10%", all(abs(versus(OURS)[s][0] / again[s][0] - 1) < 0.1 for s in ALL), show(again))
+again = versus(POWER, data=m.seed_errors(m.OTHER_MACHINE))
+claim("on another processor the error of selection by emitted power relative to BSDF sampling differs by less than 10%", all(abs(versus(POWER)[s][0] / again[s][0] - 1) < 0.1 for s in ALL), show(again))
 v = {a: versus(a, scenes=[clipped_lamps])[clipped_lamps] for a in {k for s, k in rows} if a != "bsdf"}
 claim("clipped Lamps: no light sampling beats BSDF sampling, ours loses", not where(v, below) and above(v[OURS]), show({(k,): x for k, x in v.items()}))
 for u, name in (("", "Gaussian"), ("_ray", "ray")):
     v = versus("comp_power" + u, "mis_power" + u)
     claim(f"compensation improves selection by power in all nine, one weight per {name}", len(where(v, below)) == 9, show(v))
-v = versus(OURS, "comp_power")
+v = versus(POWER, "comp_power")
 claim("one weight per ray improves compensated selection in eight captures and loses in clipped Lamps", where(v, below) == eight and where(v, above) == [clipped_lamps], show(v))
 v = versus("mis_power_ray", "mis_power")
 claim("without compensation it raises the error in Glow and in clipped Lamps and Window", where(v, above) == [HDR[4], clipped_lamps, clipped_window], show(v))
@@ -64,7 +64,7 @@ v = versus("comp_tree", "mis_tree")
 claim("compensation improves the hierarchy in all nine", len(where(v, below)) == 9, show(v))
 v = versus("comp_tree", "comp_power")
 claim("with one weight per Gaussian it then beats selection by power in Lamps and Panels", where(v, below) == HDR[:2], show(v))
-v = versus("comp_tree_ray", OURS)
+v = versus("comp_tree_ray", POWER)
 claim("with one weight per ray the hierarchy never beats compensated power selection", not where(v, below), show(v))
 v = versus(OURS, "emitters_ray", [f"{r}/{k}" for r in ROOMS[:3] for k in ("hdr", "ldr")])
 claim("lamps, panels, window: ours or thresholded emitters can be ahead", bool(where(v, below)) and bool(where(v, above)), show(v))
@@ -72,7 +72,7 @@ v = versus(OURS, "emitters_ray", ["room_uplight/hdr", "room_uplight/ldr"])
 claim("Uplighter: about a third of the error of thresholded emitters", all(0.27 < x[0] < 0.36 for x in v.values()), show(v))
 v = versus(OURS + "_sto", OURS)
 claim("the error of ours is higher with stochastic transparency in all nine", all(x[0] > 1 for x in v.values()), show(v))
-k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for r in m.table("kappa_rays")}
+k = {(s.split("/")[0], a.replace("_arrival", "_ray") if a.startswith("kappa") else a): float(r["ratio"]) for (s, a), r in m.sampling_rows("kappa_arrival").items()}
 change = {room[5:]: [round(k[room, f"kappa_{n}_ray"] / k[room, OURS], 2) for n in (2, 4, 8)] for room in dict.fromkeys(x[0] for x in k)}
 claim("kappa from 1 to 4 changes the error by less than a quarter, and 8 raises it by a third in Uplighter",
       all(0.75 < x < 1.25 for c in change.values() for x in c[:2]) and 1.28 < change["uplight"][2] < 1.39, change)
@@ -81,7 +81,7 @@ print("--- overlapping Gaussians (Fig. 2, Sec. 5.2)")
 density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
 claim("lamp of 1000: nearly every single density is below that of BSDF sampling, all together are about 600 times above",
       density["gaussians"] == 1000 and density["singles_below_bsdf_at_center"] > 0.95 and 550 < density["all_over_bsdf_at_center"] < 650, density)
-o, oseeds, met = m.sampling_rows("overlap"), m.seed_errors("overlap"), json.loads((m.RESULTS / "overlap" / "lights.json").read_text())
+o, oseeds, met = m.sampling_rows("overlap_arrival"), m.seed_errors("overlap_arrival"), json.loads((m.RESULTS / "overlap" / "lights.json").read_text())
 steps = [f"lamps_{n}/hdr" for n in (10, 100, 1000)]
 v = versus("comp_power", scenes=steps, data=oseeds)
 claim("one weight per Gaussian: the benefit fades as N grows", np.all(np.diff([x[0] for x in v.values()]) > 0), show(v))
@@ -92,15 +92,15 @@ v = versus(OURS, scenes=steps, data=oseeds)
 claim("one weight per ray stays below BSDF sampling", len(where(v, below)) == 3, show(v))
 
 print("--- no bias (Sec. 5, protocol)")
-bias = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / "bias").glob("*.json"))}
+bias = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_arrival")).glob("*.json"))}
 claim("BSDF sampling and ours converge to the same light on the objects", all(b["lo"] <= 1 <= b["hi"] for b in bias.values()), {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in bias.items()})
 
 print("--- trained captures (Fig. 3, Sec. 5.3)")
-_, trained = m.trained_rows("trained_rays")
+_, trained = m.trained_rows("trained_arrival")
 twelve = list(dict.fromkeys(x[:2] for x in trained))
 hdr, ordinary = [s for s in twelve if s[1] == "complete-hdr"], [s for s in twelve if s[1] != "complete-hdr"]
 bright, per_ray = [s for s in hdr if s[0] != "room_glow"], m.trained_lights()
-claim("twelve captures of four rooms, 14 methods with 10 seeds each", len(twelve) == 12 and {len(trained[k]) for k in trained} == {10} and len(trained) == 12 * 14, sorted({s[0] for s in twelve}))
+claim("twelve captures of four rooms with 10 seeds each", len(twelve) == 12 and {len(trained[k]) for k in trained} == {10}, sorted({s[0] for s in twelve}))
 lamp = ("room_lamps", "complete-hdr")
 claim("Lamps, HDR photos: the ray of a light sample meets the most lights", per_ray[lamp] == max(per_ray.values()), {"/".join(s)[5:]: round(v) for s, v in per_ray.items()})
 v = {(s[0], a): versus(a, scenes=[s], data=trained)[s] for s in (lamp, ("room_panels", "complete-hdr")) for a in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")}
@@ -109,11 +109,11 @@ v = versus(OURS, scenes=ordinary, data=trained)
 claim("ordinary photos: ours beats BSDF sampling in all", len(where(v, below)) == len(ordinary), show(v))
 v = versus(OURS, "bsdf", hdr, trained)
 claim("HDR photos: ours beats BSDF sampling in all", len(where(v, below)) == len(hdr), show(v))
-v = versus(OURS, "comp_power", ordinary, trained)
+v = versus(POWER, "comp_power", ordinary, trained)
 claim("ordinary photos: one weight per ray beats one per Gaussian in all", len(where(v, below)) == len(ordinary), show(v))
-v = versus(OURS, "mis_power_ray", twelve, trained)
+v = versus(POWER, "mis_power_ray", twelve, trained)
 claim("compensation improves on power selection in all twelve, in eleven with an interval below 1", all(x[0] < 1 for x in v.values()) and len(where(v, below)) == 11, show(v))
-v = versus("comp_tree_ray", OURS, twelve, trained)
+v = versus("comp_tree_ray", POWER, twelve, trained)
 claim("the hierarchy is worse than power selection in all twelve", len(where(v, above)) == 12, show(v))
 v = versus(OURS, "emitters_ray", [s for s in twelve if s in bright or s[0] == "room_panels"], trained)
 claim("Panels, and HDR photos of Lamps and Window: thresholded emitters are about as good as ours", all(0.9 < x[0] < 1.1 for x in v.values()), show(v))
@@ -123,7 +123,7 @@ v = versus("bsdf_sto", "bsdf", twelve, trained)
 claim("stochastic transparency lowers the error of BSDF sampling a little in all", all(0.9 < x[0] < 1 for x in v.values()), show(v))
 v = versus(OURS + "_sto", OURS, twelve, trained)
 claim("and that of ours", all(x[0] < 1 for x in v.values()), show(v))
-table = m.trained_rows("trained_rays")[0]
+table = m.trained_rows("trained_arrival")[0]
 best = {s: min(float(r["ratio"]) for k, r in table.items() if k[:2] == s) for s in twelve}
 claim("ours with it is the best in all twelve, or its interval reaches the best", all(float(table[(*s, OURS + "_sto")]["lo"]) <= best[s] for s in twelve), {"/".join(s)[5:]: (table[(*s, OURS + "_sto")]["ratio"][:5], round(b, 3)) for s, b in best.items()})
 v = versus(OURS + "_sto", "bsdf_sto", twelve, trained)

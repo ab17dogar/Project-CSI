@@ -208,10 +208,12 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
   const vec3 n(0, 1, 0);
   const int nt = 45, np = 90, sub = 10, samples = 400000;
   f->set_targets({point3(0, 0.1, 0), point3(0.2, 0.3, 0)}); // for arrival only
-  for (sel s : {sel::power, sel::arrival, sel::tree})
+  for (sel s : {sel::power, sel::arrival, sel::tree, sel::map})
     for (double kappa : {0.0, 1.0}) {
       f->set_selection(s);
       f->set_light_coverage(kappa, 0);
+      if (s == sel::map)
+        f->set_guides({{aabb(point3(-0.2, -0.1, -0.2), point3(0.2, 0.1, 0.2)), {point3(-0.2, 0, 0), point3(0.2, 0, 0)}, {n, n}}, {aabb(point3(1, 1, 1), point3(2, 2, 2)), {point3(1, 2, 1)}, {n}}}, 20000, 4, nullptr);
       std::vector<double> observed(static_cast<size_t>(nt * np), 0.0), expected(observed);
       double kept = 0;
       for (int k = 0; k < samples; ++k) {
@@ -384,9 +386,29 @@ TEST(field_arrival_counts_the_light_that_gets_out) {
     return th::estimate_radiance(*w, kDown, ps, count);
   };
   const th::estimate bsdf = run(sel::power, LightStrategy::BSDF, 1000000), power = run(sel::power, LightStrategy::MIS, 100000), arrival = run(sel::arrival, LightStrategy::MIS, 100000);
-  for (const th::estimate &e : {power, arrival})
+  f->set_selection(sel::map); // directions from a map of the light at that very point
+  f->set_guides({{aabb(point3(-0.6, 0, -0.6), point3(0.6, 0, 0.6)), {point3(0, 0, 0)}, {vec3(0, 1, 0)}}}, 1 << 17, 4, nullptr);
+  const th::estimate map = run(sel::map, LightStrategy::MIS, 100000);
+  CHECK(map.std_error.x() < 1.2 * arrival.std_error.x(), "noise with a map " << map.std_error.x() << " against " << arrival.std_error.x());
+  for (const th::estimate &e : {power, arrival, map})
     CHECK_NEAR(e.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(e.std_error.x(), bsdf.std_error.x()), "the light on the floor");
   CHECK(arrival.std_error.x() * 1.2 < power.std_error.x(), "noise " << arrival.std_error.x() << " against by power " << power.std_error.x());
+}
+
+// Two objects on either side of a dark wall, each with a lamp of its own: light
+// sampling has to go to both lamps.
+TEST(field_arrival_looks_from_every_object) {
+  gaussian_field f;
+  for (double side : {-1.0, 1.0})
+    f.add(vec3(side, 1, 0), vec3(0.05, 0.05, 0.05), kIdentity, 0.95, constant_sh(color(50, 50, 50)).data(), 0);
+  for (int i = 0; i < 4; ++i)
+    f.add(vec3(0.02 * i, 0.5, 0), vec3(0.01, 5, 5), kIdentity, 0.99, constant_sh(color(0.1, 0.1, 0.1)).data(), 0);
+  f.build();
+  f.set_light_coverage(1, 0);
+  f.set_selection(sel::arrival);
+  f.set_targets({point3(-1, 0, 0), point3(1, 0, 0)});
+  for (int lamp : {0, 1})
+    CHECK_NEAR(f.select_pmf(lamp, point3(-1, 0, 0)), 0.5, 0.03, "the share of lamp " << lamp);
 }
 
 // A large glowing cloud with a plate through its middle: rays that end on the
@@ -411,14 +433,18 @@ TEST(field_ray_weights_count_lights_behind_a_surface) {
   ps.strategy = LightStrategy::BSDF;
   const th::estimate bsdf = th::estimate_radiance(*w, kDown, ps, 300000);
   f->set_mis_unit(unit::ray);
-  for (LightStrategy st : {LightStrategy::MIS, LightStrategy::NEE})
-    for (eval e : {eval::exact, eval::stochastic}) {
-      f->set_evaluation(e);
-      ps.strategy = st;
-      const th::estimate whole = th::estimate_radiance(*w, kDown, ps, 300000);
-      CHECK_NEAR(whole.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(whole.std_error.x(), bsdf.std_error.x()),
-                 "one weight per ray [" << th::strategy_name(st) << "]");
-    }
+  for (sel by : {sel::power, sel::map})
+    for (LightStrategy st : {LightStrategy::MIS, LightStrategy::NEE})
+      for (eval e : {eval::exact, eval::stochastic}) {
+        f->set_selection(by);
+        if (by == sel::map)
+          f->set_guides(w->objectGuides(2), 4096, 4, [&](const ray &r) { return w->hit_any(r, 0.0, INF); });
+        f->set_evaluation(e);
+        ps.strategy = st;
+        const th::estimate whole = th::estimate_radiance(*w, kDown, ps, 300000);
+        CHECK_NEAR(whole.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(whole.std_error.x(), bsdf.std_error.x()),
+                   (by == sel::map ? "a map" : "one weight per ray") << " [" << th::strategy_name(st) << "]");
+      }
 }
 
 // Coverage: selection probabilities sum to 1 over the covered Gaussians, are
