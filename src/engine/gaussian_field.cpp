@@ -162,6 +162,7 @@ void gaussian_field::sh_basis(const vec3 &dir, double Y[16]) {
 bool gaussian_field::parse_selection(const std::string &name, selection &out) {
   if (name == "power") out = selection::power;
   else if (name == "arrival") out = selection::arrival;
+  else if (name == "mixture") out = selection::mixture;
   else if (name == "map") out = selection::map;
   else if (name == "tree") out = selection::tree;
   else if (name == "tree-distance") out = selection::tree_distance;
@@ -434,7 +435,8 @@ void gaussian_field::set_tree_build(tree_build b) {
 }
 
 void gaussian_field::set_selection(selection s) {
-  const bool rebuild = !targets_.empty() && (s == selection::arrival) != (selection_ == selection::arrival);
+  const auto aimed = [](selection a) { return a == selection::arrival || a == selection::mixture; };
+  const bool rebuild = !targets_.empty() && s != selection_ && (aimed(s) || aimed(selection_));
   selection_ = s;
   if (rebuild)
     build_lights();
@@ -443,7 +445,13 @@ void gaussian_field::set_selection(selection s) {
 void gaussian_field::set_targets(std::vector<point3> targets, size_t rays) {
   targets_ = std::move(targets);
   target_rays_ = std::max<size_t>(rays, 64);
-  if (selection_ == selection::arrival)
+  if (selection_ == selection::arrival || selection_ == selection::mixture)
+    build_lights();
+}
+
+void gaussian_field::set_mixture_size(size_t n) {
+  mixture_size_ = std::max<size_t>(n, 1);
+  if (selection_ == selection::mixture)
     build_lights();
 }
 
@@ -491,6 +499,35 @@ void sphere_to_square(const vec3 &w, double &s, double &t) {
   }
   s = 0.5 * (std::copysign(u, w.x()) + 1.0);
   t = 0.5 * (std::copysign(v, w.y()) + 1.0);
+}
+
+} // namespace
+
+namespace {
+
+// The k-th of the rays that look for light from the targets. Half of them are light samples as of now, the others go
+// anywhere; density: that of both together. False for the few light samples that do not count: they bring nothing, and the
+// density is that of those that do.
+struct look {
+  point3 x;
+  vec3 w;
+  double light_density, density;
+};
+bool look_out(const gaussian_field &f, const std::vector<point3> &targets, size_t k, own_random &uniform, look &out) {
+  out.x = targets[k % targets.size()];
+  const double u[4] = {uniform(), uniform(), uniform(), uniform()};
+  if (k / targets.size() % 2 == 0) {
+    light_sample s;
+    if (!f.sample_emission(out.x, vec3(0, 0, 0), uniform(), u, s))
+      return false;
+    out.w = s.wi;
+  } else {
+    const double z = 1.0 - 2.0 * u[0], r = std::sqrt(std::max(0.0, 1.0 - z * z));
+    out.w = vec3(r * std::cos(2.0 * PI * u[1]), z, r * std::sin(2.0 * PI * u[1]));
+  }
+  out.light_density = f.direction_pdf(out.x, out.w);
+  out.density = 0.5 * out.light_density + 0.5 * (1.0 / (4.0 * PI));
+  return true;
 }
 
 } // namespace
@@ -565,28 +602,18 @@ double gaussian_field::guide_pdf(const point3 &x, const vec3 &w) const {
 }
 
 double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vector<double> *light, double *thin) const {
-  const double anywhere = 1.0 / (4.0 * PI);
-  const size_t K = targets_.size(), P = 16; // parts that are summed in order: the same on any number of cores
+  const size_t P = 16; // parts that are summed in order: the same on any number of cores
   std::vector<double> radiance(rays, 0.0), from_lights(rays, 0.0), in_thin(rays, 0.0);
   std::vector<std::vector<double>> parts(P, std::vector<double>(light ? g_.size() : 0, 0.0));
   auto one = [&](size_t k) {
     static thread_local std::vector<term> terms;
     own_random uniform{(round << 32) + k};
-    const point3 &x = targets_[k % K];
-    const double u[4] = {uniform(), uniform(), uniform(), uniform()};
-    vec3 w;
-    if (k / K % 2 == 0) { // half are light samples as of now, the others go anywhere
-      light_sample s;
-      if (!sample_emission(x, vec3(0, 0, 0), uniform(), u, s))
-        return; // brings nothing, and the density is that of those that do
-      w = s.wi;
-    } else {
-      const double z = 1.0 - 2.0 * u[0], r = std::sqrt(std::max(0.0, 1.0 - z * z));
-      w = vec3(r * std::cos(2.0 * PI * u[1]), z, r * std::sin(2.0 * PI * u[1]));
-    }
-    const double light_density = direction_pdf(x, w), density = 0.5 * light_density + 0.5 * anywhere;
-    const vec3 d = unit_vector(normal_to_local(w));
-    compose(ray(x, w), 0.0, INF, terms);
+    look l;
+    if (!look_out(*this, targets_, k, uniform, l))
+      return;
+    const double density = l.density;
+    const vec3 d = unit_vector(normal_to_local(l.w));
+    compose(ray(l.x, l.w), 0.0, INF, terms);
     for (const term &t : terms) {
       const size_t i = static_cast<size_t>(t.index);
       const double lum = luminance(radiance_of(g_[i], d));
@@ -598,7 +625,7 @@ double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vecto
     }
     if (thin && from_lights[k] * density < *thin)
       from_lights[k] = 0.0;
-    in_thin[k] = light_density < 1.0 / PI ? from_lights[k] : 0.0;
+    in_thin[k] = l.light_density < 1.0 / PI ? from_lights[k] : 0.0;
   };
   parallel_for(P, [&](size_t p) {
     for (size_t k = p; k < rays; k += P)
@@ -613,11 +640,155 @@ double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vecto
       for (size_t i = 0; i < part.size(); ++i)
         (*light)[i] += part[i];
   }
-  return sum(radiance) / static_cast<double>(rays) * anywhere;
+  return sum(radiance) / static_cast<double>(rays) * (1.0 / (4.0 * PI));
+}
+
+namespace {
+
+// The inverse of a whitening matrix M, row-major: mean + M^-1 z is a point of the Gaussian for standard normal z, and
+// M^-1 M^-T its covariance. False if M is singular.
+bool unwhiten(const double M[9], double inv[9]) {
+  const double c00 = M[4] * M[8] - M[5] * M[7], c01 = M[2] * M[7] - M[1] * M[8],
+               c02 = M[1] * M[5] - M[2] * M[4];
+  const double det = M[0] * c00 + M[3] * c01 + M[6] * c02;
+  if (det == 0.0)
+    return false;
+  const double out[9] = {c00 / det, c01 / det, c02 / det,
+                         (M[5] * M[6] - M[3] * M[8]) / det, (M[0] * M[8] - M[2] * M[6]) / det,
+                         (M[2] * M[3] - M[0] * M[5]) / det,
+                         (M[3] * M[7] - M[4] * M[6]) / det, (M[1] * M[6] - M[0] * M[7]) / det,
+                         (M[0] * M[4] - M[1] * M[3]) / det};
+  std::copy(out, out + 9, inv);
+  return true;
+}
+
+} // namespace
+
+std::vector<gaussian_field::arrival_point> gaussian_field::look_for_light(size_t rays, uint64_t round) const {
+  std::vector<arrival_point> out(rays, arrival_point{0.0, {0.0, 0.0, 0.0}});
+  parallel_for(rays, [&](size_t k) {
+    static thread_local std::vector<term> terms;
+    static thread_local std::vector<double> light;
+    own_random uniform{(round << 32) + k};
+    look l;
+    if (!look_out(*this, targets_, k, uniform, l))
+      return;
+    const vec3 d = unit_vector(normal_to_local(l.w));
+    compose(ray(l.x, l.w), 0.0, INF, terms);
+    light.clear();
+    double sum = 0.0;
+    for (const term &t : terms) {
+      light.push_back(covered(t.index) ? t.weight * nee_radiance(luminance(radiance_of(g_[static_cast<size_t>(t.index)], d))) : 0.0);
+      sum += light.back();
+    }
+    if (!(sum > 0.0))
+      return;
+    // One of the Gaussians on the ray, picked by its share of the light, tells how far away that comes from.
+    size_t i = 0;
+    for (double left = uniform() * sum - light[0]; left >= 0.0 && i + 1 < light.size(); left -= light[i])
+      ++i;
+    const point3 at = point_to_local(l.x + terms[i].t * l.w);
+    out[k] = arrival_point{sum / l.density, {at.x(), at.y(), at.z()}};
+  });
+  out.erase(std::remove_if(out.begin(), out.end(), [](const arrival_point &p) { return !(p.light > 0.0); }), out.end());
+  return out;
+}
+
+void gaussian_field::add_white(const double mean[3], const double covariance[6]) {
+  // The whitening matrix is the inverse of the Cholesky factor of the covariance, a hair wider in case that is flat.
+  const double *c = covariance, hair = 1e-10 * (c[0] + c[3] + c[5]);
+  const double l00 = std::sqrt(c[0] + hair), l10 = c[1] / l00, l20 = c[2] / l00;
+  const double l11 = std::sqrt(std::max(c[3] + hair - l10 * l10, hair)), l21 = (c[4] - l20 * l10) / l11;
+  const double l22 = std::sqrt(std::max(c[5] + hair - l20 * l20 - l21 * l21, hair));
+  const double whiten[9] = {1.0 / l00, 0.0, 0.0, -l10 / (l00 * l11), 1.0 / l11, 0.0,
+                            (l10 * l21 - l20 * l11) / (l00 * l11 * l22), -l21 / (l11 * l22), 1.0 / l22};
+  gaussian g{};
+  std::copy(whiten, whiten + 9, g.whiten);
+  g.opacity = static_cast<float>(kMaxOpacity);
+  const double reach = std::sqrt(2.0 * std::log(kMaxOpacity / kMinAlpha)) * (1.0 + 1e-6);
+  for (int j = 0; j < 3; ++j) {
+    const double h = reach * std::sqrt(c[j == 0 ? 0 : j == 1 ? 3 : 5] + hair);
+    g.mean[j] = static_cast<float>(mean[j]);
+    g.sh[j] = static_cast<float>(0.5 / kC0);
+    box_lo_.push_back(static_cast<float>(mean[j] - h));
+    box_hi_.push_back(static_cast<float>(mean[j] + h));
+  }
+  g_.push_back(g);
+}
+
+void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
+  constexpr size_t few = 16; // points that a Gaussian is fitted to at least
+  if (points.size() < few)
+    return; // hardly any light found: as before
+  point3 eye(0, 0, 0); // the middle of the targets
+  for (const point3 &x : targets_)
+    eye += point_to_local(x) / static_cast<double>(targets_.size());
+  double all = 0.0;
+  for (const arrival_point &p : points)
+    all += p.light;
+  auto mixture = std::make_shared<gaussian_field>();
+  mixture->position_ = position_;
+  mixture->scale_ = scale_;
+  std::copy(rot_, rot_ + 9, mixture->rot_);
+  mixture->mis_unit_ = mis_unit::ray;
+  std::vector<double> share;
+  std::vector<std::pair<size_t, size_t>> groups = {{0, points.size()}};
+  while (!groups.empty()) {
+    const auto [first, last] = groups.back();
+    groups.pop_back();
+    const auto begin = points.begin() + static_cast<std::ptrdiff_t>(first), end = points.begin() + static_cast<std::ptrdiff_t>(last);
+    double light = 0.0, mean[3] = {0, 0, 0}, c[6] = {0, 0, 0, 0, 0, 0};
+    for (auto p = begin; p != end; ++p) {
+      light += p->light;
+      for (int j = 0; j < 3; ++j)
+        mean[j] += p->light * p->at[j];
+    }
+    for (double &m : mean)
+      m /= light;
+    for (auto p = begin; p != end; ++p) {
+      const double x = p->at[0] - mean[0], y = p->at[1] - mean[1], z = p->at[2] - mean[2], w = p->light / light;
+      c[0] += w * x * x;
+      c[1] += w * x * y;
+      c[2] += w * x * z;
+      c[3] += w * y * y;
+      c[4] += w * y * z;
+      c[5] += w * z * z;
+    }
+    const vec3 sight = vec3(mean[0], mean[1], mean[2]) - eye;
+    if (light <= 1.5 * all / static_cast<double>(mixture_size_) || last - first < few) {
+      // Twice the variance, so that neighbours add up to an even density, and half a hundredth of the distance.
+      for (double &v : c)
+        v *= 2.0;
+      for (int j : {0, 3, 5})
+        c[j] += 2.5e-5 * sight.length_squared();
+      mixture->add_white(mean, c);
+      share.push_back(light);
+      continue;
+    }
+    // Two halves with the same light, along the direction in which the group is widest as seen from the objects.
+    const vec3 s = sight.length_squared() > 0.0 ? unit_vector(sight) : vec3(0, 1, 0);
+    const vec3 u = unit_vector(cross(std::abs(s.x()) > 0.7 ? vec3(0, 1, 0) : vec3(1, 0, 0), s)), v = cross(s, u);
+    const auto across = [&](const vec3 &a, const vec3 &b) {
+      return a.x() * (c[0] * b.x() + c[1] * b.y() + c[2] * b.z()) + a.y() * (c[1] * b.x() + c[3] * b.y() + c[4] * b.z()) +
+             a.z() * (c[2] * b.x() + c[4] * b.y() + c[5] * b.z());
+    };
+    const double angle = 0.5 * std::atan2(2.0 * across(u, v), across(u, u) - across(v, v));
+    const vec3 axis = std::cos(angle) * u + std::sin(angle) * v;
+    const auto along = [&](const arrival_point &p) { return p.at[0] * axis.x() + p.at[1] * axis.y() + p.at[2] * axis.z(); };
+    std::sort(begin, end, [&](const arrival_point &a, const arrival_point &b) { return along(a) < along(b); });
+    size_t middle = first + 1;
+    for (double half = points[first].light + 0.5 * points[middle].light; half < 0.5 * light && middle + 1 < last; ++middle)
+      half += 0.5 * (points[middle].light + points[middle + 1].light);
+    groups.push_back({first, middle});
+    groups.push_back({middle, last});
+  }
+  mixture->build();
+  mixture->select_.build(share);
+  mixture_ = mixture;
 }
 
 gaussian_field::light_report gaussian_field::look_at_lights(size_t rays) const {
-  std::vector<double> hidden(rays, 0.0), met(rays, 0.0);
+  std::vector<double> hidden(rays, 0.0), met(rays, 0.0), terms_met(rays, 0.0);
   parallel_for(targets_.empty() || !(total_power_ > 0.0) ? 0 : rays, [&](size_t k) {
     static thread_local std::vector<term> terms;
     const point3 &x = targets_[k % targets_.size()];
@@ -629,9 +800,15 @@ gaussian_field::light_report gaussian_field::look_at_lights(size_t rays) const {
       if (sample_emission(x, vec3(0, 0, 0), pick, u, s))
         break;
     } while (true);
-    hidden[k] = 1.0 - transmittance(ray(x, s.wi), 0.0, s.dist, s.field_index);
+    if (s.field_index >= 0)
+      hidden[k] = 1.0 - transmittance(ray(x, s.wi), 0.0, s.dist, s.field_index);
     compose(ray(x, s.wi), 0.0, INF, terms);
     met[k] = static_cast<double>(std::count_if(terms.begin(), terms.end(), [&](const term &t) { return covered(t.index); }));
+    terms_met[k] = met[k];
+    if (mixture_) {
+      mixture_->compose(ray(x, s.wi), 0.0, INF, terms);
+      terms_met[k] = static_cast<double>(terms.size());
+    }
   });
   double thin = 0.0;
   if (!targets_.empty()) {
@@ -639,16 +816,22 @@ gaussian_field::light_report gaussian_field::look_at_lights(size_t rays) const {
     look_from_targets(4 * rays, 9, nullptr, &thin);
   }
   auto mean = [&](const std::vector<double> &v) { return std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size()); };
-  return {mean(hidden), mean(met), thin};
+  return {mean(hidden), mean(met), thin, mean(terms_met)};
 }
 
 void gaussian_field::build_lights() {
+  mixture_.reset();
   light_mean_ = 0.0;
   build_light_tables();
-  if (selection_ != selection::arrival || targets_.empty() || !(total_power_ > 0.0))
+  if ((selection_ != selection::arrival && selection_ != selection::mixture) || targets_.empty() || !(total_power_ > 0.0))
     return;
   light_mean_ = look_from_targets(target_rays_ / 8, 0, nullptr);
   build_light_tables();
+  if (selection_ == selection::mixture) { // each round aims with the mixture of the one before
+    for (int round = 1; round <= 3; ++round)
+      fit_mixture(look_for_light((target_rays_ / 8) << (round - 1), static_cast<uint64_t>(round)));
+    return;
+  }
   // Each round aims with the result of the one before. A tenth stays with the emitted power, for lights that points of
   // the objects see and the targets do not.
   std::vector<double> light, weight(g_.size());
@@ -1161,6 +1344,13 @@ bool gaussian_field::sample_emission(const point3 &x, const vec3 &n, double u_se
                                      const double u[4], light_sample &out) const {
   if (g_.empty() || !(total_power_ > 0.0))
     return false;
+  if (mixture_) {
+    if (!mixture_->sample_emission(x, n, u_select, u, out))
+      return false;
+    out.dist = INF;
+    out.field_index = -1;
+    return true;
+  }
   double pmf = 0.0;
   if (selection_ == selection::map) {
     const sampling::distribution1d *guide = guide_of(x);
@@ -1187,19 +1377,11 @@ bool gaussian_field::sample_emission(const point3 &x, const vec3 &n, double u_se
   const double r0 = std::sqrt(-2.0 * std::log(1.0 - u[0])), a0 = 2.0 * PI * u[1];
   const double r1 = std::sqrt(-2.0 * std::log(1.0 - u[2])), a1 = 2.0 * PI * u[3];
   const double z[3] = {r0 * std::cos(a0), r0 * std::sin(a0), r1 * std::cos(a1)};
-  double M[9];
+  double M[9], inv[9];
   for (int k = 0; k < 9; ++k)
     M[k] = g.whiten[k];
-  const double c00 = M[4] * M[8] - M[5] * M[7], c01 = M[2] * M[7] - M[1] * M[8],
-               c02 = M[1] * M[5] - M[2] * M[4];
-  const double det = M[0] * c00 + M[3] * c01 + M[6] * c02;
-  if (det == 0.0)
+  if (!unwhiten(M, inv))
     return false;
-  const double inv[9] = {c00 / det, c01 / det, c02 / det,
-                         (M[5] * M[6] - M[3] * M[8]) / det, (M[0] * M[8] - M[2] * M[6]) / det,
-                         (M[2] * M[3] - M[0] * M[5]) / det,
-                         (M[3] * M[7] - M[4] * M[6]) / det, (M[1] * M[6] - M[0] * M[7]) / det,
-                         (M[0] * M[4] - M[1] * M[3]) / det};
   double yl[3];
   for (int r = 0; r < 3; ++r)
     yl[r] = g.mean[r] + inv[r * 3] * z[0] + inv[r * 3 + 1] * z[1] + inv[r * 3 + 2] * z[2];
@@ -1240,26 +1422,26 @@ bool gaussian_field::sample_emission(const point3 &x, const vec3 &n, double u_se
   out.n = vec3(0, 0, 0);
   out.is_delta = false;
   out.field_index = static_cast<int>(i);
-  out.whole_ray = mis_unit_ == mis_unit::ray;
+  out.whole_ray = one_weight_per_ray();
   out.li = out.whole_ray ? color(1, 1, 1) : alpha * radiance_of(g, d);
   out.pdf = pdf;
   return true;
 }
 
 double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 &n,
-                                     double *reach) const {
+                                     double *reach, double *glow) const {
   if (reach) {
     reach[0] = INF;
     reach[1] = 0.0;
   }
   if (light_nodes_.empty() || !(total_power_ > 0.0))
     return 0.0;
-  if (selection_ == selection::map) {
+  if (own_directions()) {
     if (reach) {
       reach[0] = 0.0;
       reach[1] = INF;
     }
-    return guide_pdf(x, w);
+    return mixture_ ? mixture_->direction_pdf(x, w, n) : guide_pdf(x, w);
   }
   point3 o;
   vec3 d;
@@ -1268,6 +1450,8 @@ double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 
   const double len = d.length();
   if (!same_everywhere())
     memo_begin();
+  static thread_local std::vector<hit> lights;
+  lights.clear();
   // Occluded Gaussians count too: light samples are drawn from them as well.
   double sum = 0.0;
   visit(light_nodes_, light_leaves_, o, d, 0.0, INF, [&](double t, double alpha, double dd, int i) {
@@ -1278,7 +1462,20 @@ double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 
       reach[0] = std::min(reach[0], t);
       reach[1] = std::max(reach[1], t);
     }
+    if (glow)
+      lights.push_back(hit{t, alpha, i});
   });
+  if (glow) {
+    std::sort(lights.begin(), lights.end(), [](const hit &a, const hit &b) {
+      return a.t < b.t || (a.t == b.t && a.index < b.index);
+    });
+    double T = 1.0;
+    *glow = 0.0;
+    for (const hit &h : lights) {
+      *glow += T * h.alpha * g_lum_dc_[static_cast<size_t>(h.index)];
+      T *= 1.0 - h.alpha;
+    }
+  }
   return sum;
 }
 
@@ -1496,10 +1693,9 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
     if (!same_everywhere() && !hits.empty())
       memo_begin();
   }
-  const bool by_map = selection_ == selection::map;
   radiance = color(0, 0, 0);
   double T = 1.0;
-  if (mis && mis_unit_ == mis_unit::ray) {
+  if (mis && one_weight_per_ray()) {
     // One weight for all covered Gaussians on the ray, if there are any.
     color lights(0, 0, 0);
     double pdf = 0.0;
@@ -1511,7 +1707,7 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
       const color c = T * h.alpha * radiance_of(g_[static_cast<size_t>(h.index)], d);
       if (covered(h.index)) {
         lights += c;
-        pdf += by_map ? 0.0 : density(h.index);
+        pdf += own_directions() ? 0.0 : density(h.index);
       } else {
         radiance += c;
       }
@@ -1520,11 +1716,11 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
     if (!is_black(lights)) {
       // Those behind the surface the ray ends on count too, and those it skipped.
       const auto add = [&](double, double, double, int i) { pdf += density(i); };
-      if (by_map)
-        pdf = guide_pdf(mis->origin, r.direction());
-      if (t_max < INF && !by_map)
+      if (own_directions())
+        pdf = direction_pdf(mis->origin, r.direction());
+      if (t_max < INF && !own_directions())
         visit(light_nodes_, light_leaves_, o, d, t_max, INF, add);
-      if (mis->near_lights && !by_map)
+      if (mis->near_lights && !own_directions())
         visit(light_nodes_, light_leaves_, o, d, 0.0, t_min, add);
       radiance += ray_weight(*mis, pdf) * lights;
     }
@@ -1734,7 +1930,7 @@ void gaussian_field::trace_bounce(const ray &r, double t_min, double t_max, colo
   if (chosen < 0 || !emits(chosen))
     return;
   const gaussian &g = g_[static_cast<size_t>(chosen)];
-  if (mis && mis_unit_ == mis_unit::ray) {
+  if (mis && one_weight_per_ray()) {
     if (covered(chosen))
       weight *= ray_weight(*mis, direction_pdf(mis->origin, r.direction(), mis->normal));
   } else if (mis) {

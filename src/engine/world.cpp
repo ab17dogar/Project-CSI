@@ -126,6 +126,13 @@ std::vector<point3> world::objectCenters(size_t most) const {
   return out;
 }
 
+std::vector<point3> world::objectPoints(size_t each) const {
+  std::vector<point3> out;
+  for (const gaussian_field::guide &object : objectGuides(1))
+    out.insert(out.end(), object.points.begin(), object.points.begin() + static_cast<std::ptrdiff_t>(std::min(each, object.points.size())));
+  return out;
+}
+
 std::vector<gaussian_field::guide> world::objectGuides(int cells) const {
   std::vector<gaussian_field::guide> out;
   std::mt19937_64 random(5);

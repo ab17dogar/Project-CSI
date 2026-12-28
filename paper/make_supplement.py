@@ -13,14 +13,17 @@ SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters 
           "comp_arrival": "compensated, by arriving light"}
 NAMES = {"bsdf": (None, "BSDF sampling"), "bsdf_sto": (None, "the same, stochastic rays"),
          **{k: (GAUSSIAN, v) for k, v in SELECT.items()}, **{k + "_ray": (RAY, v) for k, v in SELECT.items()},
-         "comp_arrival_ray": (RAY, r"\textbf{compensated, by arriving light (ours)}"),
-         "comp_arrival_ray_hybrid": (RAY, "ours, stochastic bounce rays"), "comp_arrival_ray_sto": (RAY, "ours, stochastic bounce and shadow rays"),
+         "mixture": (RAY, r"\textbf{directions from a fitted mixture (ours)}"),
+         "mixture_hybrid": (RAY, "ours, stochastic bounce rays"), "mixture_sto": (RAY, "ours, stochastic bounce and shadow rays"),
          "map_ray": ("MIS, directions from maps of the light", "one map per object"), "maps_ray": ("MIS, directions from maps of the light", "eight maps per object")}
 for k in ("0.25", "0.5", "2", "4", "8"):
-    NAMES[f"kappa_{k}_arrival"] = (RAY, rf"ours, $\kappa={k}$")
-for base, (group, name) in list(NAMES.items()):  # resampled light samples
-    for n in (2, 4, 8, 16, 32, 64):
-        NAMES[f"{base}_M{n}"] = (group, f"{name.replace('textbf', 'relax')}, one of {n} light samples")
+    NAMES[f"kappa_{k}_mixture"] = (RAY, rf"ours, $\kappa={k}$")
+for k in (64, 128, 256, 1024, 2048):
+    NAMES[f"mixture_{k}"] = (RAY, f"ours, {k} Gaussians in the mixture")
+for k in (12, 14, 18):
+    NAMES[f"mixture_2^{k}"] = (RAY, f"ours, $2^{{{k}}}$ rays to look for light")
+# Resampled light samples right after the methods that they belong to
+NAMES = {k: v for base, (group, name) in NAMES.items() for k, v in [(base, (group, name)), *((f"{base}_M{n}", (group, f"{name}, one of {n} samples")) for n in (4, 16, 64) if group in (GAUSSIAN, RAY))]}
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter", "room_glow": "Glow"}
 KINDS = {"complete-hdr": "HDR photos", "complete": "ordinary photos", "complete-plain": "ordinary photos, plain 3DGS"}
 lines, missing = [], []
@@ -84,7 +87,7 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
 def options():
     """What each method is, as options of the renderer."""
     found = {}
-    for folder in ("rooms_arrival", "real_rays", "overlap_arrival", "kappa_arrival", "resampling"):
+    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "mixture_settings"):
         for f in sorted((m.RESULTS / folder).rglob("run.json")):
             found |= json.loads(f.read_text())["methods"]
     lines.extend([r"\section{The methods as options of the renderer}", r"\noindent WHITE is 0.95 times the radiance at which ordinary photographs clip.", r"\begin{center}\footnotesize",
@@ -101,9 +104,9 @@ def options():
 
 
 def bias():
-    found = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_arrival")).glob("*.json"))}
+    found = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_mixture")).glob("*.json"))}
     if not found:
-        return missing.append("bias_arrival")
+        return missing.append("bias_mixture")
     lines.extend([r"\section{Check for bias}", r"\noindent The light on the objects with our method divided by that with BSDF sampling, which shares none of its light sampling, in long renders "
                   rf"({next(iter(found.values()))['seconds']:g}\,s with each).", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrr@{}}", r"\toprule",
                   r"Capture & ratio & 95\% interval \\", r"\midrule"])
@@ -126,13 +129,13 @@ def by_room(s):
 
 
 def main():
-    tables("Five rooms, idealized captures (Table 1)", "rooms_arrival", capture, by_room)
-    tables("Captures trained from rendered photos", "trained_arrival", capture, by_room)
-    tables("Real rooms", "real_rays", capture, by_room)
+    tables("Five rooms, idealized captures (Table 1)", "rooms_mixture", capture, by_room)
+    tables("Captures trained from rendered photos", "trained_mixture", capture, by_room)
+    tables("Real rooms", "real_mixture", capture, by_room)
     tables("Real rooms, the objects at other places", "real_places", lambda s: rf"{capture(s)}, place {s.split('_')[-1]}")
-    tables("Lamps made of overlapping Gaussians", "overlap_arrival", capture, lambda s: ("lamps_" in s, len(s)))
-    tables(r"Sensitivity to $\kappa$", "kappa_arrival", capture, by_room)
-    tables("Resampled light samples", "resampling", capture, by_room)
+    tables("Lamps made of overlapping Gaussians", "overlap_mixture", capture, lambda s: ("lamps_" in s, len(s)))
+    tables(r"Sensitivity to $\kappa$", "kappa_mixture", capture, by_room)
+    tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
     bias()
     options()
     (m.TAB / "supplement.tex").write_text("\n".join(lines) + "\n")

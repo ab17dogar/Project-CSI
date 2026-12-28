@@ -254,7 +254,7 @@ def places(room, args):
     if args.find_only:
         return
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *map(str, files), "--white", "1", "--time", str(args.time), "--seeds", str(args.seeds // 2),
-                    "--ref-time", str(args.ref_time / 2), "--name", f"{args.places_name}/{room}", "--methods", "bsdf", "mis_power", "emitters_ray", "comp_power_ray", "comp_arrival_ray", "map_ray"], check=True)
+                    "--ref-time", str(args.ref_time / 2), "--name", f"{args.places_name}/{room}", "--methods", "bsdf", "mis_power", "mis_power_M16", "emitters_ray", "comp_power_ray", "comp_arrival_ray", "map_ray", "mixture"], check=True)
 
 
 def pictures(room, args):
@@ -262,7 +262,7 @@ def pictures(room, args):
     from capture_rooms import read_pfm
     from insertion_study import LUM, OURS
     # The light on the capture is wanted with and without the objects, with the same choice of lights: measured where they stand.
-    ours = [*OURS, "--field-sampler", "arrival", *(x for p in OBJECT_MIDDLES for x in ("--field-aim-at", ",".join(map(str, p))))]
+    ours = [*OURS, "--field-sampler", "mixture", *(x for p in OBJECT_MIDDLES for x in ("--field-aim-at", ",".join(map(str, p))))]
     name, renderer = args.captures[0], common.find_renderer(None)
     (scene,), out = scenes(room, argparse.Namespace(captures=[name], folder=args.folder)), common.RESULTS_DIR / args.name / room
     out.mkdir(parents=True, exist_ok=True)
@@ -358,7 +358,7 @@ def main():
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--ref-time", type=float, default=600)
     ap.add_argument("--picture-samples", type=int, default=384, help="per pixel, for the picture of the objects; a 16th of it for each of the ten of the received light")
-    ap.add_argument("--name", default="real_rays")
+    ap.add_argument("--name", default="real_mixture")
     ap.add_argument("--places-name", default="real_places")
     ap.add_argument("--find-only", action="store_true", help="places: only find them")
     args = ap.parse_args()

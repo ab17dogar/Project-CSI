@@ -53,6 +53,7 @@ public:
   double fieldProbe[3] = {0, 0, 0};
   double fieldThreshold = 1.0; // BRIGHT
   int fieldPointLights = 64;   // POINTS
+  int fieldCandidates = 1;     // light samples of the field that resampling picks one from
 
   // Render what the captured surfaces receive instead of what they show: the
   // first Gaussian on the camera ray becomes a white diffuse surface, and

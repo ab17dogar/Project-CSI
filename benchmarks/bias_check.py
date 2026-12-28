@@ -29,7 +29,7 @@ import common
 from capture_rooms import read_pfm
 from field_study import METHODS
 
-OURS, BLOCK = "comp_arrival_ray", 8
+OURS, BLOCK = "mixture", 8
 
 
 def main():

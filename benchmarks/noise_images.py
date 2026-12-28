@@ -23,7 +23,7 @@ import common
 from capture_rooms import OUT, read_pfm
 from field_study import METHODS, REFERENCE
 
-SHOWN = ("bsdf", "mis_power", "mis_tree", "emitters_ray", "comp_power_ray", "comp_arrival_ray")
+SHOWN = ("bsdf", "mis_power", "mis_power_M16", "mis_tree", "emitters_ray", "map_ray", "comp_power_ray", "mixture")
 
 
 def main():

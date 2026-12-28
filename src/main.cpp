@@ -146,6 +146,8 @@ int main(int argc, char **argv) {
   int fieldPoints = 0, fieldAimRays = 1 << 16, fieldMapCells = 1, fieldMapTexelRays = 64;
   std::vector<point3> fieldAimAt;
   bool fieldReceivers = false, fieldReport = false;
+  int fieldCandidates = 1;
+  int fieldMixture = 0;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
 
@@ -241,6 +243,10 @@ int main(int argc, char **argv) {
       fieldThreshold = atof(argv[++i]);
     } else if (a == "--field-points" && i + 1 < argc) {
       fieldPoints = atoi(argv[++i]);
+    } else if (a == "--field-candidates" && i + 1 < argc) {
+      fieldCandidates = std::max(1, atoi(argv[++i]));
+    } else if (a == "--field-mixture" && i + 1 < argc) {
+      fieldMixture = std::max(1, atoi(argv[++i]));
     } else if (a == "--field-report") {
       fieldReport = true;
     } else if (a == "--field-aim-rays" && i + 1 < argc) {
@@ -267,7 +273,7 @@ int main(int argc, char **argv) {
       gaussian_field::selection unused;
       if (!gaussian_field::parse_selection(fieldSampler, unused)) {
         cerr << "Unknown field sampler '" << fieldSampler
-             << "' (expected power, arrival, map, tree, tree-distance or tree-emitter)" << endl;
+             << "' (expected power, arrival, mixture, map, tree, tree-distance or tree-emitter)" << endl;
         return 4;
       }
     } else if (a == "--geometry-out" && i + 1 < argc) {
@@ -345,11 +351,15 @@ int main(int argc, char **argv) {
           << "  --field-sampler S  Gaussian light selection: power, arrival (by the\n"
           << "                     light that arrives at the objects, measured by\n"
           << "                     --field-aim-rays N rays from them, or from the\n"
-          << "                     points --field-aim-at X,Y,Z), map (directions\n"
+          << "                     points --field-aim-at X,Y,Z), mixture (directions\n"
+          << "                     from about --field-mixture N Gaussians fitted to\n"
+          << "                     where that light comes from), map (directions\n"
           << "                     from a map of that light per object, or per\n"
           << "                     1/C^3 of its box: --field-map-cells C, with\n"
           << "                     --field-map-texel-rays N through each texel), tree,\n"
           << "                     tree-distance or tree-emitter (ablations)\n"
+          << "  --field-candidates M  Trace one of M light samples, picked by the light it\n"
+          << "                     would bring (resampling; not with mixture or map)\n"
           << "  --field-report     Print what light sampling draws from, as JSON, and stop\n"
           << "  --geometry-out P   Write P_depth.pfm (z-depth) and P_normal.pfm\n"
           << "                     (world space) of the first hit per pixel\n"
@@ -461,15 +471,18 @@ int main(int argc, char **argv) {
     if (fieldMis == "ray")
       f.set_mis_unit(gaussian_field::mis_unit::ray);
     const auto start = std::chrono::steady_clock::now();
-    if (f.selection_mode() == gaussian_field::selection::arrival || fieldReport)
-      f.set_targets(fieldAimAt.empty() ? pworld->objectCenters() : fieldAimAt, static_cast<size_t>(std::max(1, fieldAimRays)));
+    const bool mixture = f.selection_mode() == gaussian_field::selection::mixture;
+    if (fieldMixture > 0)
+      f.set_mixture_size(static_cast<size_t>(fieldMixture));
+    if (f.selection_mode() == gaussian_field::selection::arrival || mixture || fieldReport)
+      f.set_targets(!fieldAimAt.empty() ? fieldAimAt : mixture ? pworld->objectPoints(64) : pworld->objectCenters(), static_cast<size_t>(std::max(1, fieldAimRays)));
     if (f.selection_mode() == gaussian_field::selection::map)
       f.set_guides(pworld->objectGuides(fieldMapCells), static_cast<size_t>(std::max(1, fieldAimRays)), fieldMapTexelRays, [&](const ray &r) { return pworld->hit_any(r, 0.0, INF); });
     if (fieldReport) {
       const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
       const gaussian_field::light_report r = f.look_at_lights(1 << 14);
       cout << "{\"gaussians\": " << f.size() << ", \"lights\": " << f.sampled_gaussians() << ", \"mean\": " << f.mean_radiance() << ", \"hidden\": " << r.hidden
-           << ", \"per_ray\": " << r.per_ray << ", \"thin\": " << r.thin << ", \"aim_seconds\": " << seconds << "}" << endl;
+           << ", \"per_ray\": " << r.per_ray << ", \"terms\": " << r.terms << ", \"thin\": " << r.thin << ", \"aim_seconds\": " << seconds << "}" << endl;
       return 0;
     }
     if (fieldReceivers && receiverClear > 0.0)
@@ -488,6 +501,7 @@ int main(int argc, char **argv) {
     if (fieldPoints > 0)
       cfg.fieldPointLights = fieldPoints;
     cfg.fieldReceivers = fieldReceivers;
+    cfg.fieldCandidates = fieldCandidates;
     if (receiverClear > 0.0) { // instead of the lift
       cfg.receiverClear = receiverClear;
       cfg.receiverOffset = 0.0;

@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -165,9 +166,11 @@ public:
   mis_unit mis_unit_mode() const { return mis_unit_; }
   // sum_i P_i p_i(w): the density of a light sample's direction w from x
   // (receiver normal n, or zero), over the Gaussians light sampling covers.
-  // reach: distances to the nearest and the farthest of them.
+  // reach: distances to the nearest and the farthest of them. glow: the
+  // luminance that they send to x along w if nothing else is in front of them,
+  // each with its view-independent colour (what resampling picks by).
   double direction_pdf(const point3 &x, const vec3 &w, const vec3 &n = vec3(0, 0, 0),
-                       double *reach = nullptr) const;
+                       double *reach = nullptr, double *glow = nullptr) const;
   // What the Gaussians that light sampling covers emit along the ray of such a
   // light sample, through everything in front of them: exact, or one stochastic
   // hit if bounce rays and shadow rays are stochastic.
@@ -248,6 +251,16 @@ public:
    *                  arriving there. The same everywhere too, so as cheap as
    *                  power, which counts every layer of a lamp though most of
    *                  them are hidden: 99% of the power in a real capture
+   *   mixture        draws directions, not Gaussians: from a mixture of a few
+   *                  hundred Gaussians in space, fitted to the points that the
+   *                  light comes from which arrives at the objects (set_targets),
+   *                  less its mean. A light sample is a direction with the
+   *                  density of the mixture and brings back the light of all
+   *                  covered Gaussians along it (one weight per ray). Where the
+   *                  Gaussians of a lamp pile up, it shines evenly out to three
+   *                  or four of their standard deviations, where samples drawn
+   *                  from them hardly ever go, and the sum of their densities
+   *                  has hundreds of terms. The mixture has neither problem
    *   map            a baseline that draws directions, not Gaussians: every
    *                  object has a map of the radiance that arrives there, less
    *                  the mean (set_guides), as if it came from infinity. A
@@ -268,13 +281,16 @@ public:
    * Any choice is unbiased: MIS weights use the same probabilities, and a
    * Gaussian that is never picked keeps full weight on BSDF rays.
    */
-  enum class selection { power, arrival, map, tree_distance, tree_emitter, tree };
+  enum class selection { power, arrival, mixture, map, tree_distance, tree_emitter, tree };
   static bool parse_selection(const std::string &name, selection &out);
   void set_selection(selection s);
   // Points in or on the objects to be lit, in world space, for
-  // selection::arrival; without any it is the same as power. Call last: it
-  // traces so many rays from them.
+  // selection::arrival and selection::mixture; without any they are the same
+  // as power. Call last: it traces so many rays from them.
   void set_targets(std::vector<point3> targets, size_t rays = 1 << 16);
+  // About how many Gaussians the mixture of selection::mixture gets.
+  void set_mixture_size(size_t n);
+  size_t mixture_size() const { return mixture_ ? mixture_->size() : 0; }
   // The maps of selection::map, each for the part of an object that is in its
   // box; a point in none uses the nearest. A map is measured by rays, per_texel
   // of them through each texel, from the points given on that surface, away from
@@ -293,11 +309,14 @@ public:
   //            radiance at the targets, or more) that comes from those where
   //            light samples are rarer than BSDF samples of a matte surface
   //            that faces them: a density below 1 / pi
+  //   terms    Gaussians whose densities are added up for one: as per_ray, or those of the mixture
   struct light_report {
-    double hidden, per_ray, thin;
+    double hidden, per_ray, thin, terms;
   };
   light_report look_at_lights(size_t rays) const;
   selection selection_mode() const { return selection_; }
+  // Whether light samples are directions of their own, not those of points drawn from the lights.
+  bool own_directions() const { return selection_ == selection::map || mixture_; }
   // Picks a Gaussian for light sampling at world point x (receiver normal
   // n, or zero); pmf = P_i(x, n). Returns -1 if nothing emits.
   int select_gaussian(const point3 &x, double u, double &pmf,
@@ -377,8 +396,19 @@ private:
   // thin: as in light_report, for directions brighter than what it holds.
   double look_from_targets(size_t rays, uint64_t round, std::vector<double> *light, double *thin = nullptr) const;
   bool same_everywhere() const {
-    return selection_ == selection::power || selection_ == selection::arrival;
+    return selection_ == selection::power || selection_ == selection::arrival || selection_ == selection::mixture;
   }
+  bool one_weight_per_ray() const { return mis_unit_ == mis_unit::ray || own_directions(); }
+  // Light that arrives at the targets, less the mean, and a point it comes from (local frame), from so many rays.
+  struct arrival_point {
+    double light;
+    double at[3];
+  };
+  std::vector<arrival_point> look_for_light(size_t rays, uint64_t round) const;
+  // Splits the points into groups with the same light each, about as many as the mixture is to have Gaussians, and
+  // puts a Gaussian in the place of each.
+  void fit_mixture(std::vector<arrival_point> points);
+  void add_white(const double mean[3], const double covariance[6]); // xx xy xz yy yz zz
   // The guide of a point, and its density for the direction w (selection::map).
   const sampling::distribution1d *guide_of(const point3 &x) const;
   double guide_pdf(const point3 &x, const vec3 &w) const;
@@ -428,6 +458,8 @@ private:
   std::vector<aabb> guide_boxes_;
   std::vector<sampling::distribution1d> guides_; // guide_side_^2 texels of the equal-area octahedral map each
   int guide_side_ = 0;
+  std::shared_ptr<gaussian_field> mixture_; // selection::mixture: white Gaussians, picked with their share of the light
+  size_t mixture_size_ = 512;
   std::vector<double> g_power_;    // per Gaussian, local units
   std::vector<double> node_power_; // per node: sum over its Gaussians
   std::vector<int> parent_;        // per node (-1 for the root)

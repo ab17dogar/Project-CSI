@@ -13,6 +13,7 @@
 #include "engine/quad.h"
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -151,6 +152,7 @@ TEST(field_estimators_are_unbiased) {
     tree b;
     double compensation, threshold;
     unit u = unit::gaussian;
+    int candidates = 1;
   };
   const setting settings[] = {
       {"single", eval::single, sel::tree, tree::median, 0, 0},
@@ -172,6 +174,19 @@ TEST(field_estimators_are_unbiased) {
       {"rays, single", eval::single, sel::power, tree::cost, 1, 0, unit::ray},
       {"rays, lamps only", eval::exact, sel::power, tree::median, 0, 5, unit::ray},
       {"rays, nothing covered", eval::exact, sel::tree, tree::median, 0, 1e6, unit::ray},
+      {"resampled, power", eval::exact, sel::power, tree::median, 0, 0, unit::ray, 5},
+      {"resampled, compensated", eval::exact, sel::power, tree::cost, 1, 0, unit::ray, 8},
+      {"resampled, two", eval::exact, sel::power, tree::cost, 1, 0, unit::ray, 2},
+      {"resampled, compensated tree", eval::exact, sel::tree, tree::cost, 1, 0, unit::ray, 4},
+      {"resampled, stochastic", eval::stochastic, sel::power, tree::cost, 1, 0, unit::ray, 8},
+      {"resampled, hybrid", eval::hybrid, sel::power, tree::cost, 1, 0, unit::ray, 8},
+      {"resampled, lamps only", eval::exact, sel::power, tree::median, 0, 5, unit::ray, 8},
+      {"resampled Gaussians, power", eval::exact, sel::power, tree::median, 0, 0, unit::gaussian, 16},
+      {"resampled Gaussians, compensated", eval::exact, sel::power, tree::cost, 1, 0, unit::gaussian, 8},
+      {"resampled Gaussians, compensated tree", eval::exact, sel::tree, tree::cost, 1, 0, unit::gaussian, 3},
+      {"resampled Gaussians, stochastic", eval::stochastic, sel::power, tree::cost, 1, 0, unit::gaussian, 8},
+      {"resampled Gaussians, single", eval::single, sel::power, tree::median, 0, 0, unit::gaussian, 8},
+      {"resampled Gaussians, lamps only", eval::exact, sel::power, tree::median, 0, 5, unit::gaussian, 8},
   };
   for (const setting &c : settings) {
     f->set_evaluation(c.e);
@@ -189,6 +204,7 @@ TEST(field_estimators_are_unbiased) {
       path_tracer_settings ps;
       ps.max_depth = 1;
       ps.strategy = st;
+      ps.field_candidates = c.candidates;
       const th::estimate e = th::estimate_radiance(*w, kDown, ps, 120000);
       for (int k = 0; k < 3; ++k)
         CHECK_NEAR(e.mean[k], expected[k], 4.5 * e.std_error[k] + 3e-4 * expected[k],
@@ -207,8 +223,8 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
   const point3 x(0.1, 0, -0.1);
   const vec3 n(0, 1, 0);
   const int nt = 45, np = 90, sub = 10, samples = 400000;
-  f->set_targets({point3(0, 0.1, 0), point3(0.2, 0.3, 0)}); // for arrival only
-  for (sel s : {sel::power, sel::arrival, sel::tree, sel::map})
+  f->set_targets({point3(0, 0.1, 0), point3(0.2, 0.3, 0)}); // for arrival and mixture only
+  for (sel s : {sel::power, sel::arrival, sel::mixture, sel::tree, sel::map})
     for (double kappa : {0.0, 1.0}) {
       f->set_selection(s);
       f->set_light_coverage(kappa, 0);
@@ -390,7 +406,11 @@ TEST(field_arrival_counts_the_light_that_gets_out) {
   f->set_guides({{aabb(point3(-0.6, 0, -0.6), point3(0.6, 0, 0.6)), {point3(0, 0, 0)}, {vec3(0, 1, 0)}}}, 1 << 17, 4, nullptr);
   const th::estimate map = run(sel::map, LightStrategy::MIS, 100000);
   CHECK(map.std_error.x() < 1.2 * arrival.std_error.x(), "noise with a map " << map.std_error.x() << " against " << arrival.std_error.x());
-  for (const th::estimate &e : {power, arrival, map})
+  // Directions from a mixture fitted to where the light comes from: the pile shines evenly out to several standard
+  // deviations of its Gaussians, where samples of these hardly ever go.
+  const th::estimate mixture = run(sel::mixture, LightStrategy::MIS, 100000);
+  CHECK(mixture.std_error.x() < 0.8 * arrival.std_error.x(), "noise with a mixture " << mixture.std_error.x() << " against " << arrival.std_error.x());
+  for (const th::estimate &e : {power, arrival, map, mixture})
     CHECK_NEAR(e.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(e.std_error.x(), bsdf.std_error.x()), "the light on the floor");
   CHECK(arrival.std_error.x() * 1.2 < power.std_error.x(), "noise " << arrival.std_error.x() << " against by power " << power.std_error.x());
 }
@@ -444,7 +464,89 @@ TEST(field_ray_weights_count_lights_behind_a_surface) {
         const th::estimate whole = th::estimate_radiance(*w, kDown, ps, 300000);
         CHECK_NEAR(whole.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(whole.std_error.x(), bsdf.std_error.x()),
                    (by == sel::map ? "a map" : "one weight per ray") << " [" << th::strategy_name(st) << "]");
+        if (by == sel::map)
+          continue;
+        ps.field_candidates = 6;
+        const th::estimate picked = th::estimate_radiance(*w, kDown, ps, 300000);
+        ps.field_candidates = 1;
+        CHECK_NEAR(picked.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(picked.std_error.x(), bsdf.std_error.x()),
+                   "one of six [" << th::strategy_name(st) << "]");
+        if (e == eval::exact && st == LightStrategy::NEE)
+          CHECK(picked.std_error.x() < 0.9 * whole.std_error.x(),
+                "resampling lowers the noise: " << picked.std_error.x() << " against " << whole.std_error.x());
       }
+}
+
+// Directions from a mixture of few or many Gaussians, fitted to the light that arrives from two lamps of overlapping
+// Gaussians and a bright wall, in a field that is placed, scaled and turned.
+TEST(field_mixture_of_any_size_is_unbiased) {
+  seed_thread_rng(3, 5);
+  auto f = std::make_shared<gaussian_field>();
+  for (int i = 0; i < 300; ++i) {
+    const double side = i % 2 ? 0.7 : -0.7;
+    f->add(vec3(side + random_double(-0.08, 0.08), 1.2 + random_double(-0.05, 0.05), random_double(-0.08, 0.08)),
+           vec3(random_double(0.02, 0.05), random_double(0.004, 0.05), random_double(0.02, 0.05)), kIdentity,
+           random_double(0.05, 0.6), constant_sh(color(random_double(10, 30), 20, 10)).data(), 0);
+  }
+  for (int i = 0; i < 40; ++i)
+    f->add(vec3(random_double(-1, 1), random_double(0.2, 1.8), -1.2), vec3(0.2, 0.2, 0.01), kIdentity, 0.8, constant_sh(color(0.6, 0.6, 0.7)).data(), 0);
+  f->set_transform(vec3(0.05, 0.1, 0), 0.9, vec3(8, 25, -5));
+  f->build();
+  auto w = th::make_world(1);
+  w->objects.push_back(floor_quad(0.6));
+  w->field = f;
+  w->prepare();
+  auto object = th::make_world(1); // points all over a square to aim at
+  object->objects.push_back(std::make_shared<quad>(point3(-0.2, 0, -0.2), vec3(0, 0, 0.4), vec3(0.4, 0, 0), std::make_shared<lambertian>(color(0, 0, 0))));
+  const std::vector<point3> square = object->objectPoints(64);
+  CHECK(square.size() == 64, "points on the square: " << square.size());
+  double corners[4] = {0, 0, 0, 0};
+  for (const point3 &p : square) {
+    CHECK(std::abs(p.y()) < 1e-9 && std::abs(p.x()) <= 0.2 && std::abs(p.z()) <= 0.2, "on the square: " << p.x() << " " << p.y() << " " << p.z());
+    corners[(p.x() > 0) + 2 * (p.z() > 0)] += 1;
+  }
+  for (double c : corners)
+    CHECK(c > 5, "all over it: " << c << " of 64 in a quarter");
+  path_tracer_settings ps;
+  ps.max_depth = 1;
+  ps.strategy = LightStrategy::BSDF;
+  const th::estimate bsdf = th::estimate_radiance(*w, kDown, ps, 1000000);
+  f->set_selection(sel::mixture);
+  CHECK(f->mixture_size() == 0 && !f->own_directions(), "without targets it is power");
+  f->set_targets(square);
+  const point3 x(0, 0, 0);
+  for (double compensation : {0.0, 1.0}) {
+    f->set_light_coverage(compensation, 0);
+    for (size_t size : {size_t(1), size_t(10), size_t(500)}) {
+      f->set_mixture_size(size);
+      CHECK(f->mixture_size() * 3 >= size * 2 && f->mixture_size() * 3 <= size * 4, "about " << size << " Gaussians: " << f->mixture_size());
+      // The density of light samples over the sphere: 1 less the few that do not count.
+      double total = 0.0, before[20];
+      const int n = 200000;
+      for (int k = 0; k < n; ++k) {
+        const double z = random_double(-1, 1), a = random_double(0, 2 * PI), r = std::sqrt(1 - z * z), p = f->direction_pdf(x, vec3(r * std::cos(a), z, r * std::sin(a)));
+        total += p * 4 * PI / n;
+      }
+      CHECK_NEAR(total, 0.99, 0.05, "the integral of the density of " << size);
+      for (int k = 0; k < 20; ++k)
+        before[k] = f->direction_pdf(x, unit_vector(vec3(0.1 * k - 1, 1.2, 0)));
+      f->set_targets(square);
+      for (int k = 0; k < 20; ++k)
+        CHECK(before[k] == f->direction_pdf(x, unit_vector(vec3(0.1 * k - 1, 1.2, 0))), "the same again");
+      for (eval e : {eval::exact, eval::stochastic, eval::single})
+        for (LightStrategy st : {LightStrategy::MIS, LightStrategy::NEE}) {
+          f->set_evaluation(e);
+          ps.strategy = st;
+          const th::estimate m = th::estimate_radiance(*w, kDown, ps, 100000);
+          for (int c = 0; c < 3; ++c)
+            CHECK_NEAR(m.mean[c], bsdf.mean[c], 4.5 * std::hypot(m.std_error[c], bsdf.std_error[c]),
+                       size << " Gaussians, compensation " << compensation << " [" << th::strategy_name(st) << "]");
+        }
+      f->set_evaluation(eval::exact);
+    }
+  }
+  f->set_selection(sel::power);
+  CHECK(f->mixture_size() == 0 && !f->own_directions(), "and by power again");
 }
 
 // Coverage: selection probabilities sum to 1 over the covered Gaussians, are

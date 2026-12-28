@@ -51,6 +51,81 @@ bool shadow_ray(const hit_record &rec, const light_sample &ls, double eps,
   return true;
 }
 
+/**
+ * Resampled importance sampling (Talbot et al. 2005) of a field's light: of so
+ * many light samples one is traced, picked by what it would bring if nothing
+ * but the light it samples stood in the way: the BSDF, the brightness, and its
+ * MIS weight. With one weight per Gaussian that light is the sample's own
+ * Gaussian, which costs next to nothing to judge. With one weight per ray it
+ * is all lights on the ray, which takes the traversal that finds their
+ * density. All of the samples count in the MIS weight, here and on BSDF rays,
+ * which are weighted against `field_candidates` times the density of one.
+ * Returns the light that arrives at the surface and is scattered toward wo.
+ */
+color resampled_field_light(const hit_record &rec, const vec3 &wo, const vec3 &receiver_n,
+                            const world &scene, const path_tracer_settings &settings,
+                            double pmf, double field_from, double t_min, double eps, bool combine) {
+  const gaussian_field &field = *scene.field;
+  const material *mat = rec.mat_ptr;
+  const int M = settings.field_candidates;
+  double sum = 0.0;     // of the resampling weights
+  light_sample picked;
+  color f;              // the picked one's BSDF times cosine,
+  double scale = 0.0;   // MIS weight over target density,
+  double nearest = 0.0, farthest = 0.0; // and where the lights on its ray are
+  for (int k = 0; k < M; ++k) {
+    light_sample s;
+    const double u_select = random_double();
+    const double u[4] = {random_double(), random_double(), random_double(), random_double()};
+    if (!field.sample_emission(rec.p, receiver_n, u_select, u, s))
+      continue;
+    const color fk = mat->eval(rec, wo, s.wi) * (mat->is_phase_function() ? 1.0 : abs_dot(s.wi, rec.normal));
+    if (is_black(fk))
+      continue;
+    double reach[2] = {0.0, 0.0}, glow = 0.0, density = pmf;
+    if (s.whole_ray)
+      density *= field.direction_pdf(rec.p, s.wi, receiver_n, reach, &glow);
+    else
+      density *= s.pdf;
+    if (!(density > 0.0))
+      continue;
+    const double w = combine ? sampling::power_heuristic(M * density, mat->pdf(rec, wo, s.wi)) : 1.0;
+    const double target = (s.whole_ray ? luminance(fk) * glow : luminance(fk * s.li)) * w;
+    if (!(target > 0.0))
+      continue;
+    sum += target / density;
+    if (random_double() * sum < target / density) {
+      picked = s;
+      f = fk;
+      scale = w / target;
+      nearest = reach[0];
+      farthest = reach[1];
+    }
+  }
+  if (!(sum > 0.0))
+    return color(0, 0, 0);
+  scale *= sum / M;
+  if (picked.whole_ray) {
+    ++thread_ray_counters().shadow;
+    const ray shadow(spawn_origin(rec, picked.wi, eps), picked.wi);
+    hit_record block;
+    const double end = scene.hit(shadow, t_min, INF, block) ? block.t : INF;
+    if (!(nearest - 2.0 * eps < end))
+      return color(0, 0, 0);
+    color le;
+    field.trace_light_sample(shadow, field_from, std::min(end, farthest + 2.0 * eps), le);
+    return f * le * scale;
+  }
+  ray shadow;
+  double t_max = INF;
+  if (!(picked.dist > field_from) || !shadow_ray(rec, picked, eps, shadow, t_max))
+    return color(0, 0, 0);
+  ++thread_ray_counters().shadow;
+  if (scene.hit_any(shadow, t_min, t_max))
+    return color(0, 0, 0);
+  return f * picked.li * (scale * field.visibility(shadow, field_from, t_max, picked.field_index));
+}
+
 } // namespace
 
 ray_counters &thread_ray_counters() {
@@ -66,6 +141,7 @@ path_tracer_settings settings_from_config(const config &cfg) {
   s.field_receivers = cfg.fieldReceivers;
   s.receiver_offset = cfg.receiverOffset;
   s.receiver_clear = cfg.receiverClear;
+  s.field_candidates = cfg.fieldCandidates;
   return s;
 }
 
@@ -77,6 +153,8 @@ color trace_path(const ray &camera_ray, const world &scene,
   const bool use_light_sampling = settings.strategy != LightStrategy::BSDF;
   const bool use_bsdf_hits = settings.strategy != LightStrategy::NEE;
   const bool combine = settings.strategy == LightStrategy::MIS;
+  const bool resample = settings.field_candidates > 1 && scene.field && scene.fieldLight && !scene.fieldProxy &&
+                        !scene.field->own_directions();
 
   color L(0, 0, 0);
   color beta(1, 1, 1);
@@ -136,7 +214,8 @@ color trace_path(const ray &camera_ray, const world &scene,
       if (!specular_bounce && scene.fieldLight && (combine || !use_bsdf_hits)) {
         mis.origin = prev_p;
         mis.bsdf_pdf = prev_bsdf_pdf;
-        mis.light_pmf = lights->pmf(prev_p, prev_n, scene.fieldLight);
+        mis.light_pmf = lights->pmf(prev_p, prev_n, scene.fieldLight) *
+                        (resample ? settings.field_candidates : 1);
         mis.nee_only = !use_bsdf_hits;
         mis.normal = prev_receiver_n;
         mis.near_lights = field_from(depth - 1) > t_min;
@@ -207,7 +286,10 @@ color trace_path(const ray &camera_ray, const world &scene,
     if (lights && mat->has_smooth_lobes()) {
       double pmf = 0.0;
       const light *l = lights->sample(rec.p, rec.normal, random_double(), pmf);
-      if (l && pmf > 0.0 && (use_light_sampling || l->is_delta())) {
+      if (resample && l == scene.fieldLight && pmf > 0.0 && use_light_sampling) {
+        L += beta * resampled_field_light(rec, wo, receiver_n, scene, settings, pmf,
+                                          field_from(depth), t_min, eps, combine);
+      } else if (l && pmf > 0.0 && (use_light_sampling || l->is_delta())) {
         const double u1 = random_double();
         const double u2 = random_double();
         light_sample ls;

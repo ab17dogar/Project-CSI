@@ -39,6 +39,8 @@ public:
   // Their bounding boxes, each cut into cells^3, with points all over the part
   // of the object's surface in each. Boxes without any are left out.
   std::vector<gaussian_field::guide> objectGuides(int cells = 1) const;
+  // So many random points on the surface of each object.
+  std::vector<point3> objectPoints(size_t each) const;
 
   // Build BVH from current objects (call after scene is loaded)
   void buildBVH();

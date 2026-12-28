@@ -16,6 +16,7 @@ struct path_tracer_settings {
   double receiver_offset = 6.0;
   double receiver_clear = 0.0;
   bool skip_first_emission = false; // leave out light emitted by the first hit
+  int field_candidates = 1; // more than 1: resampled light samples of a Gaussian field, see integrator.cpp
 };
 
 /**

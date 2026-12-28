@@ -4,7 +4,7 @@
     python3 benchmarks/capture_rooms.py room_lamps
     python3 benchmarks/overlap_study.py
     python3 benchmarks/overlap_study.py --look SCENE.xml ...   # only look at the lights of any capture, on an idle machine
-    python3 benchmarks/overlap_study.py --look --name rooms_arrival SCENE.xml ...   # and save it as lights.json of that study
+    python3 benchmarks/overlap_study.py --look --name rooms_mixture SCENE.xml ...   # and save it as lights.json of that study
     python3 benchmarks/overlap_study.py --densities            # only the densities below, for lamps made before
 
 Fusion covers a lamp with discs side by side. Training piles Gaussians up in
@@ -72,17 +72,19 @@ def look_at_lights(scene, rays=1000, seed=0):
 
 
 def what_arrives(scene):
-    """The renderer's own report on these lights, from the middles of the objects:
+    """The renderer's own report on these lights, from the objects:
     hidden       how much of a light sample's Gaussian is hidden by others, on average
     thin         share of the light sampled lights send that comes from directions where light
                  samples are rarer than BSDF samples can be (density below 1 / pi)
-    aim_seconds  how long it takes to measure what arrives
-    ..._ours     the same with lights chosen by what arrives instead of by emitted power"""
+    ..._arrival  the same with lights chosen by what arrives instead of by emitted power
+    ..._ours     and with directions from the mixture fitted to the arriving light, of which
+    terms_ours   Gaussians have their densities added up for a light sample;
+    aim_seconds  how long it takes to measure the light and fit the mixture"""
     renderer, out = common.find_renderer(None), {}
-    for sampler, end in (("power", ""), ("arrival", "_ours")):
+    for sampler, end in (("power", ""), ("arrival", "_arrival"), ("mixture", "_ours")):
         r = json.loads(subprocess.run([str(x) for x in (renderer, "--scene", scene, "--quiet", "--field-report", "--field-compensation", 1, "--field-tree", "cost", "--field-mis", "ray", "--field-sampler", sampler)],
                                       check=True, capture_output=True, text=True).stdout.splitlines()[-1])
-        out |= {k + end: r[k] for k in ("hidden", "thin")}
+        out |= {k + end: r[k] for k in ("hidden", "thin", "terms") if (k, end) != ("hidden", "_ours")}
     return {**out, "aim_seconds": r["aim_seconds"]}
 
 

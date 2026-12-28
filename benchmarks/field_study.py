@@ -64,29 +64,36 @@ METHODS = {  # WHITE is replaced by the radiance that photographs clip at
     "comp_tree_single": COMP + ["--field-sampler", "tree", "--field-eval", "single"],
 }
 # By the light that arrives at the objects instead of by emitted power
-METHODS |= {new: METHODS[old] + ["--field-sampler", "arrival"] for new, old in {
-    "comp_arrival": "comp_power", "comp_arrival_ray": "comp_power_ray", "comp_arrival_ray_sto": "comp_power_ray_sto",
-    "comp_arrival_ray_hybrid": "comp_power_ray_hybrid", "mis_arrival_ray": "mis_power_ray", "emitters_arrival_ray": "emitters_ray"}.items()}
+METHODS |= {"comp_arrival": METHODS["comp_power"] + ["--field-sampler", "arrival"], "comp_arrival_ray": METHODS["comp_power_ray"] + ["--field-sampler", "arrival"]}
+# Ours: directions from a mixture fitted to where the light that arrives at the objects comes from. One weight per ray
+MIXTURE = ["--field-compensation", 1, "--field-sampler", "mixture"]
+METHODS |= {"mixture": MIXTURE, "mixture_sto": MIXTURE + STO, "mixture_hybrid": MIXTURE + ["--field-eval", "hybrid"]}
+for n in (64, 128, 256, 1024, 2048):  # Gaussians in the mixture (default 512)
+    METHODS[f"mixture_{n}"] = MIXTURE + ["--field-mixture", n]
+for n in (12, 14, 18):  # rays that look for the light (default 2^16)
+    METHODS[f"mixture_2^{n}"] = MIXTURE + ["--field-aim-rays", 2 ** n]
 # Directions from maps of the light at each object's surface, which is what path guiding learns: one map per object or eight, with
 # eight times as many rays as ours and the resolution that worked best (benchmarks/results/map_settings).
 MAP = ["--field-compensation", 1, "--field-sampler", "map", "--field-aim-rays", 2 ** 19, "--field-map-texel-rays", 64]
 METHODS |= {"map_ray": MAP, "maps_ray": MAP + ["--field-map-cells", 2]}
-# How far one table of the arriving light reaches: measured d metres away from the objects, in four directions, just above them
+# Resampling, which ReSTIR builds on: one of M light samples is traced, picked by what it would bring
+for m in ("mis_power", "emitters", "comp_power", "comp_arrival", "mis_power_ray", "comp_arrival_ray"):
+    for n in (4, 16, 64):
+        METHODS[f"{m}_M{n}"] = METHODS[m] + ["--field-candidates", n]
+# How far one mixture reaches: fitted to the light at a point d metres away from the objects, in four directions, just above them
 for d in (0.25, 0.5, 1, 1.5):
     for k, (x, z) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
-        METHODS[f"aim_{d}_{k}"] = METHODS["comp_arrival_ray"] + ["--field-aim-at", f"{d * x},1.1,{0.05 + d * z}"]
+        METHODS[f"aim_{d}_{k}"] = MIXTURE + ["--field-aim-at", f"{d * x},1.1,{0.05 + d * z}"]
 AIMS = [m for m in METHODS if m.startswith("aim_")]
-for n in (12, 14, 18):  # rays that look at the lights (default 2^16)
-    METHODS[f"arrival_2^{n}"] = METHODS["comp_arrival_ray"] + ["--field-aim-rays", 2 ** n]
 for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
     METHODS[f"kappa_{k}"] = ["--field-compensation", k, "--field-tree", "cost", "--field-sampler", "tree"]
     METHODS[f"kappa_{k}_ray"] = ["--field-compensation", k, "--field-tree", "cost"] + RAY
-    METHODS[f"kappa_{k}_arrival"] = METHODS[f"kappa_{k}_ray"] + ["--field-sampler", "arrival"]
+    METHODS[f"kappa_{k}_mixture"] = ["--field-compensation", k, "--field-sampler", "mixture"]
 # One MIS weight per Gaussian and one per ray (_ray), for every way to select. BSDF sampling also
 # with stochastic transparency, which makes it 3 to 6% better in trained captures.
-MAIN = ["bsdf", "bsdf_sto"] + [m + w for w in ("", "_ray") for m in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")] + [
-    "comp_arrival_ray", "comp_arrival_ray_sto", "comp_arrival_ray_hybrid", "map_ray", "maps_ray"]
-REFERENCE = METHODS["comp_arrival_ray"]
+MAIN = ["bsdf", "bsdf_sto", "mis_power", "mis_power_M16", "mis_tree", "emitters", "emitters_M16", "comp_power", "comp_power_M16", "comp_tree",
+        "mis_power_ray", "mis_tree_ray", "emitters_ray", "comp_power_ray", "comp_tree_ray", "comp_arrival_ray", "mixture", "mixture_sto", "mixture_hybrid", "map_ray", "maps_ray"]
+REFERENCE = METHODS["mixture"]
 
 
 def bootstrap_ratio(a, b, rng, n=10000):
