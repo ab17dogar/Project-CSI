@@ -181,17 +181,22 @@ Nobody knows what these rooms would look like with the objects, but the noise of
 \begin{figure*}[t]\centering
 \includegraphics[width=\textwidth]{real}
 \caption{Objects in captures of three real rooms. Left: a photograph of the table, and the objects in the capture, lit by it and relit around them. Right: the objects after the same time with each method.
-Numbers: relMSE on the objects. Selection by emitted power leaves bright pixels where the layers of the lamps are thin. Photographs: data set of EAG-PT~\cite{EAGPT2026}, CC BY 4.0.}
+Numbers: relMSE on the objects. Photographs: data set of EAG-PT~\cite{EAGPT2026}, CC BY 4.0.}
 \label{fig:real}
 \end{figure*}
 
 \emph{All three steps count.} With HDR photos, our method beats every other one in all three rooms. Its error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. Standard MIS is at most
 \RealStandardGainHigh{} times better than BSDF sampling and gains nothing in the lecture room, and the light hierarchy is worse in all three rooms ($\RealTreeLow$--$\RealTreeHigh\times$). Of the gain, compensation contributes $\RealCompLow$--$\RealCompHigh\times$, one weight per ray
-$\RealRayLow$--$\RealRayHigh\times$, and selection by arriving light $\RealArrivalLow$--$\RealArrivalHigh\times$.
+$\RealRayLow$--$\RealRayHigh\times$, and drawing directions from the mixture $\RealThirdLow$--$\RealThirdHigh\times$.
 
 \emph{Emitted power misleads.} In the lecture room, selection by power leaves \ThinPower\% of the light from bright directions to where light samples are rarer than BSDF samples,
-and selection by arriving light \ThinOurs\%. Without the third step our method would be only \RealPowerGainLow{} to \RealPowerGainHigh{} times better than BSDF sampling. Thresholded emitters are selected by
+and our mixture \ThinOurs\%. Without the third step our method would be only \RealPowerGainLow{} to \RealPowerGainHigh{} times better than BSDF sampling. To choose the same Gaussians by the light that arrives from them, measured with as many rays, goes part of the way
+($\RealArrivalLow$--$\RealArrivalHigh\times$). The mixture lowers the error by another $\RealMixtureLow$--$\RealMixtureHigh\times$: its samples also reach the rims of the lamps, and a ray adds up \RealTermsLow{} to \RealTermsHigh{} densities instead of
+\RealLightsLow{} to \RealLightsHigh{}. Thresholded emitters are selected by
 power as well, so a perfect mask of the lamps does not help: our error is $\RealEmittersLow$--$\RealEmittersHigh$ times theirs. Maps of the light at the objects have \RealMapLow{} to \RealMapHigh{} times our error.
+
+\emph{Resampling} divides the error of standard MIS by \RealResampledStandardLow{} to \RealResampledStandardHigh{} here, because with $16$ candidates light samples get more of the weight. But the candidates are judged by what they would bring if nothing stood in the way, and
+in these lamps the lights themselves do. Even with compensation or a perfect mask of the lamps on its side, it has at least \RealResampledBest{} times our error.
 
 \emph{Stochastic transparency} does not pay off here ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos.
 It saves about as much time, but the Gaussians on one ray differ more in brightness. Picking a single one of them raises the error per sample of BSDF sampling by \RealStochasticNoiseLow--\RealStochasticNoiseHigh\%, against \TrStochasticNoiseLow--\TrStochasticNoiseHigh\% there.

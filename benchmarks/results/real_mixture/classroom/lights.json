@@ -1,0 +1,16 @@
+{
+  "complete-hdr": {
+    "per_ray": 92.987,
+    "lit": 51056,
+    "gaussians": 325029,
+    "hidden": 0.928301,
+    "thin": 0.0178894,
+    "terms": 75.9785,
+    "hidden_arrival": 0.713333,
+    "thin_arrival": 0.00194281,
+    "terms_arrival": 73.593,
+    "thin_ours": 0.00207799,
+    "terms_ours": 27.7974,
+    "aim_seconds": 1.25746
+  }
+}

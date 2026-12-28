@@ -599,11 +599,15 @@ def study_numbers():
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
         for name, a, b, some in (("RealOrdinary", ours, "bsdf", ordinary), ("MixtureRealOrdinary", ours, POWER, ordinary), ("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
-                                 ("RealArrival", ARRIVAL, POWER, bright), ("RealMixture", ours, ARRIVAL, bright), ("RealResampled", ours, "mis_power_M16", bright), ("RealResampledGain", "mis_power_M16", "bsdf", bright), ("RealResampledEmitters", ours, "emitters_M16", bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
+                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealMixture", ours, ARRIVAL, bright), ("RealResampled", ours, "mis_power_M16", bright), ("RealResampledGain", "mis_power_M16", "bsdf", bright), ("RealResampledEmitters", ours, "emitters_M16", bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
                                  ("RealStochastic", ours + "_sto", ours, bright)):
             v = [compare(real, s, a, b)[0] for s in some if (*s, a) in real and (*s, b) in real]
             if v:
                 out |= {name + "Low": two(min(v)), name + "High": two(max(v))}
+        if (*bright[0], "mis_power_M16") in real:
+            v = gain("mis_power_M16", "mis_power", bright)
+            out |= {"RealResampledStandardLow": times(min(v)), "RealResampledStandardHigh": times(max(v)),
+                    "RealResampledBest": times(min(gain(ours, m, bright)[i] for m in ("mis_power_M16", "emitters_M16", "comp_power_M16") for i in range(len(bright))))}
         won += [compare(real, s, ours, "bsdf")[2] < 1 for s in scenes]
         count = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(scenes)]
         info = [json.loads(f.read_text()) for f in sorted((RESULTS / "real_mixture").glob("*/captures.json"))]
@@ -616,7 +620,10 @@ def study_numbers():
                     "RealLightLow": f"{min(d['light'] for d in used):.2f}", "RealLightHigh": f"{max(d['light'] for d in used):.2f}"}
         lights = [v for (_, c), v in trained_lights("real_mixture").items() if c == "complete-hdr"]
         out |= {"HiddenPower": f"{100 * max(d['hidden'] for d in lights):.0f}", "HiddenPowerLow": f"{100 * min(d['hidden'] for d in lights):.0f}",
-                "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.0f}"}
+                "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.1f}",
+                "RealLightsLow": f"{min(d['per_ray'] for d in lights):.0f}", "RealLightsHigh": f"{max(d['per_ray'] for d in lights):.0f}"}
+        if all("terms_ours" in d for d in lights):
+            out |= {"RealTermsLow": f"{min(d['terms_ours'] for d in lights):.0f}", "RealTermsHigh": f"{max(d['terms_ours'] for d in lights):.0f}"}
         if terms := [v["terms_ours"] for group in (lights, trained_lights().values(), lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
             out |= {"TermsLow": f"{min(terms):.0f}", "TermsHigh": f"{max(terms):.0f}"}
     out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
