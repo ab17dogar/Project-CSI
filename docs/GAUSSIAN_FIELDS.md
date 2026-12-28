@@ -404,7 +404,7 @@ relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired s
 | MIS, directions from eight maps per object | 0.28 | 0.35 | 0.17 |
 
 - Ours has the lowest error in all three rooms, below that of every other row with a 95% interval, and 5.1 to 14.8 times less than BSDF sampling. Plain MIS gains at most 1.4 times.
-- The rays that measure the arriving light take 0.8 to 2.4 s before the rendering and are not part of the 10 s. If they were, ours would still be ahead of all others, by a fifth or more.
+- The rays that measure the arriving light take 0.8 to 2.4 s before the rendering and are not part of the 10 s. If they were, ours would still have 19 to 31% less error than the best of the others.
 - Stochastic rays do not pay off here. They save about as much time as in the captures above, but the Gaussians on one ray differ more in brightness: one sample of BSDF
   sampling gets 33 to 72% noisier, against 1 to 7% there.
 
