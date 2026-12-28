@@ -169,7 +169,7 @@ def noise(room, args):
     """As noise_study in trained_rooms.py."""
     files = scenes(room, args)
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *map(str, files), "--white", "1", "--time", str(args.time), "--seeds", str(args.seeds),
-                    "--ref-time", str(args.ref_time), "--name", f"{args.name}/{room}"], check=True)
+                    "--ref-time", str(args.ref_time), "--name", f"{args.name}/{room}", f"--extra=--threads {args.threads}"], check=True)
     from overlap_study import look_at_lights, what_arrives
     lights = {f.parent.name: {**look_at_lights(f), **what_arrives(f)} for f in files}
     (common.RESULTS_DIR / args.name / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")

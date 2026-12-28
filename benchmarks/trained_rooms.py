@@ -250,7 +250,7 @@ def noise_study(room, args):
             xml.write_text(scene_xml(OBJECT_MATERIALS, f'<GaussianField file="point_cloud.ply" transfer="{transfer}"/>' + OBJECTS))
             scenes.append(str(xml))
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "10", "--seeds", "10",
-                    "--ref-time", "600", "--name", f"{args.folder}_mixture/{room}"], check=True)
+                    "--ref-time", "600", "--name", f"{args.folder}_mixture/{room}", f"--extra=--threads {args.threads}"], check=True)
     from overlap_study import look_at_lights, what_arrives
     lights = {Path(x).parent.name: {**look_at_lights(x), **what_arrives(x)} for x in scenes}
     print(f"{room}: light samples: {lights}", flush=True)
