@@ -188,6 +188,7 @@ and selection by arriving light \ThinOurs\%. Without the third step our method w
 power as well, so a perfect mask of the lamps does not help: our error is $\RealEmittersLow$--$\RealEmittersHigh$ times theirs. Maps of the light at the objects have \RealMapLow{} to \RealMapHigh{} times our error.
 
 \emph{Stochastic transparency} does not pay off here ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos.
+It saves about as much time, but the Gaussians on one ray differ more in brightness. Picking a single one of them raises the error per sample of BSDF sampling by \RealStochasticNoiseLow--\RealStochasticNoiseHigh\%, against \TrStochasticNoiseLow--\TrStochasticNoiseHigh\% there.
 
 \subsection{Where insertion error comes from}
 

@@ -494,8 +494,12 @@ def study_numbers():
 
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}
-    _, trained = trained_rows("trained_arrival")
+    rows, trained = trained_rows("trained_arrival")
+    # How much noisier one sample of BSDF sampling is with stochastic transparency, in percent
+    noisier = lambda rows, some: [100 * float(rows[(*s, "bsdf_sto")]["per_sample"]) - 100 for s in some]
     scenes = list(dict.fromkeys(k[:2] for k in trained))
+    v = noisier(rows, scenes)
+    out |= {"TrStochasticNoiseLow": f"{min(v):.0f}", "TrStochasticNoiseHigh": f"{max(v):.0f}"}
     bright, ordinary = [s for s in scenes if s[1] == "complete-hdr" and s[0] != "room_glow"], [s for s in scenes if s[1] != "complete-hdr"]
     per_ray = {s: v["per_ray"] for s, v in trained_lights().items()}
     for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", POWER, "comp_power", bright),
@@ -514,10 +518,12 @@ def study_numbers():
     won = [compare(seed_errors(), (s,), ours, "bsdf")[2] < 1 for s in hdr + ldr] + [compare(trained, s, ours, "bsdf")[2] < 1 for s in scenes]
 
     # Real rooms
-    _, real = trained_rows("real_rays")
+    rows, real = trained_rows("real_rays")
     scenes = list(dict.fromkeys(k[:2] for k in real))
     if scenes:
         bright, ordinary = [s for s in scenes if s[1] == "complete-hdr"], [s for s in scenes if s[1] != "complete-hdr"]
+        v = noisier(rows, bright)
+        out |= {"RealStochasticNoiseLow": f"{min(v):.0f}", "RealStochasticNoiseHigh": f"{max(v):.0f}"}
         gain = lambda a, b, where: [1 / compare(real, s, a, b)[0] for s in where]
         for name, v in (("RealGain", gain(ours, "bsdf", bright)), ("ArrivalRealGain", gain(ours, POWER, bright)), ("RealPowerGain", gain(POWER, "bsdf", bright)), ("RealStandardGain", gain("mis_power", "bsdf", bright)),
                         ("RealEmittersGain", gain("emitters_ray", "bsdf", bright)), ("RealMap", [1 / x for x in gain("map_ray", ours, bright)] if (*bright[0], "map_ray") in real else [0])):
@@ -543,6 +549,25 @@ def study_numbers():
         out |= {"HiddenPower": f"{100 * max(d['hidden'] for d in lights):.0f}", "HiddenPowerLow": f"{100 * min(d['hidden'] for d in lights):.0f}",
                 "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.0f}"}
     out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
+
+    # The arriving light measured beside the objects instead of at them: the error relative to the table of the objects, over the
+    # four directions and all captures of the study
+    if folders := sorted(f.parent for f in (RESULTS / "reach").glob("*/runs.csv") if f.with_name("table.csv").is_file()):
+        beside, power = defaultdict(list), []
+        for f in folders:
+            seeds = defaultdict(dict)
+            for r in csv.DictReader(open(f / "runs.csv")):
+                seeds[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
+            mean = {k: np.mean(list(v.values())) for k, v in seeds.items()}
+            for s in dict.fromkeys(k[0] for k in mean):
+                power.append(mean[s, POWER] / mean[s, OURS])
+                for (scene, m), e in mean.items():
+                    if scene == s and m.startswith("aim_"):
+                        beside[float(m.split("_")[1])].append((e / mean[s, OURS], e / mean[s, POWER]))
+        out |= {"ReachCaptures": len(power), "ReachPower": f"{100 * gmean(power) - 100:.0f}"}
+        for d, name in ((0.25, "Quarter"), (0.5, "Half"), (1.0, "One"), (1.5, "More")):
+            out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),
+                    "Reach" + name + "Better": sum(b < 1 for _, b in beside[d]), "ReachCases": len(beside[d])}
 
     # The protocol, and what measuring the arriving light would cost if it were part of the time. The error falls with one over the time.
     aims = {}

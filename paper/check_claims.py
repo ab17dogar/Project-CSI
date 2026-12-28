@@ -146,6 +146,10 @@ for a, b, step in ((POWER, "mis_power_ray", "compensation"), (POWER, "comp_power
 for a, b in (("bsdf_sto", "bsdf"), (OURS + "_sto", OURS), (OURS + "_hybrid", OURS)):
     v = versus(a, b, rooms, real)
     claim(f"stochastic transparency raises the error of {b} in all three ({a})", len(where(v, above)) == 3, show(v))
+samples = {**{("rendered", *s): float(r["spp"]) / float(m.trained_rows("trained_arrival")[0][(*s, "bsdf")]["spp"]) for (*s, a), r in m.trained_rows("trained_arrival")[0].items() if a == "bsdf_sto"},
+           **{("real", *s): float(r["spp"]) / float(table[(*s, "bsdf")]["spp"]) for (*s, a), r in table.items() if a == "bsdf_sto"}}
+claim("it saves about as much time as in captures from rendered photos (BSDF sampling: 3 to 14% more samples in all)", all(1.02 < x < 1.15 for x in samples.values()),
+      {k: [round(f(x for s, x in samples.items() if s[0] == k), 2) for f in (min, max)] for k in ("rendered", "real")})
 seconds, aim = m.setup("real_rays")["time"], {s: x["aim_seconds"] for s, x in m.trained_lights("real_rays").items() if s in rooms}
 v = {s: float(table[(*s, OURS)]["ratio"]) * seconds / (seconds - aim[s]) / min(float(r["ratio"]) for k, r in table.items() if k[:2] == s and not k[2].startswith(OURS)) for s in rooms}
 claim("measuring the arriving light, if it were part of the time, would leave ours ahead of all others in all three", all(x < 1 for x in v.values()), {s[0]: round(x, 2) for s, x in v.items()})
