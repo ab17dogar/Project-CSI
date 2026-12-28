@@ -8,8 +8,8 @@ more than it gains. Efficiency-aware MIS~\cite{Grittmann2022}, which chooses sam
 each capture. Our renderer
 runs on a CPU, and the relative cost of probabilities, sorting and shadow rays differs on a GPU.
 Emitter thresholding stands in for published systems that also reconstruct
-emitters; we compare sampling strategies, not those systems. We do not compare with path guiding~\cite{Mueller2017} either, which
-learns from its samples where light comes from, while we read it from the capture, nor with resampling~\cite{Bitterli2020}, whose candidates could be drawn from our density.
+emitters, and maps measured in advance for path guiding~\cite{Mueller2017}, which learns them while it renders; we compare sampling strategies, not those systems. We do not
+compare with resampling~\cite{Bitterli2020}, whose candidates could be drawn from our density.
 
 \paragraph*{Conclusion.}
 When everything emits, deciding what \emph{not} to sample as a light matters more than

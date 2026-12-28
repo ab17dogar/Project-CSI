@@ -68,6 +68,13 @@ only a bright patch of ceiling (\emph{Uplighter}), it is about a third ($\Emitte
 $\EmittersClippedUplighter\times$), because the patch is not a lamp. Compensation decides from the radiance alone and needs
 neither a mask nor a threshold.
 
+\emph{Maps of the light} do not need to know where lights are. Path guiding~\cite{Mueller2017} learns for each region of a scene from which directions light comes, and our own
+table (Sec.~\ref{sec:arrival}) could be stored by direction as well. We give such maps ideal conditions: one for each object, measured in advance from points all over its surface with eight times as many
+rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. A light sample is a direction drawn from the map and collects all light along it, which needs no sum of densities and leaves time for more
+samples. With large sources this comes close to our method or even passes it: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter} and \MapGlow{} times in \emph{Glow}. With small ones it does not, with \MapPanels{} times our error in \emph{Panels}
+and \MapLamps{} times in \emph{Lamps}: seen from the two sides of an object of $40$\,cm a lamp lies in different directions, and a map has to spread it over all of them. Eight maps per object
+from the same number of rays do not solve this ($\MapsLow$--$\MapsHigh$ times the error of one), because each is noisier. The Gaussians need no such compromise, because they are where the light is.
+
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
 BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfter$ over the four rooms that we clip. Light sampling and high dynamic
 range capture belong together.

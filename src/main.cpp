@@ -144,6 +144,7 @@ int main(int argc, char **argv) {
   double fieldCompensation = 0.0, fieldNeeThreshold = 0.0, fieldThreshold = 1.0;
   double receiverOffset = -1.0, receiverClear = 0.0;
   int fieldPoints = 0, fieldAimRays = 1 << 16, fieldMapCells = 1, fieldMapTexelRays = 64;
+  std::vector<point3> fieldAimAt;
   bool fieldReceivers = false, fieldReport = false;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
@@ -244,6 +245,13 @@ int main(int argc, char **argv) {
       fieldReport = true;
     } else if (a == "--field-aim-rays" && i + 1 < argc) {
       fieldAimRays = atoi(argv[++i]);
+    } else if (a == "--field-aim-at" && i + 1 < argc) {
+      vec3 p;
+      if (!ParseVec3(argv[++i], p)) {
+        cerr << "--field-aim-at expects X,Y,Z" << endl;
+        return 4;
+      }
+      fieldAimAt.push_back(p);
     } else if (a == "--field-map-cells" && i + 1 < argc) {
       fieldMapCells = std::max(1, atoi(argv[++i]));
     } else if (a == "--field-map-texel-rays" && i + 1 < argc) {
@@ -336,7 +344,8 @@ int main(int argc, char **argv) {
           << "                     come from all Gaussians within D)\n"
           << "  --field-sampler S  Gaussian light selection: power, arrival (by the\n"
           << "                     light that arrives at the objects, measured by\n"
-          << "                     --field-aim-rays N rays from them), map (directions\n"
+          << "                     --field-aim-rays N rays from them, or from the\n"
+          << "                     points --field-aim-at X,Y,Z), map (directions\n"
           << "                     from a map of that light per object, or per\n"
           << "                     1/C^3 of its box: --field-map-cells C, with\n"
           << "                     --field-map-texel-rays N through each texel), tree,\n"
@@ -453,7 +462,7 @@ int main(int argc, char **argv) {
       f.set_mis_unit(gaussian_field::mis_unit::ray);
     const auto start = std::chrono::steady_clock::now();
     if (f.selection_mode() == gaussian_field::selection::arrival || fieldReport)
-      f.set_targets(pworld->objectCenters(), static_cast<size_t>(std::max(1, fieldAimRays)));
+      f.set_targets(fieldAimAt.empty() ? pworld->objectCenters() : fieldAimAt, static_cast<size_t>(std::max(1, fieldAimRays)));
     if (f.selection_mode() == gaussian_field::selection::map)
       f.set_guides(pworld->objectGuides(fieldMapCells), static_cast<size_t>(std::max(1, fieldAimRays)), fieldMapTexelRays, [&](const ray &r) { return pworld->hit_any(r, 0.0, INF); });
     if (fieldReport) {

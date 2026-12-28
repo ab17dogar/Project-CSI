@@ -419,6 +419,23 @@ Every interval contains 1.
 `--field-nee-threshold` with full MIS stands for GraftRay's emitter sampling, given a
 perfect lamp mask.
 
+`--field-sampler map` stands for path guiding, which learns for each region of a scene from which directions light comes. Here one
+map per object is measured in advance (`--field-aim-rays N` rays from points all over the object, `--field-map-texel-rays` of them through each texel), less its mean as in
+MIS compensation. A light sample is a direction drawn from the map, and brings back all light along it; its density is a table lookup.
+`--field-map-cells C` cuts each object's bounding box into C^3 parts with a map of their own. Ours has the advantage that lights are where they are: small lamps near
+an object of 40 cm lie in different directions from its two sides, and a map has to spread them over all of these. First comparison (relMSE
+relative to BSDF sampling at equal time, 3 s on 4 cores, 4 seeds, `benchmarks/results/map_settings`):
+
+| Method | rays | `lamps`, fused | `window`, fused |
+|---|---:|---:|---:|
+| **by arriving light (ours)** | 65,000 | **0.009** | **0.096** |
+| one map per object, 4 / 16 / 64 rays per texel | 65,000 | 0.35 / 0.55 / 0.33 | 0.24 / 0.13 / 0.16 |
+| one map per object, 16 / 64 rays per texel | 524,000 | 0.29 / 0.064 | 0.11 / 0.11 |
+| eight maps per object, 16 / 64 rays per texel | 524,000 | 0.16 / 0.11 | 0.12 / 0.16 |
+| 64 parts per object, 16 / 64 rays per texel | 4,190,000 | 0.10 / 0.08 | 0.14 / 0.16 |
+
+The studies use the third line with 64 rays per texel (`map_ray` in `field_study.py`) and the fourth (`maps_ray`).
+
 ## Relighting the capture (stage 5b)
 
 `--field-receivers` renders what captured surfaces *receive*: the first Gaussian a
@@ -435,7 +452,9 @@ shortest axis of all Gaussians within D taken together, there 5 and 9 degrees of
 the predicted change in the trained `lamps` from 0.153 to 0.112, where the fused capture has 0.111
 (0.102 without it). Features thinner than D, such as the side of the table top, get the direction of
 their surroundings.
-`benchmarks/insertion_study.py` does this and scores it against path-traced truth. The truth of `uplight` needs
+The two renders must choose lights in the same way, or their noise does not cancel. In real rooms power misleads here too:
+with `--field-sampler arrival` and the middles of the objects given in both renders (`--field-aim-at X,Y,Z`, once for each), the noise on the table in front of them is half as high in the lecture room.
+`benchmarks/insertion_study.py` does this by power and scores it against path-traced truth. The truth of `uplight` needs
 `--truth-time 1200`: where noise exceeds the threshold of 5%, it passes for an effect of the objects.
 Glossy captured surfaces are treated as diffuse, and the object does not see its own
 shadow on the capture.
@@ -472,10 +491,11 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 |---|---|
 | `field_stochastic_hits_follow_compositing_weights` | stochastic transparency stops at Gaussian i with probability T_i alpha_i; exclusion |
 | `field_estimators_are_unbiased` | 19 combinations of evaluation, selection, tree build, compensation, threshold and unit of the MIS weights, under each strategy, against quadrature |
-| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light and by the tree, with and without compensation |
+| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light, by the tree, and directions from a map, with and without compensation |
 | `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians cut by a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
-| `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power |
-| `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight |
+| `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power, and no more than with a map of the light at that very point |
+| `field_arrival_looks_from_every_object` | two objects on either side of a dark wall with a lamp each: both lamps get half of the light samples |
+| `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight; the same with directions from maps |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
 | `field_receivers_measure_irradiance` | closed-form irradiance of a captured floor, and its shadow |

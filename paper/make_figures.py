@@ -445,6 +445,11 @@ def study_numbers():
     span("Stochastic", f"{ours}_sto", ours)
     span("Hybrid", f"{ours}_hybrid", ours)
     span("StochasticBsdf", "bsdf_sto", "bsdf")
+    # Maps of the light at the objects, against ours
+    if (lamps, "map_ray") in seeds:
+        out |= {"Map" + ROOMS[s.split("/")[0]]: times(ratio(s, "map_ray", ours)) for s in hdr}
+        span("MapClipped", "map_ray", ours, ldr)
+        span("Maps", "maps_ray", "map_ray")
     other = seed_errors(OTHER_MACHINE)
     out["RepeatedMax"] = f"{100 * max(abs(ratio(s, POWER) / compare(other, (s,), POWER, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
     out["StochasticSamples"] = f"{100 * gmean([float(rows[s, ours + '_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
@@ -494,7 +499,7 @@ def study_numbers():
         bright, ordinary = [s for s in scenes if s[1] == "complete-hdr"], [s for s in scenes if s[1] != "complete-hdr"]
         gain = lambda a, b, where: [1 / compare(real, s, a, b)[0] for s in where]
         for name, v in (("RealGain", gain(ours, "bsdf", bright)), ("ArrivalRealGain", gain(ours, POWER, bright)), ("RealPowerGain", gain(POWER, "bsdf", bright)), ("RealStandardGain", gain("mis_power", "bsdf", bright)),
-                        ("RealEmittersGain", gain("emitters_ray", "bsdf", bright))):
+                        ("RealEmittersGain", gain("emitters_ray", "bsdf", bright)), ("RealMap", [1 / x for x in gain("map_ray", ours, bright)] if (*bright[0], "map_ray") in real else [0])):
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
         for name, a, b in (("RealOrdinary", ours, "bsdf"), ("ArrivalRealOrdinary", ours, POWER)):

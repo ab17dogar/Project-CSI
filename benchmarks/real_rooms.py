@@ -175,21 +175,23 @@ def noise(room, args):
 
 def pictures(room, args):
     """Pictures to look at: nobody knows what these rooms look like with the objects."""
-    from capture_rooms import read_pfm
+    from capture_rooms import OBJECT_MIDDLES, read_pfm
     from insertion_study import LUM, OURS
+    # The light on the capture is wanted with and without the objects, with the same choice of lights: measured where they stand.
+    ours = [*OURS, "--field-sampler", "arrival", *(x for p in OBJECT_MIDDLES for x in ("--field-aim-at", ",".join(map(str, p))))]
     name, renderer = args.captures[0], common.find_renderer(None)
     (scene,), out = scenes(room, argparse.Namespace(captures=[name], folder=args.folder)), common.RESULTS_DIR / args.name / room
     out.mkdir(parents=True, exist_ok=True)
     pfm = scene.with_name("picture.pfm")
 
     def render(file, *more):
-        subprocess.run([str(x) for x in (renderer, "--scene", file, "--width", 400, "--no-denoise", "--quiet", "--out", pfm.with_suffix(".png"), "--pfm", pfm, *OURS, *more)], check=True, capture_output=True)
+        subprocess.run([str(x) for x in (renderer, "--scene", file, "--width", 400, "--no-denoise", "--quiet", "--out", pfm.with_suffix(".png"), "--pfm", pfm, *ours, *more)], check=True, capture_output=True)
         return read_pfm(pfm)
 
-    image = render(scene, "--time-budget", 240, "--no-flip")
+    image = render(scene, "--samples", args.picture_samples)
     render(scene, "--samples", 1, "--geometry-out", pfm.with_name("picture"))
     objects = read_pfm(pfm.with_name("picture_depth.pfm"))[..., 0] > 0
-    light = lambda file: np.median([render(file, "--samples", 24, "--seed", 100 + k, "--field-receivers", "--receiver-clear", 0.1) @ LUM for k in range(5)], 0)
+    light = lambda file: np.median([render(file, "--samples", args.picture_samples // 16, "--seed", 100 + k, "--field-receivers", "--receiver-clear", 0.1) @ LUM for k in range(5)], 0)
     e1, e0 = light(scene), light(scene.with_name(f"{scene.stem}_empty.xml"))
     floor = max(0.02 * float(np.median(e0)), 1e-6)
     relit = np.where(objects[..., None], image, image * ((e1 + floor) / (e0 + floor))[..., None])
@@ -202,7 +204,7 @@ def pictures(room, args):
         im.crop((left, top, left + w, top + h)).resize((400, 300), Image.LANCZOS).save(out / "photo.png", optimize=True)
     for label, x in (("objects", image), ("relit", relit)):
         Image.fromarray((255 * srgb(np.clip(x * exposure, 0, 1)) + 0.5).astype(np.uint8)).save(out / f"{label}.png", optimize=True)
-    subprocess.run([sys.executable, str(Path(__file__).with_name("noise_images.py")), str(scene), "--white", "1", "--ref-time", "240"], check=True)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("noise_images.py")), str(scene), "--white", "1", "--time", str(args.time), "--ref-time", "600"], check=True)
 
 
 def against_photos(room, name, folder, block=3):
@@ -271,6 +273,7 @@ def main():
     ap.add_argument("--time", type=float, default=10, help="seconds per render of the noise study")
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--ref-time", type=float, default=600)
+    ap.add_argument("--picture-samples", type=int, default=384, help="per pixel, for the picture of the objects; a 16th of it for each of the ten of the received light")
     ap.add_argument("--name", default="real_rays")
     args = ap.parse_args()
     args.folder = "trained"

@@ -136,7 +136,8 @@ An inserted object must also change the capture. Differential
 rendering~\cite{Debevec1998} adds the change that the object causes between two renders. Like others~\cite{GraftRay2026,LightHarmony3D2026} we multiply by it
 instead, as a ratio, but we need neither a proxy mesh nor estimated materials: we
 treat the first Gaussian a camera ray stops at as a white diffuse receiver, and estimate the light it receives with and
-without the objects, $E_1$ and $E_0$, with selection by power because these receivers are everywhere. A trained surface is several layers thick, and one by one its Gaussians face in almost any direction. The receiver's normal is
+without the objects, $E_1$ and $E_0$, with the same choice of lights. Because these receivers are everywhere, we select by power; in the real rooms, where power misleads, by what arrives at the objects, near
+which the light changes. A trained surface is several layers thick, and one by one its Gaussians face in almost any direction. The receiver's normal is
 therefore the shortest axis of all Gaussians within $10$\,cm taken together, and the capture does not block its light within that distance; the objects block it at any distance. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
 meet the object cancel, and each is the median over five independent renders, which

@@ -153,6 +153,7 @@ OBJECT_MATERIALS = """<PBR name="ins_plastic"><Color r="0.75" g="0.75" b="0.72"/
 OBJECTS = "\n".join([sphere((-0.36, 0.95, 0.05), 0.2, "ins_plastic"), sphere((0.38, 0.93, -0.08), 0.18, "ins_metal"),
                      box((-0.09, 0.75, 0.05), (0.15, 0.99, 0.29), "ins_clay")])
 OBJECT_CENTER = (0.0, 0.92, 0.05)
+OBJECT_MIDDLES = [(-0.36, 0.95, 0.05), (0.38, 0.93, -0.08), (0.03, 0.87, 0.17)]
 
 
 def scene_xml(materials, objects, width=160, depth=8):
