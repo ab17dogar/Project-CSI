@@ -176,9 +176,15 @@ Numbers: relMSE on the objects. Selection by emitted power leaves bright pixels 
 \label{fig:real}
 \end{figure*}
 
+\emph{All three steps count.} With HDR photos, the error of our method is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. Standard MIS is at most
+\RealStandardGainHigh{} times better than BSDF sampling and gains nothing in the lecture room, and the light hierarchy is worse in all three rooms ($\RealTreeLow$--$\RealTreeHigh\times$). Of the gain, compensation contributes $\RealCompLow$--$\RealCompHigh\times$, one weight per ray
+$\RealRayLow$--$\RealRayHigh\times$, and selection by arriving light $\RealArrivalLow$--$\RealArrivalHigh\times$.
+
 \emph{Emitted power misleads.} In the lecture room, selection by power leaves \ThinPower\% of the light from bright directions to where light samples are rarer than BSDF samples,
-and selection by arriving light \ThinOurs\%. With HDR photos, the error of our method is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, that of the same
-method with selection by power only \RealPowerGainLow{} to \RealPowerGainHigh{} times.
+and selection by arriving light \ThinOurs\%. Without the third step our method would be only \RealPowerGainLow{} to \RealPowerGainHigh{} times better than BSDF sampling. Thresholded emitters are selected by
+power as well, so a perfect mask of the lamps does not help: our error is $\RealEmittersLow$--$\RealEmittersHigh$ times theirs. Maps of the light at the objects have \RealMapLow{} to \RealMapHigh{} times our error.
+
+\emph{Stochastic transparency} does not pay off here ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos.
 
 \subsection{Where insertion error comes from}
 

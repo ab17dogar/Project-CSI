@@ -71,6 +71,11 @@ METHODS |= {new: METHODS[old] + ["--field-sampler", "arrival"] for new, old in {
 # eight times as many rays as ours and the resolution that worked best (benchmarks/results/map_settings).
 MAP = ["--field-compensation", 1, "--field-sampler", "map", "--field-aim-rays", 2 ** 19, "--field-map-texel-rays", 64]
 METHODS |= {"map_ray": MAP, "maps_ray": MAP + ["--field-map-cells", 2]}
+# How far one table of the arriving light reaches: measured d metres away from the objects, in four directions, just above them
+for d in (0.25, 0.5, 1, 1.5):
+    for k, (x, z) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
+        METHODS[f"aim_{d}_{k}"] = METHODS["comp_arrival_ray"] + ["--field-aim-at", f"{d * x},1.1,{0.05 + d * z}"]
+AIMS = [m for m in METHODS if m.startswith("aim_")]
 for n in (12, 14, 18):  # rays that look at the lights (default 2^16)
     METHODS[f"arrival_2^{n}"] = METHODS["comp_arrival_ray"] + ["--field-aim-rays", 2 ** n]
 for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa

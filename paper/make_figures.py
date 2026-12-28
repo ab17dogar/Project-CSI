@@ -502,8 +502,10 @@ def study_numbers():
                         ("RealEmittersGain", gain("emitters_ray", "bsdf", bright)), ("RealMap", [1 / x for x in gain("map_ray", ours, bright)] if (*bright[0], "map_ray") in real else [0])):
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
-        for name, a, b in (("RealOrdinary", ours, "bsdf"), ("ArrivalRealOrdinary", ours, POWER)):
-            v = [compare(real, s, a, b)[0] for s in ordinary]
+        for name, a, b, some in (("RealOrdinary", ours, "bsdf", ordinary), ("ArrivalRealOrdinary", ours, POWER, ordinary), ("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
+                                 ("RealArrival", ours, POWER, bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
+                                 ("RealStochastic", ours + "_sto", ours, bright)):
+            v = [compare(real, s, a, b)[0] for s in some]
             if v:
                 out |= {name + "Low": two(min(v)), name + "High": two(max(v))}
         won += [compare(real, s, ours, "bsdf")[2] < 1 for s in scenes]
@@ -524,17 +526,22 @@ def study_numbers():
 
 
 def poster_table(trained):
-    """For the poster abstract: the HDR captures, fused and trained, and one method of each kind."""
-    fused = sampling_rows()
-    cells = [(room, name, (lambda m, room=room: fused.get((f"{room}/hdr", m))) if kind == "fused" else (lambda m, room=room: trained.get((room, "complete-hdr", m))))
-             for kind in ("fused", "trained") for room, name in ROOMS.items() if kind == "fused" or (room, "complete-hdr", "bsdf") in trained]
-    methods = {"bsdf": "BSDF sampling", "mis_power": "selection by power", "mis_tree": "light tree", "emitters_ray": "lamps by threshold", OURS: r"\textbf{ours}"}
-    best = [min(float(row(m)["ratio"]) for m in methods) for *_, row in cells]
+    """For the poster abstract: the HDR captures, fused, trained and real, and one method of each kind."""
+    fused, real = sampling_rows(), trained_rows("real_rays")[0]
+    groups = [("Idealized captures", [(name, {m: fused[f"{room}/hdr", m] for m in {k[1] for k in fused} if (f"{room}/hdr", m) in fused}) for room, name in ROOMS.items()])]
+    for title, rows, names in (("Trained from rendered photos", trained, ROOMS), ("Trained from photographs", real, REAL)):
+        groups.append((title, [(name.removesuffix(" room"), {k[2]: v for k, v in rows.items() if k[:2] == (room, "complete-hdr")}) for room, name in names.items() if (room, "complete-hdr", "bsdf") in rows]))
+    groups = [g for g in groups if g[1]]
+    cells = [c for _, cs in groups for c in cs]
+    methods = {"bsdf": "BSDF sampling", "mis_power": "selection by power", "mis_tree": "light tree", "emitters_ray": "lamps by threshold", "map_ray": "maps at the objects", POWER: "ours, by power", OURS: r"\textbf{ours}"}
+    methods = {m: name for m, name in methods.items() if all(m in row for _, row in cells)}
+    best = [min(float(row[m]["ratio"]) for m in methods) for _, row in cells]
+    ends = np.cumsum([len(cs) for _, cs in groups]) + 1
     lines = [r"\begin{tabular}{@{}l" + "r" * len(cells) + "@{}}", r"\toprule",
-             rf" & \multicolumn{{{len(ROOMS)}}}{{c}}{{Idealized captures}} & \multicolumn{{{len(cells) - len(ROOMS)}}}{{c}}{{Captures trained by 3DGS}} \\",
-             rf"\cmidrule(lr){{2-{len(ROOMS) + 1}}}\cmidrule(lr){{{len(ROOMS) + 2}-{len(cells) + 1}}}", " & " + " & ".join(name for _, name, _ in cells) + r" \\", r"\midrule"]
+             " & " + " & ".join(rf"\multicolumn{{{len(cs)}}}{{c}}{{{title}}}" for title, cs in groups) + r" \\",
+             "".join(rf"\cmidrule(lr){{{e - len(cs) + 1}-{e}}}" for e, (_, cs) in zip(ends, groups)), " & " + " & ".join(name for name, _ in cells) + r" \\", r"\midrule"]
     for m, name in methods.items():
-        lines.append(name + " & " + " & ".join((r"\textbf{%s}" if float(row(m)["lo"]) <= b else "%s") % number(float(row(m)["ratio"])) for (*_, row), b in zip(cells, best)) + r" \\")
+        lines.append(name + " & " + " & ".join((r"\textbf{%s}" if float(row[m]["lo"]) <= b else "%s") % number(float(row[m]["ratio"])) for (_, row), b in zip(cells, best)) + r" \\")
     (TAB / "poster.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
