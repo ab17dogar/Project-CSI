@@ -20,6 +20,7 @@ import math
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -99,10 +100,36 @@ def direction_density(x, w, mean, whiten):
             * ((t ** 2 + 1 / beta ** 2) * i0 + t / beta * np.exp(-(beta * t) ** 2 / 2)))
 
 
+def mixture_of(scene):
+    """The mixture that the renderer fits to the light that arrives at the objects: shares, means and whitening matrices. And the mean radiance there."""
+    with tempfile.TemporaryDirectory() as tmp:
+        table = Path(tmp) / "mixture.csv"
+        r = subprocess.run([str(x) for x in (common.find_renderer(None), "--scene", scene, "--quiet", "--field-report", "--field-compensation", 1, "--field-sampler", "mixture", "--field-mixture-out", table)],
+                           check=True, capture_output=True, text=True)
+        d = np.genfromtxt(table, delimiter=",", names=True)
+    cov = np.stack([d[k] for k in ("xx", "xy", "xz", "xy", "yy", "yz", "xz", "yz", "zz")], 1).reshape(-1, 3, 3)
+    return d["share"], np.stack([d[k] for k in "xyz"], 1), np.linalg.inv(np.linalg.cholesky(cov)), json.loads(r.stdout.splitlines()[-1])["mean"]
+
+
+def light_from(x, w, mean, whiten, opacity, radiance):
+    """What reaches x from each direction w (k, 3) through the Gaussians."""
+    a, out = np.einsum("nij,nj->ni", whiten, x - mean), []
+    for v in w:
+        b = whiten @ v
+        t = -(a * b).sum(1) / (b * b).sum(1)
+        alpha = opacity * np.exp(-0.5 * ((a + t[:, None] * b) ** 2).sum(1))
+        i = np.nonzero((t > 0) & (alpha >= 1 / 255))[0]
+        i = i[np.argsort(t[i])]
+        out.append((np.cumprod(np.append(1, 1 - alpha[i]))[:-1] * alpha[i] * radiance[i]).sum())
+    return np.array(out)
+
+
 def ray_densities(n=1000, shown=40):
-    """Across the first lamp, seen from the objects: the density of light sampling for some single Gaussians and
-    for all together, and of BSDF sampling on a matte surface that faces the lamp."""
-    mean, axes, size, _, radiance, area = read_gaussians(OUT / "overlap" / f"lamps_{n}" / "hdr.xml")
+    """Across the first lamp, seen from the objects: the density of light sampling for some single Gaussians, for
+    all together and for the mixture fitted to the light, and of BSDF sampling on a matte surface that faces the
+    lamp. And the light of the lamp itself, less the mean."""
+    scene = OUT / "overlap" / f"lamps_{n}" / "hdr.xml"
+    mean, axes, size, opacity, radiance, area = read_gaussians(scene)
     power, x = area * np.maximum(0, radiance - (area * radiance).sum() / area.sum()), np.array(OBJECT_CENTER, float)
     center, radius = np.array(LAMPS[0][0]), LAMPS[0][1]
     lamp = (np.linalg.norm(mean - center, axis=1) < 3 * radius) & (radiance > 10)
@@ -112,12 +139,15 @@ def ray_densities(n=1000, shown=40):
     w = np.cos(np.radians(degrees))[:, None] * to + np.sin(np.radians(degrees))[:, None] * side
     p = (power / power.sum())[lamp][:, None] * direction_density(x, w, mean[lamp], np.swapaxes(axes[lamp], 1, 2) / size[lamp][:, :, None])
     bsdf = (w @ to) / math.pi
+    share, at, narrow, average = mixture_of(scene)
+    mixture = (share[:, None] * direction_density(x, w, at, narrow)).sum(0)
+    light = light_from(x, w, mean, np.swapaxes(axes, 1, 2) / size[:, :, None], opacity, np.maximum(0, radiance - average))
     out = common.RESULTS_DIR / "ray_densities"
     out.mkdir(parents=True, exist_ok=True)
     with open(out / f"lamps_{n}.csv", "w", newline="") as f:
         table = csv.writer(f)
-        table.writerow(["degrees", "bsdf", "all", *(f"gaussian_{i}" for i in range(shown))])
-        table.writerows([f"{v:.4g}" for v in row] for row in np.column_stack([degrees, bsdf, p.sum(0), p[:shown].T]))
+        table.writerow(["degrees", "light", "bsdf", "all", "mixture", *(f"gaussian_{i}" for i in range(shown))])
+        table.writerows([f"{v:.4g}" for v in row] for row in np.column_stack([degrees, light, bsdf, p.sum(0), mixture, p[:shown].T]))
     (out / "summary.json").write_text(json.dumps({
         "gaussians": int(lamp.sum()), "lamp_radius_degrees": math.degrees(radius / np.linalg.norm(center - x)),
         "singles_below_bsdf_at_center": float((p[:, 60] < bsdf[60]).mean()), "all_over_bsdf_at_center": float(p[:, 60].sum() / bsdf[60])}, indent=2) + "\n")

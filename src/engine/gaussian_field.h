@@ -257,8 +257,8 @@ public:
    *                  less its mean. A light sample is a direction with the
    *                  density of the mixture and brings back the light of all
    *                  covered Gaussians along it (one weight per ray). Where the
-   *                  Gaussians of a lamp pile up, it shines evenly out to three
-   *                  or four of their standard deviations, where samples drawn
+   *                  Gaussians of a lamp pile up, it shines evenly out to about
+   *                  three of their standard deviations, where samples drawn
    *                  from them hardly ever go, and the sum of their densities
    *                  has hundreds of terms. The mixture has neither problem
    *   map            a baseline that draws directions, not Gaussians: every

@@ -21,10 +21,10 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
 
 - [x] Trained captures with one weight per ray (`trained_rooms.py --steps noise`, results in `benchmarks/results/trained_rays`): the paper
       stands ([what came out](../docs/CAPTURES.md#decision-for-paper-1)). Objects in trained captures: `trained_rooms.py --steps insertion pictures`.
-- [ ] **In progress since 28 December 2026: a third building block and real rooms.** Captures of three real rooms from public photos
-      (`benchmarks/real_rooms.py`) showed that selection by emitted power misses parts of real lamps; `--field-sampler arrival` selects by the light that
-      arrives at the objects instead ([why](../docs/GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). Text and scripts here are being changed to it, and all studies repeated.
-      **`main.pdf`, `egsr.tex`'s and the poster's results are still those of 27 December** (commit `fdfcbbf`), without it. Until all studies are there, `make_figures.py` says which old one stands in.
+- [ ] **In progress since 28 December 2026: a better third step, and real rooms.** Captures of three real rooms from public photos (`benchmarks/real_rooms.py`) showed that
+      selection by emitted power misses parts of real lamps. Light samples are now directions from a mixture that is fitted to where the light at the objects comes from
+      (`--field-sampler mixture`, [why](../docs/GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). Two more baselines, maps of the light (path guiding) and resampling (ReSTIR), are in the main comparison.
+      The text is being changed to it, and all studies are repeated. **`main.pdf`, `egsr.pdf` and `poster.pdf` are still those of 27 December** (commit `fdfcbbf`). Until all studies are there, `make_figures.py` says which old one stands in.
 - [ ] **A room of our own**, photographed with a camera ([how](../docs/photo-guide.pdf)), with real objects to compare with (`benchmarks/own_room.py`, rehearsed with a
       simulated phone).
 - [x] Compare every sentence about related work with the full texts (26 December 2026,

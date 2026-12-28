@@ -92,36 +92,53 @@ The price is a second traversal that sums the density, but in a bounding volume 
 met a light, and only for the lights behind the surface it ends on, because it has met the others already. The two ideas thus
 depend on each other: if every Gaussian were a light, the density would run over the whole capture.
 
-\subsection{What arrives at the objects}\label{sec:arrival}
-Power is a good guide as long as the lights can be seen. In a trained capture they hide each other: a lamp is built from many layers of
+\subsection{Directions from where the light comes from}\label{sec:arrival}
+To draw a light sample from one of the lights is natural, but it has three weaknesses where Gaussians pile up, as they do in trained captures.
+
+\emph{Power misleads.} The lights hide each other: a lamp is built from many layers of
 Gaussians, and only the outermost send their light out, but $A_i$ counts them all. In a capture of a real room (Sec.~\ref{sec:real}),
-\HiddenPower\% of the light that selection by power goes for is stopped inside the lamps. By itself this does little harm, because a light sample is a direction and brings
-back whatever its ray meets. But the layers of a real lamp are uneven. Parts with many of them get most of the light samples, and equally bright parts with few are left to
+\HiddenPower\% of the light that selection by power goes for is stopped inside the lamps. The layers of a real lamp are also uneven. Parts with many of them get most of the light samples, and equally bright parts with few are left to
 chance: in that room, \ThinPower\% of the light from bright directions comes from where light samples are rarer than BSDF samples. The mean $\bar L$ is distorted in the
 same way.
 
-We therefore ask what arrives, not what is emitted. Let $a_i$ be the solid angle that Gaussian $i$ covers as seen from the objects, less what others hide of it,
+\emph{Samples miss the rim.} Where hundreds of Gaussians overlap, even their faint tails add up to something opaque, and the lamp shines evenly out to about three of their standard deviations. Points
+drawn from these Gaussians follow their bell curves and hardly ever get that far.
+
+\emph{The sum is long.} Equation~(\ref{eq:raydensity}) adds up the densities of all lights on a ray, in trained captures often hundreds.
+
+But a light sample is only a direction. Any distribution may stand in for the lights when one is drawn, as long as its density takes the place of $p_L$ in the weights. The light itself is
+still collected from the Gaussians in $\mathcal C$, and the estimator remains unbiased. We therefore draw from a mixture that is fitted to the light which arrives at the objects.
+
+Rays that start all over the surfaces of the objects look for this light. In direction $\omega$ a ray finds
 \begin{equation}
-  a_i = \int_{S^2} T_i\,\alpha_i\,d\omega ,
+  \tilde\Lambda = \sum_{i \in \mathcal C} T_i\,\alpha_i \max(0,\, c_i(\omega) - \kappa\bar L) ,
   \label{eq:arrival}
 \end{equation}
-and use it in place of $A_i$. Then $\bar L$ is the mean radiance over all directions at the objects, exactly the constant that MIS compensation subtracts
-from an environment map~\cite{Karlik2019}, and $P_i \propto a_i \tilde L_i$ is the light that arrives from Gaussian $i$. In effect we build the sampling table
-of an environment map, but store it on the Gaussians instead of in pixels. The map would move all light to infinity; the Gaussians stay where they are, so one table
-serves every point of the objects. It is only a guide. Whatever the $P_i$, the estimator remains unbiased, because they enter it through the density of
-Eq.~(\ref{eq:raydensity}) alone.
+in luminance, and we note the point $y$ where it meets one of these Gaussians, picked by its share of the sum. Here $\bar L$ is the mean radiance over all directions at the objects, exactly the constant that MIS compensation subtracts
+from an environment map~\cite{Karlik2019}. Weighted with $\tilde\Lambda$ over the density of the ray, the points show where the light comes from. We split them into two halves with the same light, along the direction in which they are widest as seen from the objects, and
+go on with each half until there are about $512$ groups. Each group becomes one Gaussian with the mean $m_k$ of its points and twice their covariance (and a blur of half a percent of the distance), $S_k$, so that neighbors
+add up to an even density. Its share $P_k$ of the light is its probability, and
+\begin{equation}
+  p_L(\omega) = \sum_{k} P_k\,p_k(\omega)
+  \label{eq:mixture}
+\end{equation}
+has the same closed form as before, but only a few dozen terms, however many Gaussians a lamp consists of.
+
+In effect we build the sampling table of an environment map, but in the space of the room. The map would move all light to infinity; the mixture stays where the lights are, so near lights keep their parallax and one mixture
+serves every point of the objects. Path guiding draws directions from mixtures as well~\cite{Vorba2014,Ruppert2020,Dodik2022}. It learns them for many regions of a scene while it renders. Ours is fitted once and in advance, to points
+in space.
 
 \begin{figure}[t]\centering\footnotesize
 \begin{tabular}{@{}r@{\hspace{0.7em}}>{\raggedright\arraybackslash}p{0.92\columnwidth}@{}}
 \toprule
 \multicolumn{2}{@{}l}{\emph{Before rendering, once for each placement of the objects}} \\
-1 & measure $a_i$, the solid angle in which the objects see Gaussian $i$ (Eq.~\ref{eq:arrival}) \\
-2 & $\bar L \gets \sum_i a_i L_i \,/ \sum_i a_i$;\quad $P_i \gets a_i \max(0,\, L_i - \kappa\bar L)$, normalized \\
-3 & build a bounding volume hierarchy of the lights $\mathcal C = \{i : P_i > 0\}$ \\[3pt]
+1 & look for light with rays from the objects: one point $y$ for each ray, with its light $\tilde\Lambda$ (Eq.~\ref{eq:arrival}) over the ray's density \\
+2 & split the points into about $512$ groups with the same light \\
+3 & fit a Gaussian $\mathcal N(m_k, S_k)$ to each group; $P_k$ is its share of the light \\[3pt]
 \multicolumn{2}{@{}l}{\emph{At each vertex $x$ of a path with throughput $\beta$; $f$ is the BSDF times the cosine}} \\
-4 & \textbf{Light sample.} Draw $i$ with probability $P_i$ and $y \sim \mathcal N(\mu_i,\Sigma_i)$; let $\omega$ point from $x$ to $y$ \\
-5 & $\Lambda \gets \sum_{j\in\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, up to the next surface on the ray \\
-6 & $p_L \gets \sum_{j\in\mathcal C} P_j\,p_j(\omega)$, over the whole ray (Eq.~\ref{eq:raydensity}) \\
+4 & \textbf{Light sample.} Draw $k$ with probability $P_k$ and $y \sim \mathcal N(m_k,S_k)$; let $\omega$ point from $x$ to $y$ \\
+5 & $\Lambda \gets \sum_{j\in\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light of the capture up to the next surface on the ray \\
+6 & $p_L \gets \sum_k P_k\,p_k(\omega)$ (Eq.~\ref{eq:mixture}) \\
 7 & add $\beta\,f(\omega)\,\Lambda\,p_L \,/\, (p_L^2 + p_b(\omega)^2)$ to the pixel \\
 8 & \textbf{BSDF sample.} Draw $\omega$ with density $p_b$; $\beta \gets \beta f(\omega) / p_b(\omega)$; trace the ray to the next surface \\
 9 & add $\beta \sum_{j\notin\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light left to BSDF sampling, to the pixel \\
@@ -129,13 +146,12 @@ Eq.~(\ref{eq:raydensity}) alone.
 11 & $\beta \gets \beta\,T$; go on with the vertex at that surface \\
 \bottomrule
 \end{tabular}
-\caption{The whole method. Lines 1 to 3 decide which Gaussians are lights and how often each is chosen, lines 6, 7 and 10 give all of them on a ray one weight.}
+\caption{The whole method. Lines 1 to 3 find out where the light comes from. Lines 6, 7 and 10 give all lights on a ray one weight.}
 \label{fig:algorithm}
 \end{figure}
-Figure~\ref{fig:algorithm} sums the method up. We measure $a_i$ with $2^{16}$ rays from the middles of the objects. Half of them are light samples and half go in any direction, weighted by the density of
-both together. After a first part that finds $\bar L$, three rounds follow, each twice as large as the one before, which draw their light samples with the
-probabilities found so far. This takes \AimLow{} to \AimHigh{}\,s on four cores, once for each placement of the objects. A tenth of the light samples stays with the
-power, for lights that only parts of an object can see. To estimate the importance of lights with a few paths before sampling
+Figure~\ref{fig:algorithm} sums the method up. We look for the light with $2^{16}$ rays. Half of them are light samples and half go in any direction, weighted by the density of
+both together. After a first part that finds $\bar L$, three rounds follow, each twice as large as the one before, which draw their light samples from the mixture found so far, and the first of them by power. This takes \AimLow{} to \AimHigh{}\,s on four cores, once for each placement of the objects.
+To estimate the importance of lights with a few paths before sampling
 them is an old idea for buildings with many lamps behind walls~\cite{Wald2003,Georgiev2012}. Here the lights themselves are the walls.
 
 \subsection{A light hierarchy}
@@ -157,7 +173,7 @@ An inserted object must also change the capture. Differential
 rendering~\cite{Debevec1998} adds the change that the object causes between two renders. Like others~\cite{GraftRay2026,LightHarmony3D2026} we multiply by it
 instead, as a ratio, but we need neither a proxy mesh nor estimated materials: we
 treat the first Gaussian a camera ray stops at as a white diffuse receiver, and estimate the light it receives with and
-without the objects, $E_1$ and $E_0$, with the same choice of lights. Because these receivers are everywhere, we select by power; in the real rooms, where power misleads, by what arrives at the objects, near
+without the objects, $E_1$ and $E_0$, with the same choice of lights. Because these receivers are everywhere, we select by power; in the real rooms, where power misleads, we draw from the mixture fitted at the objects, near
 which the light changes. A trained surface is several layers thick, and one by one its Gaussians face in almost any direction. The receiver's normal is
 therefore the shortest axis of all Gaussians within $10$\,cm taken together, and the capture does not block its light within that distance; the objects block it at any distance. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never

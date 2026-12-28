@@ -51,13 +51,13 @@ so eight hours for all four rooms; it needs the renderer of commit d18f0bd or la
 python benchmarks/trained_rooms.py room_lamps room_window room_panels room_glow --steps noise --captures complete-hdr complete complete-plain
 ```
 
-Its results go to `benchmarks/results/trained_arrival`. Two earlier runs are kept. In `trained_sampling`, every Gaussian had its own
+Its results go to `benchmarks/results/trained_mixture`. Two earlier runs are kept. In `trained_sampling`, every Gaussian had its own
 weight, which barely helped in trained captures ([why](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). In `trained_rays`, lights were selected by the power they emit.
 
 Send the results back by committing them (they are small text files):
 
 ```bash
-git add benchmarks/results/light_trained benchmarks/results/trained_arrival && git commit -m "Results on trained captures" && git push
+git add benchmarks/results/light_trained benchmarks/results/trained_mixture && git commit -m "Results on trained captures" && git push
 ```
 
 **What to look for.** In `<room>_training.json`, `traced` compares the capture, as the path tracer sees it, with its photos: `mean` (light of the walls) and

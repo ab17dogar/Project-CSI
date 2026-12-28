@@ -291,7 +291,7 @@ A first version looked only at the middle of each Gaussian. That was no better t
 the light samples piled up on them (0.061 of the error of BSDF sampling, by power 0.036, now 0.032). With 16,000 rays instead of 65,000 the lecture room gets 0.15, with 4,000 it gets 0.37.
 
 **Directions from a mixture** (`--field-sampler mixture`, recommended since the evening of 28 December 2026; always with one weight per ray). Even with the lights chosen by what
-arrives from them, two problems remain where Gaussians pile up. A lamp of many Gaussians shines evenly out to three or four of their standard deviations, because their tails add up to something
+arrives from them, two problems remain where Gaussians pile up. A lamp of many Gaussians shines evenly out to about three of their standard deviations, because their tails add up to something
 opaque, but samples drawn from these Gaussians follow their bell curves and hardly ever reach its rim. And the density of a light sample is a sum over all lights on its ray, often hundreds.
 But a light sample is only a direction. Any distribution may stand in for the lights when one is drawn, as long as its density goes into the weights on both sides; the light itself is still collected
 from the capture, so the estimator stays unbiased. The rays that measure the arriving light (above) also tell where it comes from. Now they start all over the surfaces of the objects, and each gives one point:
