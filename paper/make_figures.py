@@ -586,6 +586,9 @@ def study_numbers():
             out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),
                     "Reach" + name + "Better": sum(b < 1 for _, b in beside[d]), "ReachCases": len(beside[d])}
 
+    if "hidden" in (look := lights_of("rooms_arrival").get(lamps, {})):
+        out["HiddenFused"] = f"{100 * look['hidden']:.0f}"
+
     # The protocol, and what measuring the arriving light would cost if it were part of the time. The error falls with one over the time.
     aims = {}
     for name, folder, looks in (("Study", "rooms_arrival", lights_of("rooms_arrival")), ("Tr", "trained_arrival", trained_lights()), ("Real", "real_rays", trained_lights("real_rays"))):

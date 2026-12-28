@@ -63,7 +63,7 @@ $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need e
 selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
 distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). We therefore select from one table for all points, which is also simpler.
 
-\emph{Selection by arriving light} instead of emitted power hardly matters here ($\ArrivalLow$--$\ArrivalHigh\times$). Three quarters of the light of the discs in \emph{Lamps} is hidden by other discs, but fusion covers every lamp evenly, so that
+\emph{Selection by arriving light} instead of emitted power hardly matters here ($\ArrivalLow$--$\ArrivalHigh\times$). Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that
 light samples go to the right places anyway. Training does not (Sec.~\ref{sec:real}).
 
 \emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This

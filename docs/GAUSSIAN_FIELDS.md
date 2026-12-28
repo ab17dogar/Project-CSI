@@ -378,7 +378,35 @@ BSDF sampling at equal time):
   With one weight per Gaussian most of that is lost.
 - Its error is below that of BSDF sampling in all twelve captures, and below that of the same selection with one weight per Gaussian.
 - The light tree is worse than selection by power in all twelve.
-- Stochastic rays (`--field-eval stochastic`) pay off in trained captures, because many more Gaussians overlap on a ray: 0.80-0.99x our error.
+- Stochastic rays (`--field-eval stochastic`) pay off in these captures, because many more Gaussians overlap on a ray: 0.80-0.99x our error.
+
+**In captures of three real rooms**, trained from public HDR photos (`benchmarks/real_rooms.py`), all three steps count (`benchmarks/results/real_rays`,
+relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired seeds):
+
+| Method | lecture room | conference room | classroom |
+|---|---:|---:|---:|
+| BSDF sampling | 1.00 | 1.00 | 1.00 |
+| BSDF sampling, stochastic rays | 1.66 | 1.22 | 1.26 |
+| MIS, one weight per Gaussian, power (stage 2a) | 1.08 | 0.87 | 0.72 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 1.30 | 1.18 | 1.85 |
+| MIS, one weight per Gaussian, lamps by threshold | 1.02 | 0.81 | 0.61 |
+| MIS, one weight per Gaussian, compensated | 1.03 | 0.79 | 0.57 |
+| MIS, one weight per Gaussian, compensated + tree | 0.74 | 0.71 | 0.47 |
+| MIS, one weight per ray, power | 0.68 | 0.38 | 0.21 |
+| MIS, one weight per ray, light tree | 1.40 | 0.69 | 2.30 |
+| MIS, one weight per ray, lamps by threshold | 0.57 | 0.29 | 0.13 |
+| MIS, one weight per ray, compensated | 0.55 | 0.28 | 0.11 |
+| MIS, one weight per ray, compensated + tree | 0.52 | 0.34 | 0.12 |
+| **MIS, one weight per ray, compensated, by arriving light** | **0.12** | **0.20** | **0.068** |
+| same, stochastic bounce rays (`hybrid`) | 0.21 | 0.25 | 0.080 |
+| same, stochastic bounce and shadow rays (`stochastic`) | 0.23 | 0.29 | 0.10 |
+| MIS, directions from one map per object | 0.22 | 0.27 | 0.12 |
+| MIS, directions from eight maps per object | 0.28 | 0.35 | 0.17 |
+
+- Ours has the lowest error in all three rooms, below that of every other row with a 95% interval, and 5.1 to 14.8 times less than BSDF sampling. Plain MIS gains at most 1.4 times.
+- The rays that measure the arriving light take 0.8 to 2.4 s before the rendering and are not part of the 10 s. If they were, ours would still be ahead of all others, by a fifth or more.
+- Stochastic rays do not pay off here. They save about as much time as in the captures above, but the Gaussians on one ray differ more in brightness: one sample of BSDF
+  sampling gets 33 to 72% noisier, against 1 to 7% there.
 
 The earlier runs `rooms_sampling`, `rooms_sampling_uplight`, `kappa` and `kappa_uplight` had one weight per
 Gaussian only. They also contain `single`.
