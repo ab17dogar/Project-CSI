@@ -1,0 +1,92 @@
+{
+  "room_lamps/hdr": {
+    "per_ray": 27.367,
+    "lit": 20106,
+    "gaussians": 138692,
+    "hidden": 0.752833,
+    "thin": 0,
+    "hidden_ours": 0.701783,
+    "thin_ours": 0.000332514,
+    "aim_seconds": 0.247449
+  },
+  "room_panels/hdr": {
+    "per_ray": 13.003,
+    "lit": 5833,
+    "gaussians": 138500,
+    "hidden": 0.583412,
+    "thin": 0,
+    "hidden_ours": 0.555243,
+    "thin_ours": 0.000191511,
+    "aim_seconds": 0.146431
+  },
+  "room_window/hdr": {
+    "per_ray": 13.419,
+    "lit": 18663,
+    "gaussians": 138573,
+    "hidden": 0.615774,
+    "thin": 0,
+    "hidden_ours": 0.608645,
+    "thin_ours": 0.000225768,
+    "aim_seconds": 0.214121
+  },
+  "room_uplight/hdr": {
+    "per_ray": 13.814,
+    "lit": 16681,
+    "gaussians": 139079,
+    "hidden": 0.638321,
+    "thin": 0,
+    "hidden_ours": 0.620447,
+    "thin_ours": 0,
+    "aim_seconds": 0.18907
+  },
+  "room_glow/hdr": {
+    "per_ray": 13.31,
+    "lit": 36935,
+    "gaussians": 138267,
+    "hidden": 0.622041,
+    "thin": 0,
+    "hidden_ours": 0.616094,
+    "thin_ours": 0,
+    "aim_seconds": 0.203139
+  },
+  "room_lamps/ldr": {
+    "per_ray": 13.928,
+    "lit": 52038,
+    "gaussians": 138692,
+    "hidden": 0.633594,
+    "thin": 0,
+    "hidden_ours": 0.621503,
+    "thin_ours": 0,
+    "aim_seconds": 0.275739
+  },
+  "room_panels/ldr": {
+    "per_ray": 12.87,
+    "lit": 46577,
+    "gaussians": 138500,
+    "hidden": 0.617052,
+    "thin": 0,
+    "hidden_ours": 0.584899,
+    "thin_ours": 0,
+    "aim_seconds": 0.282258
+  },
+  "room_window/ldr": {
+    "per_ray": 13.525,
+    "lit": 47180,
+    "gaussians": 138573,
+    "hidden": 0.630071,
+    "thin": 0,
+    "hidden_ours": 0.614387,
+    "thin_ours": 0,
+    "aim_seconds": 0.261709
+  },
+  "room_uplight/ldr": {
+    "per_ray": 13.8,
+    "lit": 17537,
+    "gaussians": 139079,
+    "hidden": 0.638335,
+    "thin": 0,
+    "hidden_ours": 0.620318,
+    "thin_ours": 0,
+    "aim_seconds": 0.188727
+  }
+}

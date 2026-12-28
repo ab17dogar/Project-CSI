@@ -111,7 +111,28 @@ of an environment map, but store it on the Gaussians instead of in pixels. The m
 serves every point of the objects. It is only a guide. Whatever the $P_i$, the estimator remains unbiased, because they enter it through the density of
 Eq.~(\ref{eq:raydensity}) alone.
 
-We measure $a_i$ with $2^{16}$ rays from the middles of the objects. Half of them are light samples and half go in any direction, weighted by the density of
+\begin{figure}[t]\centering\footnotesize
+\begin{tabular}{@{}r@{\hspace{0.7em}}>{\raggedright\arraybackslash}p{0.92\columnwidth}@{}}
+\toprule
+\multicolumn{2}{@{}l}{\emph{Before rendering, once for each placement of the objects}} \\
+1 & measure $a_i$, the solid angle in which the objects see Gaussian $i$ (Eq.~\ref{eq:arrival}) \\
+2 & $\bar L \gets \sum_i a_i L_i \,/ \sum_i a_i$;\quad $P_i \gets a_i \max(0,\, L_i - \kappa\bar L)$, normalized \\
+3 & build a bounding volume hierarchy of the lights $\mathcal C = \{i : P_i > 0\}$ \\[3pt]
+\multicolumn{2}{@{}l}{\emph{At each vertex $x$ of a path with throughput $\beta$; $f$ is the BSDF times the cosine}} \\
+4 & \textbf{Light sample.} Draw $i$ with probability $P_i$ and $y \sim \mathcal N(\mu_i,\Sigma_i)$; let $\omega$ point from $x$ to $y$ \\
+5 & $\Lambda \gets \sum_{j\in\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, up to the next surface on the ray \\
+6 & $p_L \gets \sum_{j\in\mathcal C} P_j\,p_j(\omega)$, over the whole ray (Eq.~\ref{eq:raydensity}) \\
+7 & add $\beta\,f(\omega)\,\Lambda\,p_L \,/\, (p_L^2 + p_b(\omega)^2)$ to the pixel \\
+8 & \textbf{BSDF sample.} Draw $\omega$ with density $p_b$; $\beta \gets \beta f(\omega) / p_b(\omega)$; trace the ray to the next surface \\
+9 & add $\beta \sum_{j\notin\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light left to BSDF sampling, to the pixel \\
+10 & if the ray has met a light: $\Lambda$ and $p_L$ as above, and add $\beta\,\Lambda\,p_b^2 \,/\, (p_L^2 + p_b^2)$ \\
+11 & $\beta \gets \beta\,T$; go on with the vertex at that surface \\
+\bottomrule
+\end{tabular}
+\caption{The whole method. Lines 1 to 3 decide which Gaussians are lights and how often each is chosen, lines 6, 7 and 10 give all of them on a ray one weight.}
+\label{fig:algorithm}
+\end{figure}
+Figure~\ref{fig:algorithm} sums the method up. We measure $a_i$ with $2^{16}$ rays from the middles of the objects. Half of them are light samples and half go in any direction, weighted by the density of
 both together. After a first part that finds $\bar L$, three rounds follow, each twice as large as the one before, which draw their light samples with the
 probabilities found so far. This takes \AimLow{} to \AimHigh{}\,s on four cores, once for each placement of the objects. A tenth of the light samples stays with the
 power, for lights that only parts of an object can see. To estimate the importance of lights with a few paths before sampling

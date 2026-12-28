@@ -478,9 +478,10 @@ def study_numbers():
     span("StochasticBsdf", "bsdf_sto", "bsdf")
     # Maps of the light at the objects, against ours
     if (lamps, "map_ray") in seeds:
-        out |= {"Map" + ROOMS[s.split("/")[0]]: times(ratio(s, "map_ray", ours)) for s in hdr}
+        about = lambda v: two(v) if v < 1.5 else times(v)
+        out |= {"Map" + ROOMS[s.split("/")[0]]: about(ratio(s, "map_ray", ours)) for s in hdr}
         span("MapClipped", "map_ray", ours, ldr)
-        span("Maps", "maps_ray", "map_ray")
+        span("Maps", "maps_ray", "map_ray", [lamps, panels])
     other = seed_errors(OTHER_MACHINE)
     out["RepeatedMax"] = f"{100 * max(abs(ratio(s, POWER) / compare(other, (s,), POWER, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
     out["StochasticSamples"] = f"{100 * gmean([float(rows[s, ours + '_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
@@ -630,12 +631,6 @@ def main():
     FIG.mkdir(exist_ok=True)
     TAB.mkdir(exist_ok=True)
     tex_tables()
-    fig_sampling()
-    fig_planning()
-    fig_densities()
-    fig_noise()
-    fig_insertion()
-    fig_real()
     rows, _ = trained_rows("trained_arrival")
     info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
             if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
@@ -648,6 +643,8 @@ def main():
     trained_table()
     trained_table("real_rays", REAL, "real")
     poster_table(rows)
+    for draw in (fig_sampling, fig_planning, fig_densities, fig_noise, fig_insertion, fig_real):
+        draw()
     print("wrote", FIG, "and", TAB)
 
 

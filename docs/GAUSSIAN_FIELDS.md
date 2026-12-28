@@ -284,22 +284,11 @@ came from where light samples are rarer than BSDF samples (`--field-report` prin
 With `arrival`, rays from the middles of the inserted objects measure what arrives from each Gaussian, a_i = the solid angle it covers from there, less what others hide.
 a_i then replaces the projected area: Lbar becomes the mean radiance that arrives at the objects, and P_i is proportional to a_i max(0, L_i - K Lbar). This is the sampling table of an
 environment map, MIS compensation included, but stored on the Gaussians, so that near lights keep their parallax. Half of the 65,000 rays (`--field-aim-rays`) are light samples and half go anywhere;
-three rounds each aim with the result of the one before. A tenth of the samples stays with the power. It takes 0.3 to 2 s on 4 cores, once per placement of the
-objects, and is the same on any number of cores. First, short comparisons (relMSE on the objects relative to BSDF sampling at equal time, 2.5 to 5 s per render on 4 cores, 4 seeds):
-
-| Capture | by power | **by arriving light** |
-|---|---:|---:|
-| real lecture room, trained, HDR photos | 0.59 | **0.12** |
-| `lamps`, trained, HDR photos | 0.035 | 0.032 |
-| `window`, trained, HDR photos | 0.098 | 0.085 |
-| `lamps`, fused | 0.010 | 0.009 |
-| `lamps`, fused, clipped | 1.08 | 1.10 |
-| `uplight`, fused | 0.19 | 0.18 |
-| `window`, fused | 0.095 | 0.096 |
-| `glow`, fused | 0.79 | 0.78 |
+three rounds each aim with the result of the one before. A tenth of the samples stays with the power. It takes 0.1 to 2.4 s on 4 cores, once per placement of the
+objects, and is the same on any number of cores. In the fused captures below it changes little. In captures of real rooms (the last table of this section) it decides.
 
 A first version looked only at the middle of each Gaussian. That was no better than power in `lamps`, trained: of 4,862 bright Gaussians only 35 have a visible middle, and
-the light samples piled up on them (0.061 instead of 0.036). With 16,000 rays instead of 65,000 the lecture room gets 0.15, with 4,000 it gets 0.37.
+the light samples piled up on them (0.061 of the error of BSDF sampling, by power 0.036, now 0.032). With 16,000 rays instead of 65,000 the lecture room gets 0.15, with 4,000 it gets 0.37.
 
 **Evaluation of bounce and shadow rays** (`--field-eval`): `exact`; `single` (one
 Gaussian, drawn by contribution, stands for the ray's sum, so one MIS weight per ray);
@@ -308,40 +297,47 @@ bounce rays, exact shadow rays). All are unbiased. **In fused captures none beat
 time**: they save little time and add more noise than that buys. In trained captures `stochastic` does.
 `exact` stays the default.
 
-relMSE on the inserted objects relative to BSDF sampling, 2 s per render on 7 cores of an idle AMD EPYC 9554, 16 paired seeds
-(`benchmarks/results/rooms_rays`; the same on 4 cores of an Intel Xeon in `rooms_rays_intel`, where our error relative to BSDF sampling differs by at most 9%):
+relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 cores of an otherwise idle Intel Xeon, 16 paired seeds (`benchmarks/results/rooms_arrival`, 28 December
+2026). The same study without selection by arriving light on an AMD EPYC 9554 is in `rooms_rays`; the error of compensated selection relative to BSDF sampling differs by at most 10% there:
 
 | Method | lamps | panels | window | uplight | glow | lamps, clipped | panels, clipped | window, clipped | uplight, clipped |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | BSDF sampling | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| BSDF sampling, stochastic rays | 0.99 | 0.99 | 0.97 | 1.00 | 1.03 | 1.10 | 1.02 | 1.04 | 0.99 |
-| MIS, one weight per Gaussian, power (stage 2a) | 0.052 | 0.20 | 0.26 | 0.40 | 1.14 | 1.22 | 0.79 | 1.00 | 0.46 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 0.061 | 0.29 | 0.48 | 0.71 | 1.95 | 2.27 | 1.24 | 1.81 | 0.82 |
-| MIS, one weight per Gaussian, lamps by threshold | 0.023 | 0.097 | 0.15 | 0.62 | 1.02 | 1.25 | 0.30 | 0.88 | 0.80 |
-| MIS, one weight per Gaussian, compensated | 0.025 | 0.097 | 0.16 | 0.29 | 0.96 | 1.00 | 0.39 | 0.72 | 0.33 |
-| MIS, one weight per Gaussian, compensated + tree | 0.020 | 0.086 | 0.18 | 0.31 | 0.96 | 1.24 | 0.51 | 0.92 | 0.36 |
-| MIS, one weight per ray, power | 0.024 | 0.14 | 0.18 | 0.30 | 1.22 | 1.60 | 0.74 | 1.05 | 0.35 |
-| MIS, one weight per ray, light tree | 0.042 | 0.25 | 0.39 | 0.77 | 2.29 | 3.54 | 1.45 | 2.23 | 0.89 |
-| MIS, one weight per ray, lamps by threshold | 0.009 | 0.054 | 0.10 | 0.53 | 1.02 | 1.21 | 0.24 | 0.84 | 0.69 |
-| **MIS, one weight per ray, compensated** | 0.011 | 0.056 | 0.097 | 0.17 | 0.79 | 1.19 | 0.32 | 0.64 | 0.19 |
-| MIS, one weight per ray, compensated + tree | 0.013 | 0.063 | 0.15 | 0.21 | 1.00 | 1.88 | 0.56 | 1.12 | 0.24 |
-| same, stochastic bounce rays (`hybrid`) | 0.011 | 0.054 | 0.096 | 0.18 | 0.79 | 1.27 | 0.37 | 0.68 | 0.21 |
-| same, stochastic bounce and shadow rays (`stochastic`) | 0.013 | 0.061 | 0.098 | 0.18 | 0.81 | 1.28 | 0.38 | 0.69 | 0.20 |
+| BSDF sampling, stochastic rays | 1.05 | 1.00 | 1.05 | 0.99 | 1.09 | 1.14 | 1.05 | 1.04 | 1.01 |
+| MIS, one weight per Gaussian, power (stage 2a) | 0.050 | 0.19 | 0.26 | 0.36 | 1.08 | 1.10 | 0.74 | 0.92 | 0.42 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 0.056 | 0.24 | 0.43 | 0.59 | 1.68 | 1.91 | 1.07 | 1.59 | 0.73 |
+| MIS, one weight per Gaussian, lamps by threshold | 0.023 | 0.089 | 0.15 | 0.60 | 1.03 | 1.12 | 0.27 | 0.81 | 0.79 |
+| MIS, one weight per Gaussian, compensated | 0.025 | 0.086 | 0.15 | 0.28 | 0.92 | 0.96 | 0.36 | 0.67 | 0.31 |
+| MIS, one weight per Gaussian, compensated + tree | 0.020 | 0.075 | 0.17 | 0.30 | 0.92 | 1.14 | 0.45 | 0.82 | 0.35 |
+| MIS, one weight per ray, power | 0.022 | 0.13 | 0.17 | 0.28 | 1.13 | 1.42 | 0.68 | 0.94 | 0.33 |
+| MIS, one weight per ray, light tree | 0.037 | 0.20 | 0.33 | 0.62 | 2.03 | 3.07 | 1.28 | 1.87 | 0.76 |
+| MIS, one weight per ray, lamps by threshold | 0.009 | 0.050 | 0.10 | 0.55 | 1.06 | 1.14 | 0.24 | 0.80 | 0.74 |
+| MIS, one weight per ray, compensated | 0.011 | 0.053 | 0.094 | 0.18 | 0.85 | 1.11 | 0.31 | 0.59 | 0.21 |
+| MIS, one weight per ray, compensated + tree | 0.012 | 0.054 | 0.13 | 0.21 | 0.92 | 1.59 | 0.49 | 0.95 | 0.26 |
+| **MIS, one weight per ray, compensated, by arriving light** | **0.009** | **0.047** | **0.099** | **0.17** | **0.84** | **1.16** | **0.27** | **0.62** | **0.20** |
+| same, stochastic bounce rays (`hybrid`) | 0.011 | 0.050 | 0.11 | 0.20 | 0.88 | 1.29 | 0.31 | 0.70 | 0.24 |
+| same, stochastic bounce and shadow rays (`stochastic`) | 0.014 | 0.054 | 0.11 | 0.20 | 0.91 | 1.29 | 0.31 | 0.72 | 0.25 |
+| MIS, directions from one map per object | 0.066 | 0.13 | 0.11 | 0.18 | 0.60 | 0.97 | 0.39 | 0.54 | 0.22 |
+| MIS, directions from eight maps per object | 0.12 | 0.22 | 0.17 | 0.22 | 0.62 | 0.98 | 0.57 | 0.60 | 0.26 |
 
-- **Use `--field-compensation 1 --field-mis ray`.** It beats plain MIS in all nine captures and BSDF sampling in eight.
+- **Use `--field-compensation 1 --field-mis ray --field-sampler arrival`.** It beats BSDF sampling and plain MIS in eight of nine captures.
   The exception is the clipped `lamps`, where no light sampling beats BSDF sampling: light samples
-  still lower the error per sample (0.81x), but cost more than that
-  (1.19x at equal time, 95% interval 1.16-1.21).
-- Compensation beats plain MIS in all nine cases with both kinds of weights (0.49-0.84x and
-  0.39-0.74x, every interval below 1).
-- One weight per ray improves compensated selection in eight captures (0.42-0.89x)
-  and costs 1.19x in the clipped `lamps`. Without compensation it can cost more than it
-  gains, because the density then runs over all Gaussians.
+  still lower the error per sample (0.84x), but cost more than that
+  (1.16x at equal time, 95% interval 1.10-1.23).
+- Compensation beats plain MIS in all nine cases with both kinds of weights (0.45-0.87x and
+  0.42-0.78x, every interval below 1).
+- One weight per ray improves compensated selection in eight captures (0.44-0.92x)
+  and costs 1.16x in the clipped `lamps`. Without compensation it can cost more than it
+  gains (1.28x there), because the density then runs over all Gaussians.
+- Selection by arriving light changes little here (0.86-1.05x). Other discs hide 58 to 75% of the power, but fusion covers
+  all parts of a lamp evenly, so light samples go to the right places anyway.
 - The tree gains only with one weight per Gaussian and where small lamps are at different distances
-  (0.77x in `lamps`, 0.88x in `panels`, HDR). With one weight per ray it never does (1.12-1.74x).
+  (0.83x in `lamps`, 0.87x in `panels`, HDR). With one weight per ray it never does (1.03-1.59x).
 - Lamps found by a perfect threshold are as good a choice where lamps or a window light the
-  objects (ours has 0.77-1.37x their error), and have about three times our error where a bright patch
+  objects (ours has 0.78-1.14x their error), and have more than three times our error where a bright patch
   of ceiling does (`uplight`).
+- Maps of the light at the objects are as good or better where the sources are large or clipped (0.71x our error in `glow`, 0.83x in the clipped
+  `lamps`, 0.86x in the clipped `window`, 1.05x and 1.12x in `uplight` and `window`), and far behind where they are small (2.8x in `panels`, 7.1x in `lamps`).
 - Clipped captures lose most of the benefit: their lamps are no longer much brighter than
   the walls.
 - K is not critical: from 1 to 4 the error changes by less than a quarter, and 8 is a third worse in `uplight`

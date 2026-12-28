@@ -1,0 +1,27 @@
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & \multicolumn{1}{c}{Classroom} & \multicolumn{1}{c}{Conference room} & \multicolumn{1}{c}{Lecture room} \\
+\cmidrule(lr){2-2}\cmidrule(lr){3-3}\cmidrule(lr){4-4}
+ & HDR & HDR & HDR \\
+\midrule
+lights on a ray & 93 & 96 & 256 \\
+BSDF sampling & 1.00 & 1.00 & 1.00 \\
+BSDF, stochastic & 1.26 & 1.22 & 1.66 \\
+\multicolumn{4}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.72 & 0.87 & 1.08 \\
+\quad light tree & 1.85 & 1.18 & 1.30 \\
+\quad emitters & 0.61 & 0.81 & 1.02 \\
+\quad comp. & 0.57 & 0.79 & 1.03 \\
+\quad comp.\ + tree & 0.47 & 0.71 & 0.74 \\
+\multicolumn{4}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.21 & 0.38 & 0.68 \\
+\quad light tree & 2.30 & 0.69 & 1.40 \\
+\quad emitters & 0.13 & 0.29 & 0.57 \\
+\quad comp. & 0.11 & 0.28 & 0.55 \\
+\quad comp.\ + tree & 0.12 & 0.34 & 0.52 \\
+\quad compensated, by arriving light \emph{(ours)} & \textbf{0.068} & \textbf{0.20} & \textbf{0.12} \\
+\multicolumn{4}{@{}l}{\emph{MIS, directions from maps of the light at the objects}} \\
+\quad one map per object & 0.12 & 0.27 & 0.22 \\
+\quad eight maps per object & 0.17 & 0.35 & 0.28 \\
+\bottomrule
+\end{tabular}

@@ -52,8 +52,8 @@ the light samples still lower the error per sample ($\OursClippedLampsSample\tim
 \emph{One weight per ray} improves compensated selection again, to $\RayLow$--$\RayHigh\times$ in eight captures. In clipped \emph{Lamps} it costs more than it gains ($\RayClippedLamps\times$). It helps although
 discs cover the lamps side by side here, because even so the ray of a light sample meets many of them
 (\LightsFused{} lights in \emph{Lamps}). It relies on compensation: with
-every Gaussian as a light the density runs over the whole capture, and in \emph{Glow} and clipped \emph{Lamps} and \emph{Window} the
-error rises ($\RayPlainGlow\times$, $\RayPlainLamps\times$, $\RayPlainWindow\times$).
+every Gaussian as a light the density runs over the whole capture. One weight per ray then raises the error in clipped \emph{Lamps} ($\RayPlainLamps\times$) and gains nothing in
+\emph{Glow} and clipped \emph{Window} ($\RayPlainGlow\times$, $\RayPlainWindow\times$).
 
 \emph{The light hierarchy} is the clearest warning. With standard MIS it has a lower error \emph{per sample} than
 power selection in every capture, but evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the
@@ -69,16 +69,17 @@ light samples go to the right places anyway. Training does not (Sec.~\ref{sec:re
 \emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This
 stands for methods that segment lamps, with a perfect mask, and we give it one weight per ray as well. Where lamps or a
 window light the objects, either can be ahead: our error is $\EmittersLow$--$\EmittersHigh$ times theirs. When the objects see
-only a bright patch of ceiling (\emph{Uplighter}), it is about a third ($\EmittersUplighter\times$, clipped
+only a bright patch of ceiling (\emph{Uplighter}), it is less than a third ($\EmittersUplighter\times$, clipped
 $\EmittersClippedUplighter\times$), because the patch is not a lamp. Compensation decides from the radiance alone and needs
 neither a mask nor a threshold.
 
 \emph{Maps of the light} do not need to know where lights are. Path guiding~\cite{Mueller2017} learns for each region of a scene from which directions light comes, and our own
 table (Sec.~\ref{sec:arrival}) could be stored by direction as well. We give such maps ideal conditions: one for each object, measured in advance from points all over its surface with eight times as many
-rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. A light sample is a direction drawn from the map and collects all light along it, which needs no sum of densities and leaves time for more
-samples. With large sources this comes close to our method or even passes it: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter} and \MapGlow{} times in \emph{Glow}. With small ones it does not, with \MapPanels{} times our error in \emph{Panels}
+rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. A light sample is a direction drawn from the map and collects all light along it, without a sum of
+densities. With large sources this comes close to our method or passes it: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter} and \MapGlow{} times in \emph{Glow}, and \MapClippedLow{} to \MapClippedHigh{} times
+in the clipped captures. With small ones it does not, with \MapPanels{} times our error in \emph{Panels}
 and \MapLamps{} times in \emph{Lamps}: seen from the two sides of an object of $40$\,cm a lamp lies in different directions, and a map has to spread it over all of them. Eight maps per object
-from the same number of rays do not solve this ($\MapsLow$--$\MapsHigh$ times the error of one), because each is noisier. Mixture models for path guiding can be warped to follow the
+from the same number of rays do not solve this ($\MapsLow$ and $\MapsHigh$ times the error of one in these two rooms), because each is noisier. Mixture models for path guiding can be warped to follow the
 parallax~\cite{Ruppert2020}, with distances that have to be estimated. Our lights are such a mixture, and its components have a place in the room from the start.
 
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to

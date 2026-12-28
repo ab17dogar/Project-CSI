@@ -1,0 +1,148 @@
+{
+  "scenes": [
+    "captures/room_lamps/hdr.xml",
+    "captures/room_panels/hdr.xml",
+    "captures/room_window/hdr.xml",
+    "captures/room_uplight/hdr.xml",
+    "captures/room_glow/hdr.xml",
+    "captures/room_lamps/ldr.xml",
+    "captures/room_panels/ldr.xml",
+    "captures/room_window/ldr.xml",
+    "captures/room_uplight/ldr.xml"
+  ],
+  "time": 3.0,
+  "seeds": 16,
+  "ref_time": 90.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "bsdf_sto": [
+      "--integrator",
+      "bsdf",
+      "--field-eval",
+      "stochastic"
+    ],
+    "mis_power": [],
+    "mis_tree": [
+      "--field-sampler",
+      "tree"
+    ],
+    "emitters": [
+      "--field-nee-threshold",
+      "WHITE"
+    ],
+    "comp_power": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost"
+    ],
+    "comp_tree": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "mis_power_ray": [
+      "--field-mis",
+      "ray"
+    ],
+    "mis_tree_ray": [
+      "--field-sampler",
+      "tree",
+      "--field-mis",
+      "ray"
+    ],
+    "emitters_ray": [
+      "--field-nee-threshold",
+      "WHITE",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_power_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_tree_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_arrival_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-sampler",
+      "arrival"
+    ],
+    "comp_arrival_ray_sto": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-eval",
+      "stochastic",
+      "--field-sampler",
+      "arrival"
+    ],
+    "comp_arrival_ray_hybrid": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-eval",
+      "hybrid",
+      "--field-sampler",
+      "arrival"
+    ],
+    "map_ray": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      64
+    ],
+    "maps_ray": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      64,
+      "--field-map-cells",
+      2
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "e42f134"
+}
