@@ -16,6 +16,8 @@ https://huggingface.co/datasets/XijieYang/EAG-PT into DIR.
            1 is white in ordinary photos: a tenth of all pixels is brighter
   train    3DGS from HDR photos, from ordinary ones, and plain (train_gaussians.py)
   noise    field_study.py with the three objects of the synthetic rooms on a table
+  places   a shorter field_study.py with the objects at four other places of each room, on tables and floors,
+           drawn at random from where there is room for them and a free view
   look     what the captures are like: PSNR, and their light as the path tracer sees it
   pictures the objects in the room, which is relit as in insertion_study.py, and what each method
            gives after the same time (noise_images.py)
@@ -31,7 +33,7 @@ from pathlib import Path
 import numpy as np
 
 import common
-from capture_rooms import OBJECT_MATERIALS, OBJECTS, OUT, scene_xml
+from capture_rooms import CAMERA, OBJECT_MATERIALS, OBJECT_MIDDLES, OBJECTS, OUT, scene_xml
 from trained_rooms import kind, load_photos, srgb
 
 ROOMS = {"classroom": "FR/classroom", "conference": "FR/conference", "lectureroom": "SelfCaptured/lectureroom"}
@@ -142,12 +144,12 @@ def table_height(room):
     return float(np.median(near[:, 1]))
 
 
-def field_xml(room, name, folder="."):
-    """The capture, moved, turned and scaled so that the spot on its table is
+def field_xml(room, name, folder=".", place=None):
+    """The capture, moved, turned and scaled so that the spot on its table, or another place, is
     where the table of the synthetic rooms is. Objects and camera stay the same."""
-    (x, _, z), unit, turn = spot_of(room)
+    (x, y, z), unit, turn = place or spot_of(room)
     s, a = 0.74 / unit, math.radians(turn)
-    at = (-s * (x * math.cos(a) + z * math.sin(a)), 0.75 - s * table_height(room), 0.05 - s * (z * math.cos(a) - x * math.sin(a)))
+    at = (-s * (x * math.cos(a) + z * math.sin(a)), 0.75 - s * (y if place else table_height(room)), 0.05 - s * (z * math.cos(a) - x * math.sin(a)))
     return (f'<GaussianField file="{folder}/point_cloud.ply" transfer="{"linear" if kind(name)[1]["linear"] else "srgb"}"><Position x="{at[0]:.5f}" y="{at[1]:.5f}" z="{at[2]:.5f}"/>'
             f'<Scale value="{s:.5f}"/><Rotation x="0" y="{turn}" z="0"/></GaussianField>')
 
@@ -173,9 +175,91 @@ def noise(room, args):
     (common.RESULTS_DIR / args.name / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
+def seen_through(field, camera, points):
+    """How much of its light reaches the camera from each of the points through the Gaussians of a capture (means, whitening matrices, opacities), in closed form."""
+    mean, whiten, opacity = field
+    a, out = np.einsum("nij,nj->ni", whiten, camera - mean), []
+    for p in points:
+        b = whiten @ (p - camera)
+        t = -(a * b).sum(1) / (b * b).sum(1)
+        alpha = opacity * np.exp(-0.5 * ((a + t[:, None] * b) ** 2).sum(1))
+        out.append(np.prod(1 - alpha[(t > 0) & (t < 1) & (alpha >= 1 / 255)]))
+    return np.array(out)
+
+
+def is_free(P, tree, field, field_tree, q, turn):
+    """Is there room for the objects at the point q of a surface, and does the camera see them there? P: the surface points, in metres."""
+    a = math.radians(turn)
+    R = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])  # to the scene of field_xml, up to where q comes to lie
+
+    def local(radius):
+        return (P[tree.query_ball_point(q[[0, 2]], radius)] - q) @ R.T
+
+    low, high = np.array([-0.58, -0.33]), np.array([0.58, 0.26])  # what the objects cover, with a margin of 2 cm
+    near = local(0.7)
+    near = near[((near[:, [0, 2]] > low) & (near[:, [0, 2]] < high)).all(1)]
+    top, cells = near[np.abs(near[:, 1]) < 0.025], np.array([11, 6])
+    held = len(np.unique(((top[:, [0, 2]] - low) / (high - low) * cells).astype(int) @ (1, 100))) / cells.prod()
+    if held < 0.9 or ((near[:, 1] > 0.04) & (near[:, 1] < 0.45)).sum() > 0.1 * len(top):
+        return False
+    origin = np.array([0, 0.75, 0.05])  # where q comes to lie
+    camera, middles = np.array(CAMERA[0]) - origin, np.array(OBJECT_MIDDLES) - origin
+    beside = local(5.0) - camera
+    above = (np.hypot(beside[:, 0], beside[:, 2]) < 0.5) & (beside[:, 1] > 0.3)
+    around = np.bincount((np.arctan2(beside[:, 2], beside[:, 0]) / math.pi * 4 + 4).astype(int) % 8, minlength=8)
+    if above.sum() < 20 or (around < 100).any():  # not inside the room
+        return False
+    # The objects from the camera: the middles, and points 10 cm above and beside them
+    points = np.concatenate([middles + d for d in ((0, 0, 0), (0, 0.1, 0), (0.1, 0, 0), (-0.1, 0, 0))])
+    mean, whiten, opacity = field
+    i = field_tree.query_ball_point(q[[0, 2]], 2.5)
+    return seen_through((mean[i], whiten[i], opacity[i]), camera @ R + q, points @ R + q).min() > 0.9
+
+
+def find_places(room, capture, count=4, seed=0):
+    """Places for the objects on tables and floors, as in SPOTS: the first free ones of a random order, at least a metre from each other and from the table of the study."""
+    from overlap_study import read_gaussians
+    from scipy.spatial import cKDTree
+    (x, _, z), unit, _ = spot_of(room)
+    s = 0.74 / unit
+    P = s * np.load(OUT / f"real_{room}" / "trained" / "photos" / "points.npy").astype(float)
+    mean, axes, size, opacity, *_ = read_gaussians(capture)
+    field = s * mean, np.swapaxes(axes, 1, 2) / (s * size)[:, :, None], opacity
+    tree, field_tree, rng = cKDTree(P[:, [0, 2]]), cKDTree(field[0][:, [0, 2]]), np.random.default_rng(seed)
+    floor = s * table_height(room) - 0.74
+    some, taken, out = P[np.abs(P[:, 1] - floor - 0.5) < 0.6], [np.array([s * x, s * z])], []
+    for q in some[rng.permutation(len(some))]:
+        turn = 15 * int(rng.integers(24))
+        if min(np.hypot(*(q[[0, 2]] - t)) for t in taken) > 1 and is_free(P, tree, field, field_tree, q, turn):
+            near = P[tree.query_ball_point(q[[0, 2]], 0.3)]
+            q[1] = np.median(near[np.abs(near[:, 1] - q[1]) < 0.025, 1])
+            taken.append(q[[0, 2]])
+            out.append({"above_floor": round(float(q[1] - floor), 3), "place": [(q / s).tolist(), unit, turn]})
+            print(f"{room}: {out[-1]}", flush=True)
+            if len(out) == count:
+                break
+    return out
+
+
+def places(room, args):
+    """The study again with the objects at other places. Only the methods that matter, half as many seeds, and a shorter reference."""
+    out, name = common.RESULTS_DIR / args.places_name / room, args.captures[0]
+    out.mkdir(parents=True, exist_ok=True)
+    if not (out / "places.json").is_file():
+        (out / "places.json").write_text(json.dumps(find_places(room, scenes(room, argparse.Namespace(captures=[name], folder=args.folder))[0]), indent=2) + "\n")
+    files = []
+    for k, p in enumerate(json.loads((out / "places.json").read_text())):
+        files.append(OUT / f"real_{room}" / args.folder / name / f"real_{room}_{name}_place{k + 1}.xml")
+        files[-1].write_text(scene_xml(OBJECT_MATERIALS, field_xml(room, name, place=p["place"]) + OBJECTS))
+    if args.find_only:
+        return
+    subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *map(str, files), "--white", "1", "--time", str(args.time), "--seeds", str(args.seeds // 2),
+                    "--ref-time", str(args.ref_time / 2), "--name", f"{args.places_name}/{room}", "--methods", "bsdf", "mis_power", "emitters_ray", "comp_power_ray", "comp_arrival_ray", "map_ray"], check=True)
+
+
 def pictures(room, args):
     """Pictures to look at: nobody knows what these rooms look like with the objects."""
-    from capture_rooms import OBJECT_MIDDLES, read_pfm
+    from capture_rooms import read_pfm
     from insertion_study import LUM, OURS
     # The light on the capture is wanted with and without the objects, with the same choice of lights: measured where they stand.
     ours = [*OURS, "--field-sampler", "arrival", *(x for p in OBJECT_MIDDLES for x in ("--field-aim-at", ",".join(map(str, p))))]
@@ -256,7 +340,7 @@ def look(room, args):
     path.write_text(json.dumps(info, indent=2) + "\n")
 
 
-STEPS = {"photos": photos, "train": train, "noise": noise, "look": look, "pictures": pictures}
+STEPS = {"photos": photos, "train": train, "noise": noise, "places": places, "look": look, "pictures": pictures}
 
 
 def main():
@@ -275,6 +359,8 @@ def main():
     ap.add_argument("--ref-time", type=float, default=600)
     ap.add_argument("--picture-samples", type=int, default=384, help="per pixel, for the picture of the objects; a 16th of it for each of the ten of the received light")
     ap.add_argument("--name", default="real_rays")
+    ap.add_argument("--places-name", default="real_places")
+    ap.add_argument("--find-only", action="store_true", help="places: only find them")
     args = ap.parse_args()
     args.folder = "trained"
     for step in args.steps:

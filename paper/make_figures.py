@@ -384,6 +384,16 @@ def trained_rows(folder):
     return stand_in(rows), stand_in(runs)
 
 
+def errors_in_parts(folder):
+    """(part/scene, method): {seed: error}, for a study in parts, those that are finished"""
+    out = defaultdict(dict)
+    for f in sorted((RESULTS / folder).glob("*/runs.csv")):
+        if f.with_name("table.csv").is_file():
+            for r in csv.DictReader(open(f)):
+                out[f"{f.parent.name}/{r['scene'].split('/')[-1]}", r["method"]][int(r["seed"])] = float(r["relmse"])
+    return out
+
+
 def compare(runs, scene, a, b):
     """The error of method a relative to b at equal time, with its 95% interval over paired seeds."""
     x, y = (np.array([runs[(*scene, m)][s] for s in sorted(runs[(*scene, m)])]) for m in (a, b))
@@ -550,20 +560,27 @@ def study_numbers():
                 "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.0f}"}
     out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
 
+    # The objects at other places of the real rooms
+    if places := errors_in_parts("real_places"):
+        spots = list(dict.fromkeys(k[0] for k in places))
+        gains = [1 / compare(places, (s,), ours, "bsdf")[0] for s in spots]
+        others = {m for _, m in places} - {ours, "bsdf"}
+        out |= {"PlacesCount": len(spots), "PlacesGainLow": times(min(gains)), "PlacesGainHigh": times(max(gains)), "PlacesGainMean": times(gmean(gains)),
+                "PlacesBest": sum(all(compare(places, (s,), ours, m)[2] < 1 for m in others) for s in spots), "PlacesAhead": sum(all(compare(places, (s,), ours, m)[0] < 1 for m in others) for s in spots)}
+        for name, m in (("Standard", "mis_power"), ("Emitters", "emitters_ray"), ("Power", POWER), ("Map", "map_ray")):
+            v = [compare(places, (s,), m, ours)[0] for s in spots]
+            out |= {f"Places{name}Low": times(min(v)), f"Places{name}High": times(max(v)), f"Places{name}Mean": times(gmean(v))}
+
     # The arriving light measured beside the objects instead of at them: the error relative to the table of the objects, over the
     # four directions and all captures of the study
-    if folders := sorted(f.parent for f in (RESULTS / "reach").glob("*/runs.csv") if f.with_name("table.csv").is_file()):
+    if reach := errors_in_parts("reach"):
         beside, power = defaultdict(list), []
-        for f in folders:
-            seeds = defaultdict(dict)
-            for r in csv.DictReader(open(f / "runs.csv")):
-                seeds[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
-            mean = {k: np.mean(list(v.values())) for k, v in seeds.items()}
-            for s in dict.fromkeys(k[0] for k in mean):
-                power.append(mean[s, POWER] / mean[s, OURS])
-                for (scene, m), e in mean.items():
-                    if scene == s and m.startswith("aim_"):
-                        beside[float(m.split("_")[1])].append((e / mean[s, OURS], e / mean[s, POWER]))
+        mean = {k: np.mean(list(v.values())) for k, v in reach.items()}
+        for s in dict.fromkeys(k[0] for k in mean):
+            power.append(mean[s, POWER] / mean[s, OURS])
+            for (scene, m), e in mean.items():
+                if scene == s and m.startswith("aim_"):
+                    beside[float(m.split("_")[1])].append((e / mean[s, OURS], e / mean[s, POWER]))
         out |= {"ReachCaptures": len(power), "ReachPower": f"{100 * gmean(power) - 100:.0f}"}
         for d, name in ((0.25, "Quarter"), (0.5, "Half"), (1.0, "One"), (1.5, "More")):
             out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),

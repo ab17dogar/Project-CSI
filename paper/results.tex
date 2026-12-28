@@ -40,7 +40,7 @@ Left of the line at $1$, a method beats BSDF sampling. With one weight per Gauss
 
 \subsection{What to light-sample}
 Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} (circles) give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
-objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method, compensated selection with one weight per
+objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method, compensated selection by arriving light with one weight per
 ray, divides its error by \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window} and
 \GainUplighter{} in \emph{Uplighter}, and is ahead even in \emph{Glow} ($\OursGlow\times$). It loses only in clipped \emph{Lamps}
 ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$), where no light sampling beats BSDF sampling:
@@ -61,8 +61,10 @@ number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} (
 clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
 $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. With one weight per Gaussian it then beats
 selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
-distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). We therefore recommend selection by
-power, which is also simpler.
+distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). We therefore select from one table for all points, which is also simpler.
+
+\emph{Selection by arriving light} instead of emitted power hardly matters here ($\ArrivalLow$--$\ArrivalHigh\times$). Three quarters of the light of the discs in \emph{Lamps} is hidden by other discs, but fusion covers every lamp evenly, so that
+light samples go to the right places anyway. Training does not (Sec.~\ref{sec:real}).
 
 \emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This
 stands for methods that segment lamps, with a perfect mask, and we give it one weight per ray as well. Where lamps or a
