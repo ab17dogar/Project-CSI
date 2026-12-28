@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Every number of the studies with its interval, for the supplement: python3 paper/make_supplement.py, then pdflatex supplement (twice).
+
+Reads what make_figures.py reads and writes tables/supplement.tex. A study that is not finished is left out."""
+import csv
+import json
+import re
+
+import make_figures as m
+
+GAUSSIAN, RAY = "MIS, one weight per Gaussian", "MIS, one weight per ray"
+SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters by threshold", "comp_power": "compensated", "comp_tree": "compensated, light tree",
+          "comp_arrival": "compensated, by arriving light"}
+NAMES = {"bsdf": (None, "BSDF sampling"), "bsdf_sto": (None, "the same, stochastic rays"),
+         **{k: (GAUSSIAN, v) for k, v in SELECT.items()}, **{k + "_ray": (RAY, v) for k, v in SELECT.items()},
+         "comp_arrival_ray": (RAY, r"\textbf{compensated, by arriving light (ours)}"),
+         "comp_arrival_ray_hybrid": (RAY, "ours, stochastic bounce rays"), "comp_arrival_ray_sto": (RAY, "ours, stochastic bounce and shadow rays"),
+         "map_ray": ("MIS, directions from maps of the light", "one map per object"), "maps_ray": ("MIS, directions from maps of the light", "eight maps per object")}
+for k in ("0.25", "0.5", "2", "4", "8"):
+    NAMES[f"kappa_{k}_arrival"] = (RAY, rf"ours, $\kappa={k}$")
+for base, (group, name) in list(NAMES.items()):  # resampled light samples
+    for n in (2, 4, 8, 16, 32, 64):
+        NAMES[f"{base}_M{n}"] = (group, f"{name.replace('textbf', 'relax')}, one of {n} light samples")
+ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter", "room_glow": "Glow"}
+KINDS = {"complete-hdr": "HDR photos", "complete": "ordinary photos", "complete-plain": "ordinary photos, plain 3DGS"}
+lines, missing = [], []
+
+
+def digits(v, n=3):
+    v = float(v)
+    return f"{v:.{n}f}" if v < 0.0995 else f"{v:.2f}" if v < 9.95 else f"{v:.0f}"
+
+
+def rows_of(folder):
+    """scene: {method: row}, from folder/table.csv or the parts folder/*/table.csv"""
+    out = {}
+    for f in [m.RESULTS / folder / "table.csv", *sorted((m.RESULTS / folder).glob("*/table.csv"))]:
+        if f.is_file():
+            for r in csv.DictReader(open(f)):
+                part = "" if f.parent.name == folder.split("/")[-1] else f.parent.name + "/"
+                out.setdefault(part + r["scene"], {})[r["method"]] = r
+    return out
+
+
+def setting(folder):
+    f = next(iter(sorted((m.RESULTS / folder).rglob("run.json"))))
+    r = json.loads(f.read_text())
+    return rf"{r['seeds']} paired seeds, {r['time']:g}\,s per render"
+
+
+def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
+    """All methods of a study, two captures side by side."""
+    data = rows_of(folder)
+    if not data:
+        missing.append(folder)
+        return
+    lines.append(rf"\section{{{title}}}" + "\n")
+    lines.append(rf"\noindent {setting(folder)}." + "\n")
+    scenes = sorted(data, key=order)
+    for i in range(0, len(scenes), 2):
+        two = scenes[i:i + 2]
+        lines.extend([r"\begin{center}\footnotesize", r"\begin{tabular}{@{}l" + "rrrr" * len(two) + "@{}}", r"\toprule",
+                      " & " + " & ".join(rf"\multicolumn{{4}}{{c}}{{{name(s)}}}" for s in two) + r" \\",
+                      " & " + " & ".join(rf"\multicolumn{{4}}{{c}}{{BSDF sampling: relMSE {digits(data[s]['bsdf']['relmse'], 4)}}}" for s in two) + r" \\",
+                      "".join(rf"\cmidrule(lr){{{2 + 4 * k}-{5 + 4 * k}}}" for k in range(len(two))),
+                      " & " + " & ".join(["equal time & 95\\% interval & equal samples & spp"] * len(two)) + r" \\", r"\midrule"])
+        group = None
+        for method in label:
+            if method in skip or not any(method in data[s] for s in two):
+                continue
+            g, text = label[method]
+            if g != group and g:
+                lines.append(rf"\multicolumn{{{1 + 4 * len(two)}}}{{@{{}}l}}{{\emph{{{g}}}}} \\")
+            group = g
+            cells = []
+            for s in two:
+                r = data[s].get(method)
+                interval = "" if method == "bsdf" or r is None else rf"{digits(r['lo'])}--{digits(r['hi'])}"
+                cells += [digits(r["ratio"]), interval, digits(r["per_sample"]), f"{float(r['spp']):.0f}"] if r else [""] * 4
+            lines.append((r"\quad " if g else "") + text + " & " + " & ".join(cells) + r" \\")
+        lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
+
+
+def options():
+    """What each method is, as options of the renderer."""
+    found = {}
+    for folder in ("rooms_arrival", "real_rays", "overlap_arrival", "kappa_arrival", "resampling"):
+        for f in sorted((m.RESULTS / folder).rglob("run.json")):
+            found |= json.loads(f.read_text())["methods"]
+    lines.extend([r"\section{The methods as options of the renderer}", r"\noindent WHITE is 0.95 times the radiance at which ordinary photographs clip.", r"\begin{center}\footnotesize",
+                  r"\begin{longtable}{@{}l>{\raggedright\arraybackslash}p{0.62\textwidth}@{}}", r"\toprule"])
+    group = None
+    for k, (g, text) in NAMES.items():
+        if k in found:
+            if g != group and g:
+                lines.append(rf"\multicolumn{{2}}{{@{{}}l}}{{\emph{{{g}}}}} \\")
+            group = g
+            flags = " ".join(str(x) for x in found[k]).replace("--", "-{}-").replace("_", r"\_")
+            lines.append((r"\quad " if g else "") + rf"{text} & \texttt{{{flags or '(the default)'}}} \\")
+    lines.extend([r"\bottomrule", r"\end{longtable}", r"\end{center}"])
+
+
+def bias():
+    found = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_arrival")).glob("*.json"))}
+    if not found:
+        return missing.append("bias_arrival")
+    lines.extend([r"\section{Check for bias}", r"\noindent The light on the objects with our method divided by that with BSDF sampling, which shares none of its light sampling, in long renders "
+                  rf"({next(iter(found.values()))['seconds']:g}\,s with each).", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrr@{}}", r"\toprule",
+                  r"Capture & ratio & 95\% interval \\", r"\midrule"])
+    lines.extend(rf"{capture(k.replace('_hdr', '/hdr').replace('_ldr', '/ldr'))} & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k, v in found.items())
+    lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
+
+
+def capture(s):
+    """A capture's name in words."""
+    if n := re.search(r"lamps_(\d+)", s):
+        return rf"\emph{{Lamps}}, each of {n[1]} overlapping Gaussians"
+    room = next((v for k, v in {**ROOMS, **{f"real_{k}": v for k, v in m.REAL.items()}, **m.REAL}.items() if k in s), s.replace("_", " "))
+    kind = next((KINDS[k] for k in sorted(KINDS, key=len, reverse=True) if k in s), "clipped capture" if s.endswith("/ldr") else "HDR capture")
+    return rf"\emph{{{room}}}, {kind}"
+
+
+def by_room(s):
+    rooms = [*ROOMS, *m.REAL]
+    return (s.endswith("/ldr"), next((i for i, r in enumerate(rooms) if r in s), 99), [k in s for k in ("complete-hdr", "complete-plain")] if "complete" in s else [], s)
+
+
+def main():
+    tables("Five rooms, idealized captures (Table 1)", "rooms_arrival", capture, by_room)
+    tables("Captures trained from rendered photos", "trained_arrival", capture, by_room)
+    tables("Real rooms", "real_rays", capture, by_room)
+    tables("Real rooms, the objects at other places", "real_places", lambda s: rf"{capture(s)}, place {s.split('_')[-1]}")
+    tables("Lamps made of overlapping Gaussians", "overlap_arrival", capture, lambda s: ("lamps_" in s, len(s)))
+    tables(r"Sensitivity to $\kappa$", "kappa_arrival", capture, by_room)
+    tables("Resampled light samples", "resampling", capture, by_room)
+    bias()
+    options()
+    (m.TAB / "supplement.tex").write_text("\n".join(lines) + "\n")
+    print("wrote", m.TAB / "supplement.tex", *([f"without {', '.join(missing)}"] if missing else []))
+
+
+if __name__ == "__main__":
+    main()

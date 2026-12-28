@@ -26,7 +26,8 @@ and without a sheet of paper, and compares with the path-traced truth.
 Results: benchmarks/results/light_trained/<room>.csv, the training's own numbers and
 a picture of photos (above) and capture (below) next to it. The noise step compares
 ways to sample the light (field_study.py) in the captures of the whole room and looks at
-the lights themselves; results: benchmarks/results/trained_arrival. The insertion step puts
+the lights themselves; results: benchmarks/results/trained_arrival. The look step says what these captures
+are like, next to the results of the noise step. The insertion step puts
 objects into these captures and compares with the path-traced truth (insertion_study.py), and the
 pictures step renders them larger, to look at; results: benchmarks/results/trained_insertion. Finished steps are kept, so
 an interrupted run continues where it stopped; --folder NAME starts afresh in
@@ -256,6 +257,20 @@ def noise_study(room, args):
     (common.RESULTS_DIR / f"{args.folder}_arrival" / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
+def look(room, args):
+    """What the captures are like, without the light report: captures.json next to the results of the noise step."""
+    out = common.RESULTS_DIR / f"{args.folder}_arrival" / room
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "captures.json"
+    info = json.loads(path.read_text()) if path.is_file() else {}
+    for name in args.captures:
+        training = OUT / room / args.folder / name / "training.json"
+        if training.is_file():
+            info[name] = {**json.loads(training.read_text()), "traced": traced_light(room, name, args)}
+            print(f"{room} {name}: {info[name]}", flush=True)
+    path.write_text(json.dumps(info, indent=2) + "\n")
+
+
 def insertion(room, args, pictures=False):
     """Paper 1: objects in the trained captures of the whole room, against the path-traced room with the objects."""
     names = [n for n in args.captures if n.startswith("complete")]
@@ -279,7 +294,7 @@ def pictures(room, args):
     insertion(room, args, pictures=True)
 
 
-STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study, "insertion": insertion, "pictures": pictures}
+STEPS = {"photos": take_photos, "train": train_all, "report": report_all, "noise": noise_study, "look": look, "insertion": insertion, "pictures": pictures}
 
 
 def main():

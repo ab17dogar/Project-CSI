@@ -670,8 +670,10 @@ def main():
     TAB.mkdir(exist_ok=True)
     tex_tables()
     rows, _ = trained_rows("trained_arrival")
-    info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
-            if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
+    info = [json.loads(f.read_text()) for f in sorted((RESULTS / study("trained_arrival")).glob("*/captures.json"))]
+    if not info:  # captures of the light reports
+        info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
+                if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
     info = [d[c] for d in info for c in TRAINED]
     light = [d["traced"]["mean"] for d in info]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {

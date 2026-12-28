@@ -1,0 +1,370 @@
+\section{Five rooms, idealized captures (Table 1)}
+
+\noindent 16 paired seeds, 3\,s per render.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lamps}, HDR capture} & \multicolumn{4}{c}{\emph{Panels}, HDR capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.12} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0295} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 265 & 1.00 &  & 1.00 & 255 \\
+the same, stochastic rays & 1.05 & 1.03--1.07 & 1.08 & 273 & 1.00 & 0.94--1.04 & 1.07 & 271 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.050 & 0.046--0.054 & 0.038 & 204 & 0.19 & 0.18--0.20 & 0.15 & 197 \\
+\quad light tree & 0.056 & 0.051--0.061 & 0.025 & 117 & 0.24 & 0.22--0.25 & 0.11 & 118 \\
+\quad emitters by threshold & 0.023 & 0.021--0.025 & 0.018 & 209 & 0.089 & 0.085--0.095 & 0.074 & 213 \\
+\quad compensated & 0.025 & 0.023--0.026 & 0.019 & 211 & 0.086 & 0.082--0.091 & 0.074 & 217 \\
+\quad compensated, light tree & 0.020 & 0.017--0.024 & 0.013 & 177 & 0.075 & 0.070--0.080 & 0.056 & 191 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.022 & 0.021--0.024 & 0.014 & 163 & 0.13 & 0.12--0.13 & 0.086 & 173 \\
+\quad light tree & 0.037 & 0.033--0.040 & 0.010 & 75 & 0.20 & 0.19--0.21 & 0.065 & 83 \\
+\quad emitters by threshold & 0.009 & 0.008--0.009 & 0.007 & 212 & 0.050 & 0.047--0.053 & 0.043 & 218 \\
+\quad compensated & 0.011 & 0.010--0.012 & 0.007 & 182 & 0.053 & 0.049--0.056 & 0.043 & 210 \\
+\quad compensated, light tree & 0.012 & 0.010--0.013 & 0.005 & 108 & 0.054 & 0.050--0.057 & 0.031 & 146 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.009 & 0.009--0.010 & 0.006 & 181 & 0.047 & 0.044--0.050 & 0.038 & 208 \\
+\quad ours, stochastic bounce rays & 0.011 & 0.010--0.012 & 0.007 & 185 & 0.050 & 0.047--0.053 & 0.042 & 215 \\
+\quad ours, stochastic bounce and shadow rays & 0.014 & 0.013--0.015 & 0.010 & 196 & 0.054 & 0.051--0.056 & 0.047 & 223 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.066 & 0.060--0.073 & 0.052 & 210 & 0.13 & 0.12--0.14 & 0.12 & 221 \\
+\quad eight maps per object & 0.12 & 0.11--0.14 & 0.094 & 204 & 0.22 & 0.20--0.23 & 0.18 & 210 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Window}, HDR capture} & \multicolumn{4}{c}{\emph{Uplighter}, HDR capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0082} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0009} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 262 & 1.00 &  & 1.00 & 245 \\
+the same, stochastic rays & 1.05 & 1.01--1.10 & 1.06 & 266 & 0.99 & 0.93--1.05 & 1.09 & 266 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.26 & 0.24--0.27 & 0.19 & 201 & 0.36 & 0.35--0.38 & 0.31 & 208 \\
+\quad light tree & 0.43 & 0.41--0.45 & 0.19 & 115 & 0.59 & 0.56--0.63 & 0.28 & 114 \\
+\quad emitters by threshold & 0.15 & 0.14--0.16 & 0.12 & 204 & 0.60 & 0.56--0.65 & 0.50 & 204 \\
+\quad compensated & 0.15 & 0.15--0.16 & 0.12 & 206 & 0.28 & 0.26--0.30 & 0.23 & 204 \\
+\quad compensated, light tree & 0.17 & 0.15--0.18 & 0.11 & 181 & 0.30 & 0.28--0.33 & 0.22 & 176 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.17 & 0.16--0.18 & 0.11 & 176 & 0.28 & 0.27--0.30 & 0.20 & 175 \\
+\quad light tree & 0.33 & 0.32--0.35 & 0.10 & 82 & 0.62 & 0.57--0.67 & 0.19 & 75 \\
+\quad emitters by threshold & 0.10 & 0.096--0.11 & 0.083 & 214 & 0.55 & 0.52--0.59 & 0.50 & 218 \\
+\quad compensated & 0.094 & 0.089--0.099 & 0.075 & 211 & 0.18 & 0.16--0.21 & 0.16 & 207 \\
+\quad compensated, light tree & 0.13 & 0.12--0.14 & 0.072 & 146 & 0.21 & 0.19--0.23 & 0.14 & 163 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.099 & 0.095--0.10 & 0.078 & 206 & 0.17 & 0.16--0.19 & 0.15 & 206 \\
+\quad ours, stochastic bounce rays & 0.11 & 0.10--0.12 & 0.087 & 209 & 0.20 & 0.18--0.21 & 0.17 & 214 \\
+\quad ours, stochastic bounce and shadow rays & 0.11 & 0.11--0.12 & 0.090 & 211 & 0.20 & 0.18--0.21 & 0.18 & 218 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.11 & 0.10--0.12 & 0.093 & 221 & 0.18 & 0.17--0.20 & 0.15 & 199 \\
+\quad eight maps per object & 0.17 & 0.16--0.18 & 0.13 & 208 & 0.22 & 0.20--0.24 & 0.17 & 188 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Glow}, HDR capture} & \multicolumn{4}{c}{\emph{Lamps}, clipped capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0011} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0003} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 258 & 1.00 &  & 1.00 & 249 \\
+the same, stochastic rays & 1.09 & 1.04--1.14 & 1.12 & 266 & 1.14 & 1.12--1.16 & 1.20 & 263 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 1.08 & 1.02--1.14 & 0.84 & 200 & 1.10 & 1.06--1.15 & 0.88 & 200 \\
+\quad light tree & 1.68 & 1.58--1.78 & 0.75 & 114 & 1.91 & 1.79--2.04 & 0.87 & 114 \\
+\quad emitters by threshold & 1.03 & 0.96--1.11 & 1.02 & 257 & 1.12 & 1.07--1.18 & 0.96 & 212 \\
+\quad compensated & 0.92 & 0.87--0.99 & 0.71 & 199 & 0.96 & 0.91--1.02 & 0.74 & 194 \\
+\quad compensated, light tree & 0.92 & 0.85--0.98 & 0.57 & 161 & 1.14 & 1.06--1.22 & 0.68 & 151 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 1.13 & 1.07--1.19 & 0.70 & 162 & 1.42 & 1.35--1.48 & 0.91 & 159 \\
+\quad light tree & 2.03 & 1.94--2.12 & 0.58 & 74 & 3.07 & 2.90--3.26 & 0.88 & 71 \\
+\quad emitters by threshold & 1.06 & 1.00--1.13 & 1.02 & 249 & 1.14 & 1.08--1.20 & 0.96 & 209 \\
+\quad compensated & 0.85 & 0.80--0.90 & 0.57 & 175 & 1.11 & 1.05--1.17 & 0.82 & 183 \\
+\quad compensated, light tree & 0.92 & 0.86--0.98 & 0.43 & 122 & 1.59 & 1.51--1.67 & 0.77 & 120 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.84 & 0.78--0.90 & 0.58 & 180 & 1.16 & 1.10--1.22 & 0.84 & 182 \\
+\quad ours, stochastic bounce rays & 0.88 & 0.82--0.93 & 0.64 & 188 & 1.29 & 1.22--1.36 & 0.96 & 184 \\
+\quad ours, stochastic bounce and shadow rays & 0.91 & 0.86--0.96 & 0.65 & 188 & 1.29 & 1.21--1.36 & 0.98 & 187 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.60 & 0.55--0.65 & 0.46 & 204 & 0.97 & 0.90--1.05 & 0.79 & 204 \\
+\quad eight maps per object & 0.62 & 0.57--0.67 & 0.47 & 198 & 0.98 & 0.93--1.02 & 0.75 & 191 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Panels}, clipped capture} & \multicolumn{4}{c}{\emph{Window}, clipped capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0013} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0009} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 258 & 1.00 &  & 1.00 & 254 \\
+the same, stochastic rays & 1.05 & 1.02--1.07 & 1.11 & 272 & 1.04 & 0.99--1.08 & 1.13 & 272 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.74 & 0.69--0.80 & 0.57 & 201 & 0.92 & 0.87--0.98 & 0.72 & 197 \\
+\quad light tree & 1.07 & 1.01--1.13 & 0.48 & 116 & 1.59 & 1.50--1.71 & 0.69 & 110 \\
+\quad emitters by threshold & 0.27 & 0.25--0.29 & 0.23 & 217 & 0.81 & 0.75--0.88 & 0.67 & 210 \\
+\quad compensated & 0.36 & 0.33--0.39 & 0.29 & 206 & 0.67 & 0.64--0.72 & 0.53 & 202 \\
+\quad compensated, light tree & 0.45 & 0.42--0.49 & 0.25 & 145 & 0.82 & 0.77--0.87 & 0.49 & 152 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.68 & 0.64--0.71 & 0.42 & 160 & 0.94 & 0.90--0.98 & 0.60 & 163 \\
+\quad light tree & 1.28 & 1.22--1.34 & 0.36 & 73 & 1.87 & 1.78--1.96 & 0.55 & 76 \\
+\quad emitters by threshold & 0.24 & 0.23--0.26 & 0.19 & 202 & 0.80 & 0.75--0.84 & 0.68 & 213 \\
+\quad compensated & 0.31 & 0.29--0.34 & 0.22 & 185 & 0.59 & 0.56--0.64 & 0.46 & 195 \\
+\quad compensated, light tree & 0.49 & 0.47--0.52 & 0.20 & 107 & 0.95 & 0.89--1.03 & 0.44 & 118 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.27 & 0.25--0.30 & 0.20 & 193 & 0.62 & 0.60--0.66 & 0.48 & 193 \\
+\quad ours, stochastic bounce rays & 0.31 & 0.29--0.34 & 0.24 & 196 & 0.70 & 0.66--0.75 & 0.54 & 195 \\
+\quad ours, stochastic bounce and shadow rays & 0.31 & 0.30--0.33 & 0.24 & 199 & 0.72 & 0.67--0.76 & 0.56 & 196 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.39 & 0.37--0.42 & 0.30 & 200 & 0.54 & 0.51--0.57 & 0.45 & 211 \\
+\quad eight maps per object & 0.57 & 0.53--0.60 & 0.42 & 190 & 0.60 & 0.56--0.64 & 0.46 & 197 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Uplighter}, clipped capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0007} \\
+\cmidrule(lr){2-5}
+ & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 254 \\
+the same, stochastic rays & 1.01 & 0.99--1.04 & 1.08 & 269 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.42 & 0.40--0.44 & 0.35 & 212 \\
+\quad light tree & 0.73 & 0.68--0.78 & 0.32 & 112 \\
+\quad emitters by threshold & 0.79 & 0.73--0.84 & 0.64 & 212 \\
+\quad compensated & 0.31 & 0.29--0.32 & 0.26 & 218 \\
+\quad compensated, light tree & 0.35 & 0.32--0.37 & 0.24 & 183 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.33 & 0.31--0.35 & 0.24 & 185 \\
+\quad light tree & 0.76 & 0.71--0.80 & 0.22 & 74 \\
+\quad emitters by threshold & 0.74 & 0.68--0.80 & 0.64 & 219 \\
+\quad compensated & 0.21 & 0.20--0.23 & 0.18 & 211 \\
+\quad compensated, light tree & 0.26 & 0.23--0.29 & 0.16 & 161 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.20 & 0.19--0.22 & 0.17 & 213 \\
+\quad ours, stochastic bounce rays & 0.24 & 0.22--0.25 & 0.20 & 214 \\
+\quad ours, stochastic bounce and shadow rays & 0.25 & 0.23--0.26 & 0.20 & 209 \\
+\multicolumn{5}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.22 & 0.20--0.23 & 0.16 & 196 \\
+\quad eight maps per object & 0.26 & 0.24--0.27 & 0.19 & 188 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Real rooms}
+
+\noindent 10 paired seeds, 10\,s per render.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Classroom}, HDR photos} & \multicolumn{4}{c}{\emph{Conference room}, HDR photos} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0963} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0217} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 120 & 1.00 &  & 1.00 & 146 \\
+the same, stochastic rays & 1.26 & 1.21--1.32 & 1.42 & 136 & 1.22 & 1.16--1.29 & 1.33 & 160 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.72 & 0.69--0.75 & 0.51 & 86 & 0.87 & 0.84--0.90 & 0.75 & 127 \\
+\quad light tree & 1.85 & 1.76--1.93 & 0.78 & 51 & 1.18 & 1.13--1.24 & 0.64 & 80 \\
+\quad emitters by threshold & 0.61 & 0.59--0.64 & 0.43 & 84 & 0.81 & 0.78--0.85 & 0.67 & 121 \\
+\quad compensated & 0.57 & 0.54--0.60 & 0.39 & 84 & 0.79 & 0.75--0.82 & 0.64 & 120 \\
+\quad compensated, light tree & 0.47 & 0.45--0.49 & 0.31 & 80 & 0.71 & 0.69--0.75 & 0.54 & 110 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.21 & 0.20--0.22 & 0.092 & 52 & 0.38 & 0.35--0.42 & 0.25 & 98 \\
+\quad light tree & 2.30 & 2.15--2.47 & 0.50 & 26 & 0.69 & 0.65--0.72 & 0.25 & 52 \\
+\quad emitters by threshold & 0.13 & 0.12--0.13 & 0.071 & 68 & 0.29 & 0.27--0.30 & 0.20 & 102 \\
+\quad compensated & 0.11 & 0.11--0.12 & 0.065 & 68 & 0.28 & 0.26--0.30 & 0.19 & 103 \\
+\quad compensated, light tree & 0.12 & 0.11--0.14 & 0.049 & 48 & 0.34 & 0.33--0.36 & 0.16 & 70 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.068 & 0.063--0.073 & 0.036 & 65 & 0.20 & 0.19--0.21 & 0.14 & 103 \\
+\quad ours, stochastic bounce rays & 0.080 & 0.078--0.082 & 0.049 & 73 & 0.25 & 0.23--0.27 & 0.18 & 108 \\
+\quad ours, stochastic bounce and shadow rays & 0.10 & 0.098--0.11 & 0.068 & 80 & 0.29 & 0.27--0.32 & 0.22 & 113 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.12 & 0.11--0.13 & 0.082 & 82 & 0.27 & 0.25--0.29 & 0.21 & 114 \\
+\quad eight maps per object & 0.17 & 0.17--0.19 & 0.13 & 87 & 0.35 & 0.33--0.37 & 0.28 & 116 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.39} \\
+\cmidrule(lr){2-5}
+ & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 73 \\
+the same, stochastic rays & 1.66 & 1.57--1.77 & 1.72 & 75 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 1.08 & 0.98--1.17 & 0.88 & 59 \\
+\quad light tree & 1.30 & 1.15--1.47 & 0.85 & 47 \\
+\quad emitters by threshold & 1.02 & 0.89--1.17 & 0.86 & 61 \\
+\quad compensated & 1.03 & 0.91--1.17 & 0.86 & 60 \\
+\quad compensated, light tree & 0.74 & 0.65--0.85 & 0.55 & 53 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.68 & 0.60--0.76 & 0.36 & 37 \\
+\quad light tree & 1.40 & 1.26--1.56 & 0.38 & 19 \\
+\quad emitters by threshold & 0.57 & 0.50--0.63 & 0.34 & 43 \\
+\quad compensated & 0.55 & 0.48--0.62 & 0.35 & 45 \\
+\quad compensated, light tree & 0.52 & 0.46--0.59 & 0.19 & 26 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.12 & 0.11--0.13 & 0.076 & 46 \\
+\quad ours, stochastic bounce rays & 0.21 & 0.19--0.23 & 0.13 & 46 \\
+\quad ours, stochastic bounce and shadow rays & 0.23 & 0.21--0.25 & 0.17 & 53 \\
+\multicolumn{5}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.22 & 0.21--0.24 & 0.19 & 62 \\
+\quad eight maps per object & 0.28 & 0.25--0.30 & 0.25 & 64 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Lamps made of overlapping Gaussians}
+
+\noindent 16 paired seeds, 3\,s per render.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lamps}, HDR capture} & \multicolumn{4}{c}{\emph{Lamps}, each of 10 overlapping Gaussians} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.14} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.12} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 228 & 1.00 &  & 1.00 & 227 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.047 & 0.043--0.053 & 0.038 & 184 & 0.041 & 0.038--0.045 & 0.032 & 179 \\
+\quad emitters by threshold & 0.022 & 0.019--0.026 & 0.018 & 188 & 0.016 & 0.014--0.018 & 0.013 & 190 \\
+\quad compensated & 0.023 & 0.021--0.026 & 0.019 & 191 & 0.019 & 0.017--0.021 & 0.015 & 186 \\
+\quad compensated, by arriving light & 0.019 & 0.018--0.021 & 0.016 & 186 & 0.015 & 0.014--0.016 & 0.013 & 194 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.022 & 0.019--0.025 & 0.014 & 142 & 0.028 & 0.026--0.031 & 0.018 & 146 \\
+\quad emitters by threshold & 0.009 & 0.008--0.010 & 0.007 & 181 & 0.008 & 0.008--0.009 & 0.007 & 203 \\
+\quad compensated & 0.010 & 0.009--0.011 & 0.007 & 160 & 0.012 & 0.011--0.013 & 0.008 & 163 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.010 & 0.009--0.011 & 0.006 & 148 & 0.012 & 0.011--0.013 & 0.008 & 158 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.065 & 0.058--0.073 & 0.051 & 179 & 0.056 & 0.050--0.062 & 0.044 & 182 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lamps}, each of 100 overlapping Gaussians} & \multicolumn{4}{c}{\emph{Lamps}, each of 1000 overlapping Gaussians} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.20} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.24} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 229 & 1.00 &  & 1.00 & 228 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.30 & 0.27--0.32 & 0.21 & 162 & 2.16 & 2.02--2.30 & 0.84 & 89 \\
+\quad emitters by threshold & 0.23 & 0.21--0.25 & 0.17 & 173 & 2.20 & 2.08--2.33 & 0.84 & 88 \\
+\quad compensated & 0.23 & 0.21--0.25 & 0.17 & 168 & 2.27 & 2.14--2.40 & 0.84 & 84 \\
+\quad compensated, by arriving light & 0.18 & 0.16--0.19 & 0.15 & 190 & 1.35 & 1.22--1.49 & 0.54 & 92 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & 0.046 & 0.042--0.050 & 0.024 & 119 & 0.53 & 0.50--0.55 & 0.069 & 30 \\
+\quad emitters by threshold & 0.033 & 0.030--0.036 & 0.020 & 140 & 0.51 & 0.47--0.54 & 0.065 & 29 \\
+\quad compensated & 0.032 & 0.028--0.036 & 0.020 & 146 & 0.49 & 0.46--0.53 & 0.066 & 30 \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.031 & 0.028--0.035 & 0.018 & 134 & 0.42 & 0.39--0.46 & 0.058 & 31 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.067 & 0.059--0.075 & 0.048 & 165 & 0.20 & 0.17--0.22 & 0.056 & 64 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Sensitivity to $\kappa$}
+
+\noindent 16 paired seeds, 2.5\,s per render.
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lamps}, HDR capture} & \multicolumn{4}{c}{\emph{Window}, HDR capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.16} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0103} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 205 & 1.00 &  & 1.00 & 210 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.009 & 0.009--0.010 & 0.006 & 140 & 0.10 & 0.093--0.11 & 0.077 & 164 \\
+\quad ours, $\kappa=0.25$ & 0.018 & 0.016--0.020 & 0.011 & 132 & 0.15 & 0.14--0.16 & 0.10 & 144 \\
+\quad ours, $\kappa=0.5$ & 0.013 & 0.011--0.015 & 0.009 & 136 & 0.12 & 0.11--0.12 & 0.085 & 154 \\
+\quad ours, $\kappa=2$ & 0.007 & 0.007--0.008 & 0.006 & 159 & 0.11 & 0.10--0.12 & 0.080 & 156 \\
+\quad ours, $\kappa=4$ & 0.007 & 0.006--0.008 & 0.006 & 169 & 0.11 & 0.098--0.12 & 0.084 & 168 \\
+\quad ours, $\kappa=8$ & 0.007 & 0.007--0.008 & 0.006 & 167 & 0.11 & 0.10--0.12 & 0.085 & 161 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Uplighter}, HDR capture} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0010} \\
+\cmidrule(lr){2-5}
+ & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 205 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{compensated, by arriving light (ours)} & 0.18 & 0.17--0.19 & 0.15 & 166 \\
+\quad ours, $\kappa=0.25$ & 0.28 & 0.26--0.30 & 0.20 & 149 \\
+\quad ours, $\kappa=0.5$ & 0.22 & 0.21--0.23 & 0.17 & 164 \\
+\quad ours, $\kappa=2$ & 0.17 & 0.16--0.18 & 0.15 & 174 \\
+\quad ours, $\kappa=4$ & 0.19 & 0.18--0.21 & 0.16 & 171 \\
+\quad ours, $\kappa=8$ & 0.24 & 0.22--0.25 & 0.20 & 167 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{Check for bias}
+\noindent The light on the objects with our method divided by that with BSDF sampling, which shares none of its light sampling, in long renders (500\,s with each).
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Capture & ratio & 95\% interval \\
+\midrule
+\emph{Lamps}, each of 1000 overlapping Gaussians & 0.9997 & 0.9972--1.0022 \\
+\emph{Lamps}, HDR photos & 0.9985 & 0.9959--1.0011 \\
+\emph{Lamps}, HDR capture & 0.9989 & 0.9977--1.0001 \\
+\emph{Lamps}, clipped capture & 1.0000 & 0.9999--1.0001 \\
+\emph{Uplighter}, HDR capture & 1.0000 & 0.9995--1.0005 \\
+\emph{Window}, HDR photos & 0.9996 & 0.9988--1.0004 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\section{The methods as options of the renderer}
+\noindent WHITE is 0.95 times the radiance at which ordinary photographs clip.
+\begin{center}\footnotesize
+\begin{longtable}{@{}l>{\raggedright\arraybackslash}p{0.62\textwidth}@{}}
+\toprule
+BSDF sampling & \texttt{-{}-integrator bsdf} \\
+the same, stochastic rays & \texttt{-{}-integrator bsdf -{}-field-eval stochastic} \\
+\multicolumn{2}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & \texttt{(the default)} \\
+\quad light tree & \texttt{-{}-field-sampler tree} \\
+\quad emitters by threshold & \texttt{-{}-field-nee-threshold WHITE} \\
+\quad compensated & \texttt{-{}-field-compensation 1 -{}-field-tree cost} \\
+\quad compensated, light tree & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-sampler tree} \\
+\quad compensated, by arriving light & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-sampler arrival} \\
+\multicolumn{2}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad power & \texttt{-{}-field-mis ray} \\
+\quad light tree & \texttt{-{}-field-sampler tree -{}-field-mis ray} \\
+\quad emitters by threshold & \texttt{-{}-field-nee-threshold WHITE -{}-field-mis ray} \\
+\quad compensated & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-mis ray} \\
+\quad compensated, light tree & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-sampler tree -{}-field-mis ray} \\
+\quad \textbf{compensated, by arriving light (ours)} & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-mis ray -{}-field-sampler arrival} \\
+\quad ours, stochastic bounce rays & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-mis ray -{}-field-eval hybrid -{}-field-sampler arrival} \\
+\quad ours, stochastic bounce and shadow rays & \texttt{-{}-field-compensation 1 -{}-field-tree cost -{}-field-mis ray -{}-field-eval stochastic -{}-field-sampler arrival} \\
+\multicolumn{2}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & \texttt{-{}-field-compensation 1 -{}-field-sampler map -{}-field-aim-rays 524288 -{}-field-map-texel-rays 64} \\
+\quad eight maps per object & \texttt{-{}-field-compensation 1 -{}-field-sampler map -{}-field-aim-rays 524288 -{}-field-map-texel-rays 64 -{}-field-map-cells 2} \\
+\multicolumn{2}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad ours, $\kappa=0.25$ & \texttt{-{}-field-compensation 0.25 -{}-field-tree cost -{}-field-mis ray -{}-field-sampler arrival} \\
+\quad ours, $\kappa=0.5$ & \texttt{-{}-field-compensation 0.5 -{}-field-tree cost -{}-field-mis ray -{}-field-sampler arrival} \\
+\quad ours, $\kappa=2$ & \texttt{-{}-field-compensation 2 -{}-field-tree cost -{}-field-mis ray -{}-field-sampler arrival} \\
+\quad ours, $\kappa=4$ & \texttt{-{}-field-compensation 4 -{}-field-tree cost -{}-field-mis ray -{}-field-sampler arrival} \\
+\quad ours, $\kappa=8$ & \texttt{-{}-field-compensation 8 -{}-field-tree cost -{}-field-mis ray -{}-field-sampler arrival} \\
+\bottomrule
+\end{longtable}
+\end{center}

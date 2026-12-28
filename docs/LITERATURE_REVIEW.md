@@ -136,6 +136,8 @@ headline.
 
 ## 4. Gaussians as a light-transport representation (not as emitters)
 
+- [Real-time global illumination for dynamic 3D Gaussian scenes](https://arxiv.org/abs/2503.17897), Hu, Gai, Wang and Li (2025, accepted by IEEE TVCG): explicit
+  lights in a light grid, one of them picked per pixel by its contribution, and screen-space probes for indirect light. The captured radiance is not a light there.
 - [GSCache](https://arxiv.org/abs/2507.19718) (2025): Gaussians as a path-space radiance cache.
 - [Gaussian Light Transport](https://arxiv.org/abs/2609.11430), Attimont,
   Subr, Soler (SIGGRAPH Asia 2026): global illumination as a 13D Gaussian

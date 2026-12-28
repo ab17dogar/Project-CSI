@@ -1,0 +1,19 @@
+% The supplement of Everything Emits, anonymous. Build: python3 make_supplement.py; pdflatex supplement (x2)
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,array,booktabs,longtable,microtype}
+\usepackage[hidelinks]{hyperref}
+\setlength{\tabcolsep}{3.6pt}
+\hypersetup{pdftitle={Everything Emits: Light Sampling for Path Tracing Inside Captured Radiance Fields. Supplement}}
+\title{\bfseries Everything Emits: Light Sampling for Path Tracing\\Inside Captured Radiance Fields\\[4pt]\large Supplement: all numbers}
+\author{}\date{}
+\begin{document}
+\maketitle\vspace{-3em}
+\noindent All errors are relMSE on the inserted objects, relative to that of BSDF sampling in the same capture. \emph{Equal time}: at the same time per render, the numbers of the paper.
+\emph{95\% interval}: bootstrap over paired seeds. \emph{Equal samples}: the error times the number of samples, relative to BSDF sampling; it does not depend on how fast the machine is.
+\emph{spp}: mean number of samples per pixel.
+\input{tables/supplement}
+\end{document}
