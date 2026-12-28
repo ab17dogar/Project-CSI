@@ -291,6 +291,8 @@ public:
   // About how many Gaussians the mixture of selection::mixture gets.
   void set_mixture_size(size_t n);
   size_t mixture_size() const { return mixture_ ? mixture_->size() : 0; }
+  // Writes it as a table: share of the light samples, mean and covariance of each Gaussian in world space.
+  bool write_mixture(const std::string &path) const;
   // The maps of selection::map, each for the part of an object that is in its
   // box; a point in none uses the nearest. A map is measured by rays, per_texel
   // of them through each texel, from the points given on that surface, away from

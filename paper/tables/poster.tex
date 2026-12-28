@@ -1,14 +1,13 @@
-\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
 \toprule
- & \multicolumn{5}{c}{Idealized captures} & \multicolumn{4}{c}{Trained from rendered photos} & \multicolumn{3}{c}{Trained from photographs} \\
-\cmidrule(lr){2-6}\cmidrule(lr){7-10}\cmidrule(lr){11-13}
- & Lamps & Panels & Window & Uplighter & Glow & Lamps & Panels & Window & Glow & Classroom & Conference & Lecture \\
+ & \multicolumn{5}{c}{Idealized captures} & \multicolumn{4}{c}{Trained from rendered photos} & \multicolumn{1}{c}{Trained from photographs} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-10}\cmidrule(lr){11-11}
+ & Lamps & Panels & Window & Uplighter & Glow & Lamps & Panels & Window & Glow & Lecture \\
 \midrule
-BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
-selection by power & 0.050 & 0.19 & 0.26 & 0.36 & 1.08 & 0.84 & 0.90 & 0.55 & 1.07 & 0.72 & 0.87 & 1.08 \\
-light tree & 0.056 & 0.24 & 0.43 & 0.59 & 1.68 & 1.20 & 1.39 & 0.89 & 1.77 & 1.85 & 1.18 & 1.30 \\
-lamps by threshold & \textbf{0.009} & 0.050 & 0.10 & 0.55 & 1.06 & \textbf{0.052} & \textbf{0.12} & 0.11 & 1.02 & 0.13 & 0.29 & 0.57 \\
-ours, by power & 0.011 & 0.053 & \textbf{0.094} & \textbf{0.18} & \textbf{0.85} & \textbf{0.054} & \textbf{0.12} & \textbf{0.10} & \textbf{0.81} & 0.11 & 0.28 & 0.55 \\
-\textbf{ours} & \textbf{0.009} & \textbf{0.047} & 0.099 & \textbf{0.17} & \textbf{0.84} & \textbf{0.054} & \textbf{0.12} & \textbf{0.10} & \textbf{0.81} & \textbf{0.068} & \textbf{0.20} & \textbf{0.12} \\
+BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
+selection by power & 0.050 & 0.19 & 0.26 & 0.36 & 1.08 & 0.84 & 0.90 & 0.55 & 1.07 & 1.07 \\
+light tree & 0.056 & 0.24 & 0.43 & 0.59 & 1.68 & 1.20 & 1.39 & 0.89 & 1.77 & 1.33 \\
+lamps by threshold & \textbf{0.009} & 0.050 & \textbf{0.10} & 0.55 & 1.06 & \textbf{0.052} & \textbf{0.12} & 0.11 & 1.02 & 0.56 \\
+\textbf{ours} & \textbf{0.009} & \textbf{0.047} & \textbf{0.099} & \textbf{0.17} & \textbf{0.84} & \textbf{0.054} & \textbf{0.12} & \textbf{0.10} & \textbf{0.81} & \textbf{0.073} \\
 \bottomrule
 \end{tabular}

@@ -12,9 +12,14 @@
 #include "engine/point_light.h"
 #include "engine/quad.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -545,6 +550,40 @@ TEST(field_mixture_of_any_size_is_unbiased) {
       f->set_evaluation(eval::exact);
     }
   }
+  // Written out in world space, the mixture has the same density: that of a direction from x is the integral over the points
+  // on its ray, here by quadrature.
+  const std::string path = std::filesystem::temp_directory_path() / "mixture_test.csv";
+  CHECK(f->write_mixture(path), "written");
+  std::ifstream table(path);
+  std::string line;
+  std::getline(table, line);
+  std::vector<std::array<double, 10>> rows;
+  double sum = 0.0;
+  while (std::getline(table, line)) {
+    std::replace(line.begin(), line.end(), ',', ' ');
+    std::istringstream numbers(line);
+    rows.emplace_back();
+    for (double &v : rows.back())
+      numbers >> v;
+    sum += rows.back()[0];
+  }
+  CHECK(rows.size() == f->mixture_size(), "a line for each: " << rows.size());
+  CHECK_NEAR(sum, 1.0, 1e-4, "the shares");
+  for (double side : {-0.7, 0.7}) {
+    const vec3 w = unit_vector(vec3(side, 1.2, 0.1));
+    double density = 0.0;
+    for (const auto &r : rows) {
+      const double a = r[4], b = r[5], c = r[6], d = r[7], e = r[8], g = r[9], det = a * (d * g - e * e) - b * (b * g - c * e) + c * (b * e - c * d);
+      const double inv[6] = {(d * g - e * e) / det, (c * e - b * g) / det, (b * e - c * d) / det, (a * g - c * c) / det, (b * c - a * e) / det, (a * d - b * b) / det};
+      for (int k = 0; k < 6000; ++k) {
+        const double t = (k + 0.5) * 0.0005, X = t * w.x() - r[1], Y = t * w.y() - r[2], Z = t * w.z() - r[3];
+        const double m = inv[0] * X * X + 2 * inv[1] * X * Y + 2 * inv[2] * X * Z + inv[3] * Y * Y + 2 * inv[4] * Y * Z + inv[5] * Z * Z;
+        density += r[0] * std::exp(-0.5 * m) / std::sqrt(8 * PI * PI * PI * det) * t * t * 0.0005;
+      }
+    }
+    CHECK_NEAR(density, f->direction_pdf(x, w), 0.03 * density, "the density from the table");
+  }
+  std::filesystem::remove(path);
   f->set_selection(sel::power);
   CHECK(f->mixture_size() == 0 && !f->own_directions(), "and by power again");
 }

@@ -148,6 +148,7 @@ int main(int argc, char **argv) {
   bool fieldReceivers = false, fieldReport = false;
   int fieldCandidates = 1;
   int fieldMixture = 0;
+  std::string fieldMixtureOut;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
 
@@ -245,6 +246,8 @@ int main(int argc, char **argv) {
       fieldPoints = atoi(argv[++i]);
     } else if (a == "--field-candidates" && i + 1 < argc) {
       fieldCandidates = std::max(1, atoi(argv[++i]));
+    } else if (a == "--field-mixture-out" && i + 1 < argc) {
+      fieldMixtureOut = argv[++i];
     } else if (a == "--field-mixture" && i + 1 < argc) {
       fieldMixture = std::max(1, atoi(argv[++i]));
     } else if (a == "--field-report") {
@@ -353,7 +356,8 @@ int main(int argc, char **argv) {
           << "                     --field-aim-rays N rays from them, or from the\n"
           << "                     points --field-aim-at X,Y,Z), mixture (directions\n"
           << "                     from about --field-mixture N Gaussians fitted to\n"
-          << "                     where that light comes from), map (directions\n"
+          << "                     where that light comes from; with\n"
+          << "                     --field-mixture-out F as a table), map (directions\n"
           << "                     from a map of that light per object, or per\n"
           << "                     1/C^3 of its box: --field-map-cells C, with\n"
           << "                     --field-map-texel-rays N through each texel), tree,\n"
@@ -478,6 +482,8 @@ int main(int argc, char **argv) {
       f.set_targets(!fieldAimAt.empty() ? fieldAimAt : mixture ? pworld->objectPoints(64) : pworld->objectCenters(), static_cast<size_t>(std::max(1, fieldAimRays)));
     if (f.selection_mode() == gaussian_field::selection::map)
       f.set_guides(pworld->objectGuides(fieldMapCells), static_cast<size_t>(std::max(1, fieldAimRays)), fieldMapTexelRays, [&](const ray &r) { return pworld->hit_any(r, 0.0, INF); });
+    if (!fieldMixtureOut.empty() && !f.write_mixture(fieldMixtureOut))
+      cerr << "Warning: cannot write " << fieldMixtureOut << endl;
     if (fieldReport) {
       const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
       const gaussian_field::light_report r = f.look_at_lights(1 << 14);

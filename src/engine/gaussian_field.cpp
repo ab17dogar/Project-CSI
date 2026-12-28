@@ -787,6 +787,32 @@ void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
   mixture_ = mixture;
 }
 
+bool gaussian_field::write_mixture(const std::string &path) const {
+  std::ofstream f(path);
+  f << "share,x,y,z,xx,xy,xz,yy,yz,zz\n";
+  for (size_t i = 0; i < mixture_size(); ++i) {
+    const gaussian &g = mixture_->g_[i];
+    double M[9], inv[9], mean[3], A[9]; // local = rot_ (world - position_) / scale_
+    std::copy(g.whiten, g.whiten + 9, M);
+    if (!unwhiten(M, inv))
+      continue;
+    for (int r = 0; r < 3; ++r) {
+      mean[r] = position_[r];
+      for (int k = 0; k < 3; ++k) {
+        mean[r] += scale_ * rot_[k * 3 + r] * g.mean[k];
+        A[r * 3 + k] = 0.0;
+        for (int j = 0; j < 3; ++j)
+          A[r * 3 + k] += scale_ * rot_[j * 3 + r] * inv[j * 3 + k];
+      }
+    }
+    f << mixture_->select_.discrete_pmf(i) << ',' << mean[0] << ',' << mean[1] << ',' << mean[2];
+    for (const auto &e : {std::pair<int, int>{0, 0}, {0, 1}, {0, 2}, {1, 1}, {1, 2}, {2, 2}})
+      f << ',' << A[e.first * 3] * A[e.second * 3] + A[e.first * 3 + 1] * A[e.second * 3 + 1] + A[e.first * 3 + 2] * A[e.second * 3 + 2];
+    f << '\n';
+  }
+  return static_cast<bool>(f);
+}
+
 gaussian_field::light_report gaussian_field::look_at_lights(size_t rays) const {
   std::vector<double> hidden(rays, 0.0), met(rays, 0.0), terms_met(rays, 0.0);
   parallel_for(targets_.empty() || !(total_power_ > 0.0) ? 0 : rays, [&](size_t k) {

@@ -297,7 +297,7 @@ But a light sample is only a direction. Any distribution may stand in for the li
 from the capture, so the estimator stays unbiased. The rays that measure the arriving light (above) also tell where it comes from. Now they start all over the surfaces of the objects, and each gives one point:
 a Gaussian on the ray, picked by its share of the light. The points, weighted with their light less the mean, are split again and again into halves with the same light, along the
 direction in which a group is widest as seen from the objects, until there are about 512 groups (`--field-mixture N`; the number is not critical). Each group becomes one Gaussian with the mean and twice the covariance of its points, so that
-neighbours add up to an even density. Three rounds of 8,000, 16,000 and 33,000 rays each aim with the mixture of the one before.
+neighbours add up to an even density. Three rounds of 8,000, 16,000 and 33,000 rays each aim with the mixture of the one before. `--field-mixture-out F` writes the mixture as a table.
 
 The mixture is a map of the light, as path guiding learns it, but in space: near lights keep their parallax, and the density of a direction is the same closed-form line integral as for the capture's
 own Gaussians, summed over about 30 of them however many Gaussians a lamp has. relMSE relative to BSDF sampling at equal time in the first tests (3 s and 10 s per render, 8 and 5 paired seeds):
@@ -549,7 +549,7 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 | `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power, and no more than with a map of the light at that very point; directions from a mixture have less noise still |
 | `field_arrival_looks_from_every_object` | two objects on either side of a dark wall with a lamp each: both lamps get half of the light samples |
 | `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight; the same with directions from maps and with resampling, which lowers the noise of light sampling |
-| `field_mixture_of_any_size_is_unbiased` | two lamps of 150 overlapping Gaussians each and a wall, in a field that is placed, scaled and turned: with a mixture of 1, 10 or 500 Gaussians the density integrates to 1, comes out the same when fitted again, and all strategies and evaluations agree with BSDF sampling; aim points lie all over the surface of an object |
+| `field_mixture_of_any_size_is_unbiased` | two lamps of 150 overlapping Gaussians each and a wall, in a field that is placed, scaled and turned: with a mixture of 1, 10 or 500 Gaussians the density integrates to 1, comes out the same when fitted again, and all strategies and evaluations agree with BSDF sampling; aim points lie all over the surface of an object; the table that `--field-mixture-out` writes has the same density |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
 | `field_receivers_measure_irradiance` | closed-form irradiance of a captured floor, and its shadow |

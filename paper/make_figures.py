@@ -119,12 +119,12 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
     cell = lambda s, m: (r"\textbf{%s}" if bold(s, m) else "%s") % number(float(row(s, m)[key]))
     line = lambda name, m: name + " & " + " & ".join(cell(s, m) for s in scenes) + r" \\"
-    lines = [line(label(name) or name, m) for m, name in BASE.items() if m in known]
+    lines = [line(label(name), m) for m, name in BASE.items() if m in known]
     for u, title in UNITS.items():
         if "mis_power" + u in known:
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
             lines += [line(r"\quad " + label(SELECT[m]), m + u) for m in SELECT if m + u in known]
-            lines += [line(r"\quad " + (label("compensated, by arriving light") or "compensated, by arriving light"), ARRIVAL), line(r"\quad directions from a mixture \emph{(ours)}", OURS)] if u and OURS in known else []
+            lines += [line(r"\quad " + label("compensated, by arriving light"), ARRIVAL), line(r"\quad directions from a mixture \emph{(ours)}", OURS)] if u and OURS in known else []
     lines += [line(r"\quad " + name, m) for m, name in more.items() if m in known]
     if any(m in known for m in MAPS):
         lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, directions from maps of the light at the objects}}}} \\")
@@ -136,7 +136,7 @@ def fig_sampling():
     """The HDR captures: every method in the fused capture of a room and in the trained one."""
     fused, trained = sampling_rows(), trained_rows("trained_mixture")[0]
     kinds = [("fused capture", BLUE, lambda room, m: fused.get((f"{room}/hdr", m))), ("trained capture", ORANGE, lambda room, m: trained.get((room, "complete-hdr", m)))]
-    fig, axes = plt.subplots(1, 5, figsize=(7.1, 3.0), sharey=True)
+    fig, axes = plt.subplots(1, 5, figsize=(7.1, 3.45), sharey=True)
     shown = [m for m in [*METHODS, "map_ray"] if m != "bsdf" and all((f"{room}/hdr", m) in fused for room in ROOMS)]
     group = lambda m: (m not in BASE) + m.endswith("_ray") + (m in MAPS) - (shown[0] not in BASE)
     at = {m: i + 1.25 * group(m) for i, m in enumerate(shown)}  # a gap before each group
@@ -164,7 +164,7 @@ def fig_sampling():
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
         ax.set_ylim(max(at.values()) + 0.6, -0.6 if shown[0] in BASE else -1.4)
-    axes[0].set_yticks(list(at.values()), ["by arriving light (ours)" if m == OURS else BASE.get(m) or MAPS.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
+    axes[0].set_yticks(list(at.values()), [{OURS: "from a mixture (ours)", ARRIVAL: "comp., by arriving light"}.get(m) or BASE.get(m) or MAPS.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
     for title, first in ((UNITS[""], "mis_power"), (UNITS["_ray"], "mis_power_ray"), ("maps of the light", "map_ray")):
         if first in at:
             axes[0].annotate("MIS, " + title, (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
@@ -222,22 +222,23 @@ def fig_planning():
 
 
 def fig_densities():
-    """Why one weight per Gaussian fails, and samples of the Gaussians too: the densities of the directions across a lamp of 1000 of them."""
+    """Why one weight per Gaussian fails, and why samples of the Gaussians miss the rim: the densities of the directions across a lamp of 1000 of them."""
     d = np.genfromtxt(RESULTS / "ray_densities" / "lamps_1000.csv", delimiter=",", names=True)
-    radius = json.loads((RESULTS / "ray_densities" / "summary.json").read_text())["lamp_radius_degrees"]
-    fig, ax = plt.subplots(figsize=(3.4, 1.75))
+    fig, (top, ax) = plt.subplots(2, 1, figsize=(3.4, 2.05), sharex=True, height_ratios=(1, 9))
+    top.imshow(d["light"][None] / d["light"].max(), extent=(-6, 6, 0, 1), cmap="gray", vmin=0, vmax=1, aspect="auto", interpolation="nearest")
+    top.text(6.25, 0.5, "the lamp, as seen\nfrom the objects", va="center", fontsize=6.8, color=INK, linespacing=1.0)
+    top.add_patch(plt.Rectangle((-6, 0), 12, 1, fill=False, ec=AXIS, lw=0.8, clip_on=False))
+    top.set_yticks([])
+    top.spines[["left", "bottom"]].set_visible(False)
+    top.tick_params(length=0)
     for name in (k for k in d.dtype.names if k.startswith("gaussian_")):
         ax.plot(d["degrees"], d[name], color=MUTED, lw=0.5, alpha=0.55, zorder=2)
     ax.plot(d["degrees"], d["bsdf"], color=ORANGE, lw=1.8, zorder=3)
     ax.plot(d["degrees"], d["all"], color=BLUE, lw=1.8, zorder=3)
-    if "mixture" in d.dtype.names:
-        ax.plot(d["degrees"], d["mixture"], color=GREEN, lw=1.8, zorder=4)
-        # The lamp itself, as the objects see it
-        ax.imshow(d["light"][None] / d["light"].max(), extent=(-6, 6, 0.9, 1.0), transform=ax.get_xaxis_transform(), cmap="gray", vmin=0, vmax=1, aspect="auto", zorder=5, interpolation="nearest")
-        ax.set_xlim(-6, 10.6)
+    ax.plot(d["degrees"], d["mixture"], color=GREEN, lw=1.8, zorder=4)
     ax.set_yscale("log")
-    ax.set_ylim(0.004, 700)
-    ax.set_xlim(-6, 10.6)
+    ax.set_ylim(0.004, 400)
+    ax.set_xlim(-6, 10.9)
     ax.set_xticks([-5, -2.5, 0, 2.5, 5], ["$-5$°", "$-2.5$°", "0°", "2.5°", "5°"])
     ax.set_yticks([0.01, 1, 100], ["0.01", "1", "100"])
     ax.minorticks_off()
@@ -245,11 +246,9 @@ def fig_densities():
     ax.set_xlabel("direction, from the center of the lamp", x=0.36)
     ax.tick_params(length=0)
     ax.grid(axis="y", color=GRID, lw=0.5)
-    ax.axvspan(-radius, radius, color=GRID, alpha=0.45, lw=0, zorder=0)
-    ax.text(0, 330, "lamp", ha="center", va="center", fontsize=6.5, color=INK_2)
-    for x, y, text in ((3.3, 45, "all 1000 Gaussians together"), (6.25, d["bsdf"][-1], "BSDF sampling"), (6.25, 0.022, "single Gaussians\n(40 of them)")):
+    for x, y, text in ((1.35, 210, "samples of all 1000 Gaussians"), (4.75, 14, "of the mixture (ours)"), (6.25, d["bsdf"][-1], "of the BSDF"), (6.25, 0.022, "of single Gaussians\n(40 of them)")):
         ax.text(x, y, text, va="center", fontsize=6.8, color=INK, linespacing=1.05)
-    fig.tight_layout(pad=0.3)
+    fig.tight_layout(pad=0.3, h_pad=0.15)
     fig.savefig(FIG / "densities.pdf", metadata={"CreationDate": None})
 
 
@@ -466,7 +465,7 @@ def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
              " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule",
              *(["lights on a ray & " + " & ".join(f"{lights[s]['per_ray']:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
-             *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, *((str, CHEAPER) if wide else (SHORT.get,)))]
+             *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, *((str, CHEAPER) if wide else (lambda m: SHORT.get(m, m),)))]
     (TAB / f"{out}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
     print(f"{folder}, error at equal time [95% interval]:")
     pairs = [(m, "bsdf") for m in METHODS[1:]] + [("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")]

@@ -66,9 +66,9 @@ $p_b^2 / (p_b^2 + (P_i p_i)^2)$.
 
 \begin{figure}[t]\centering
 \includegraphics[width=\columnwidth]{densities}
-\caption{Why one weight per Gaussian fails: densities of the directions from the objects across a lamp of $1000$ overlapping Gaussians.
-For \DensityBelow\% of them, the density of their own light samples at the center of the lamp is below that of BSDF sampling on a matte surface, so BSDF rays
-keep most of the weight. Together they are about \DensityRatio{} times above it.}
+\caption{Why samples of overlapping Gaussians fail: densities of the directions from the objects across a lamp of $1000$ of them.
+For \DensityBelow\% of the Gaussians, the density of their own samples at the center of the lamp is below that of BSDF sampling on a matte surface, so with one weight per Gaussian BSDF rays
+keep most of the weight. All together are about \DensityRatio{} times above it there, but hardly ever reach the rim, although the lamp is just as bright there (top). Our mixture covers it evenly.}
 \label{fig:densities}
 \end{figure}
 But a ray hits one emitter of a mesh and many Gaussians of a capture. If a lamp consists of $N$ Gaussians in the same
@@ -102,7 +102,7 @@ chance: in that room, \ThinPower\% of the light from bright directions comes fro
 same way.
 
 \emph{Samples miss the rim.} Where hundreds of Gaussians overlap, even their faint tails add up to something opaque, and the lamp shines evenly out to about three of their standard deviations. Points
-drawn from these Gaussians follow their bell curves and hardly ever get that far.
+drawn from these Gaussians follow their bell curves and hardly ever get that far (Fig.~\ref{fig:densities}).
 
 \emph{The sum is long.} Equation~(\ref{eq:raydensity}) adds up the densities of all lights on a ray, in trained captures often hundreds.
 
