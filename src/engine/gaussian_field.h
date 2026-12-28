@@ -1,6 +1,7 @@
 #ifndef GAUSSIAN_FIELD_H
 #define GAUSSIAN_FIELD_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -238,6 +239,14 @@ public:
   /**
    * How light sampling picks a Gaussian.
    *   power          in proportion to emitted power, the same everywhere
+   *   arrival        in proportion to the light that arrives from it at the
+   *                  objects to be lit (set_targets): its projected area and
+   *                  radiance toward them over squared distance, through the
+   *                  Gaussians in front of it, all measured by rays from there.
+   *                  The mean that compensation subtracts is that of the light
+   *                  arriving there. The same everywhere too, so as cheap as
+   *                  power, which counts every layer of a lamp though most of
+   *                  them are hidden: 99% of the power in a real capture
    *   tree_distance  light hierarchy on the acceleration structure: each
    *                  node weighted by power over squared distance (clamped
    *                  by its size) from the shading point
@@ -252,9 +261,13 @@ public:
    * Any choice is unbiased: MIS weights use the same probabilities, and a
    * Gaussian that is never picked keeps full weight on BSDF rays.
    */
-  enum class selection { power, tree_distance, tree_emitter, tree };
+  enum class selection { power, arrival, tree_distance, tree_emitter, tree };
   static bool parse_selection(const std::string &name, selection &out);
-  void set_selection(selection s) { selection_ = s; }
+  void set_selection(selection s);
+  // Points in or on the objects to be lit, in world space, for
+  // selection::arrival; without any it is the same as power. Call last: it
+  // traces so many rays from them.
+  void set_targets(std::vector<point3> targets, size_t rays = 1 << 16);
   selection selection_mode() const { return selection_; }
   // Picks a Gaussian for light sampling at world point x (receiver normal
   // n, or zero); pmf = P_i(x, n). Returns -1 if nothing emits.
@@ -328,6 +341,14 @@ private:
                         const std::vector<double> *weight, bool median, int first, int count,
                         int depth);
   void build_lights();
+  void build_light_tables(); // for the lights and probabilities of selection::power
+  // Rays from the targets: the mean radiance they see over all directions, and
+  // if light is given what arrives from each of the lights, T_i alpha_i L_i
+  // over the sphere of directions (less the mean, up to a constant factor).
+  double look_from_targets(size_t rays, uint64_t round, std::vector<double> *light) const;
+  bool same_everywhere() const {
+    return selection_ == selection::power || selection_ == selection::arrival;
+  }
   double to_radiance(double stored) const; // one channel, >= 0
   color to_radiance(const color &stored) const {
     return color(to_radiance(stored.x()), to_radiance(stored.y()), to_radiance(stored.z()));
@@ -366,8 +387,11 @@ private:
   double compensation_ = 0.0, threshold_ = 0.0, mean_radiance_ = 0.0;
   std::vector<float> g_keep_; // max(0, L - kappa Lbar) / L, 0 below the threshold
   std::vector<float> boost_;
-  double total_power_ = 0.0;
+  double total_power_ = 0.0, power_sum_ = 0.0; // in world and in local units
+  double light_mean_ = 0.0; // the mean radiance to subtract if not the field's own
   selection selection_ = selection::power;
+  std::vector<point3> targets_;
+  size_t target_rays_ = 1 << 16;
   std::vector<double> g_power_;    // per Gaussian, local units
   std::vector<double> node_power_; // per node: sum over its Gaussians
   std::vector<int> parent_;        // per node (-1 for the root)

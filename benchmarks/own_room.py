@@ -1039,7 +1039,7 @@ def compare(args):
     import subprocess
     import common
     from capture_rooms import read_pfm, scene_xml
-    from insertion_study import LUM, OURS
+    from insertion_study import LUM, OURS, block_mean
     from real_rooms import field_xml
     from trained_rooms import kind
     room, work = OUT / f"real_{args.room}", OUT / f"real_{args.room}" / "objects"
@@ -1059,7 +1059,7 @@ def compare(args):
     out = common.RESULTS_DIR / "real_objects" / args.room
     out.mkdir(parents=True, exist_ok=True)
 
-    def render(scene, view, extra, label):
+    def render(scene, view, extra, label, k=k):
         M, f = np.array(view["c2w"]), view["focal"]
         fmt = lambda x: ",".join(f"{float(c):.7f}" for c in x)
         pfm = work / f"{label}.pfm"
@@ -1077,40 +1077,48 @@ def compare(args):
             (work / f"{name}_{tag}.xml").write_text(aspect(xml))
         return work / f"{name}_with.xml", work / f"{name}_without.xml"
 
+    def relit(scene, empty, view, seen):
+        """How much more light the capture receives with the objects than without, as in insertion_study.py. At half
+        the resolution, where it is seen past the objects."""
+        light = lambda x: np.median([render(x, view, ("--field-receivers", "--receiver-clear", 0.1, "--samples", 16, "--seed", 100 + j), "e", 2 * k) @ LUM for j in range(5)], 0)
+        e1, e0 = light(scene), light(empty)
+        floor = max(0.02 * float(np.median(e0)), 1e-6)
+        free = (seen.reshape(e0.shape[0], 2, e0.shape[1], 2) == 0).all((1, 3)).astype(np.float32)
+        up = lambda a: cv2.resize(a.astype(np.float32), seen.shape[::-1], interpolation=cv2.INTER_LINEAR)
+        weight = up(free)
+        return np.where(weight > 0.05, up((e1 + floor) / (e0 + floor) * free) / np.maximum(weight, 0.05), 1)
+
     rows, shown = [], {}
     for name in args.captures:
         if name == args.captures[0]:  # the objects' colors are not known: those that fit best in the first capture
             for _ in range(2):
                 scene, _ = write(name)
-                fast = [render(scene, v, ("--samples", 64, "--seed", 5), "fit") for v in views]
+                fast = [render(scene, v, ("--samples", 32, "--seed", 5), "fit", 2 * k) for v in views]
+                half = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2, -1).mean((1, 3))
                 for i in range(3):
-                    a, b = (np.concatenate([x[m[i]] for x, m in zip(y, inside)]) for y in (small, fast))
+                    a, b = (np.concatenate([x[half(m[i].astype(float))[..., 0] == 1] for x, m in zip(y, inside)]) for y in ([half(x) for x in small], fast))
                     ok = a.max(1) < np.percentile(a.max(1), 95)              # without highlights
                     objects.color[i] = np.clip(objects.color[i] * a[ok].sum(0) / b[ok].sum(0), 0.01, 0.98)
             print("Colors that fit: " + "; ".join(f"{n} {', '.join(f'{c:.2f}' for c in x)}" for n, x in zip(("white ball", "box", "silver ball"), objects.color)), flush=True)
         scene, empty = write(name)
         for n, v in enumerate(views):
             image, bare = (render(x, v, ("--time-budget", args.time, "--no-flip", "--seed", 11), "image") for x in (scene, empty))
-            receive = ("--field-receivers", "--receiver-clear", 0.1, "--samples", 32)
-            e1, e0 = (np.median([render(x, v, (*receive, "--seed", 100 + j), "e") @ LUM for j in range(5)], 0) for x in (scene, empty))
-            floor = max(0.02 * float(np.median(e0)), 1e-6)
-            ratio = (e1 + floor) / (e0 + floor)
+            ratio = relit(scene, empty, v, seen[n])
             whole = np.where((seen[n] > 0)[..., None], image, image * ratio[..., None])
             shown.setdefault(n, {"photo": small[n]})[name] = whole
             for i, what in enumerate(("white ball", "box", "silver ball")):
-                a, b = whole[inside[n][i]], small[n][inside[n][i]]
-                if len(a) < 50:
+                (a, m), (b, _) = block_mean(whole, inside[n][i]), block_mean(small[n], inside[n][i])
+                if m.sum() < 5:
                     continue
-                g = float(a.sum() / b.sum())
-                rows.append({"capture": name, "photo": n, "part": what, "brightness": g, "error": float(np.sqrt((((a / g - b) @ LUM) ** 2).mean()) / (b @ LUM).mean()), "pixels": len(a)})
+                rows.append({"capture": name, "photo": n, "part": what, "brightness": float(a[m].sum() / b[m].sum()), "error": float(((a - b) ** 2 / (b ** 2 + 0.01)).mean(-1)[m].mean()), "pixels": int(inside[n][i].sum())})
             m = table[n]
             real = (small[n] @ LUM)[m] / np.maximum((bare @ LUM)[m], 1e-6)   # what the real objects did to the table
             for what, x in (("table, relit", ratio[m]), ("table, as captured", np.ones(m.sum()))):
-                rows.append({"capture": name, "photo": n, "part": what, "brightness": float(x.sum() / real.sum()), "error": float(np.sqrt(np.median((x - real) ** 2))), "pixels": int(m.sum())})
+                rows.append({"capture": name, "photo": n, "part": what, "brightness": float(x.sum() / real.sum()), "error": float(np.median(np.abs(x - real))), "pixels": int(m.sum())})
         for what in dict.fromkeys(r["part"] for r in rows):
             r = [x for x in rows if x["capture"] == name and x["part"] == what]
             print(f"{name:14s} {what:18s} {np.average([x['brightness'] for x in r], weights=[x['pixels'] for x in r]):.2f} times as bright as in the photos, "
-                  f"differs by {np.average([x['error'] for x in r], weights=[x['pixels'] for x in r]):.3f}", flush=True)
+                  f"{'median error of the ratio' if 'table' in what else 'relMSE of 4x4 blocks'} {np.average([x['error'] for x in r], weights=[x['pixels'] for x in r]):.4f}", flush=True)
     with open(out / "table.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()

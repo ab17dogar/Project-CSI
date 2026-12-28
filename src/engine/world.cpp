@@ -114,6 +114,17 @@ bool world::bounding_box(aabb &output_box) const {
   return !first_box;
 }
 
+std::vector<point3> world::objectCenters(size_t most) const {
+  std::vector<point3> out;
+  const size_t step = std::max<size_t>(1, (objects.size() + most - 1) / most);
+  for (size_t i = 0; i < objects.size(); i += step) {
+    aabb box;
+    if (objects[i]->bounding_box(box))
+      out.push_back(0.5 * (box.min() + box.max()));
+  }
+  return out;
+}
+
 // Baseline: the field as one environment map, seen from the probe point.
 // Correct at that point for distant light only; no parallax, no near field.
 void world::addFieldEnvironment() {

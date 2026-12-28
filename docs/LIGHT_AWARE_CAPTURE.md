@@ -111,15 +111,14 @@ rotated, rescaled, sRGB-encoded and clipped as real ones are. A room captured wi
 This is the experiment the paper needs most. One room, an evening. The [photo guide](photo-guide.pdf) has the steps
 to take along, for both papers at once, with a marker sheet to print (`benchmarks/photo_guide.py` makes it). In short:
 
-1. **Prepare.** A room with matte walls and one or two lamps with closed shades, at night. COLMAP needs detail to find the camera positions, so choose a room with
+1. **Prepare.** A room with matte walls and two lamps with large closed shades, at night. COLMAP needs detail to find the camera positions, so choose a room with
    posters, books and furniture, or tape different printed pages to bare walls. A phone with a
    depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). The marker sheet and a sheet of white office paper lie flat on the table.
    Focus, white balance and ISO stay fixed. Every spot gets a series of three exposures: one for the walls, then 3 and 6 stops darker.
 2. **Casual capture.** Around the table, as anyone would take photos of it, 60 spots. The casual capture uses only the exposure for the walls.
 3. **Complete capture.** These and about 105 spots more: everything, ceiling and corners included, and each lamp from all sides.
 4. **Truth.** A matte white ball, a mirror-like ball and a box on the crosses of the marker sheet, from 12 spots, with nothing else changed.
-5. **Train** one capture from step 2 and one from step 3 ([commands](CAPTURES.md#step-2-your-own-room)). Each has its own coordinates; `--on` finds the same
-   spot in both.
+5. **Train** one capture from step 2 and one from step 3 ([commands](CAPTURES.md#step-2-your-own-room)). Both have the coordinates of the marker sheet, in metres.
 6. **Report** on the casual capture. Compare the estimate and the range with the complete capture and with the
    photographed balls.
 7. **Follow the advice**: add the photos the tool asks for, retrain, and record how the range shrinks. Compare with adding as many

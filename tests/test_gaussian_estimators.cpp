@@ -207,7 +207,8 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
   const point3 x(0.1, 0, -0.1);
   const vec3 n(0, 1, 0);
   const int nt = 45, np = 90, sub = 10, samples = 400000;
-  for (sel s : {sel::power, sel::tree})
+  f->set_targets({point3(0, 0.1, 0), point3(0.2, 0.3, 0)}); // for arrival only
+  for (sel s : {sel::power, sel::arrival, sel::tree})
     for (double kappa : {0.0, 1.0}) {
       f->set_selection(s);
       f->set_light_coverage(kappa, 0);
@@ -297,6 +298,95 @@ TEST(field_ray_weights_survive_overlapping_lamps) {
   }
   // BSDF sampling had four times the samples.
   CHECK(each.std_error.x() > 0.7 * 2 * bsdf.std_error.x(), "per Gaussian, light sampling barely helps here");
+}
+
+// Two lamps at the same distance, one of 300 Gaussians on top of each other
+// and one of 3, and a third that others hide. Power counts every Gaussian;
+// arrival what gets out of the pile and to the target.
+TEST(field_arrival_counts_the_light_that_gets_out) {
+  seed_thread_rng(3, 21);
+  auto f = std::make_shared<gaussian_field>();
+  std::vector<int> pile, few, hidden;
+  auto lamp = [&](std::vector<int> &group, int n, double x, double z) {
+    for (int i = 0; i < n; ++i) {
+      group.push_back(static_cast<int>(f->size()));
+      f->add(vec3(x + random_double(-0.005, 0.005), 1.5 + random_double(-0.005, 0.005), z + random_double(-0.005, 0.005)), vec3(0.05, 0.05, 0.05), kIdentity, 0.95,
+             constant_sh(color(40, 40, 40)).data(), 0);
+    }
+  };
+  lamp(pile, 300, 0.8, 0);
+  lamp(few, 3, -0.8, 0);
+  lamp(hidden, 30, 0, 1.2);
+  for (int i = 0; i < 4; ++i)
+    f->add(vec3(0, 0.75, 0.6), vec3(0.12, 0.12, 0.12), kIdentity, 0.99, constant_sh(color(0.1, 0.1, 0.1)).data(), 0);
+  f->add(vec3(0, 3, 0), vec3(4, 0.05, 4), kIdentity, 0.95, constant_sh(color(0.3, 0.3, 0.3)).data(), 0);
+  f->build();
+  f->set_light_coverage(1, 0);
+  f->set_mis_unit(unit::ray);
+  const point3 x(0, 0.02, 0);
+  auto share = [&](const std::vector<int> &group) {
+    double sum = 0;
+    for (int i : group)
+      sum += f->select_pmf(i, x);
+    return sum;
+  };
+  const double by_power = share(few), field_mean = f->mean_radiance();
+  CHECK(share(pile) > 60 * by_power, "power counts the hidden layers: " << share(pile) << " against " << by_power);
+
+  f->set_selection(sel::arrival);
+  CHECK(share(few) == by_power && f->mean_radiance() == field_mean, "without targets it is power");
+  f->set_targets({x});
+  double total = 0;
+  for (size_t i = 0; i < f->size(); ++i)
+    total += f->select_pmf(static_cast<int>(i), x);
+  CHECK_NEAR(total, 1.0, 1e-9, "probabilities");
+  // What arrives from each lamp, by quadrature over the sphere.
+  double mean = 0, all = 0;
+  std::vector<double> light(f->size(), 0.0);
+  std::vector<gaussian_field::term> terms;
+  const int n = 500;
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < 2 * n; ++j) {
+      const double y = 1 - 2 * (i + 0.5) / n, r = std::sqrt(1 - y * y), ph = PI * (j + 0.5) / n;
+      f->compose(ray(x, vec3(r * std::cos(ph), y, r * std::sin(ph))), 0, INF, terms);
+      for (const auto &t : terms) {
+        light[static_cast<size_t>(t.index)] += t.weight / (2.0 * n * n);
+        mean += t.weight * f->radiance_toward(t.index, vec3(0, 1, 0)).x() / (2.0 * n * n);
+      }
+    }
+  CHECK_NEAR(f->mean_radiance(), mean, 0.05 * mean, "the mean radiance that arrives");
+  for (size_t i = 0; i < light.size(); ++i)
+    all += light[i] *= std::max(0.0, f->radiance_toward(static_cast<int>(i), vec3(0, 1, 0)).x() - mean);
+  for (const auto *group : {&pile, &few}) {
+    double from = 0;
+    for (int i : *group)
+      from += light[static_cast<size_t>(i)];
+    CHECK_NEAR(share(*group), 0.9 * from / all + 0.1 * group->size() / 333.0, 0.03, "the share of a lamp of " << group->size());
+  }
+  CHECK(share(hidden) < 0.02, "the hidden lamp keeps only its part of a tenth: " << share(hidden));
+  std::vector<double> before(f->size());
+  for (size_t i = 0; i < before.size(); ++i)
+    before[i] = f->select_pmf(static_cast<int>(i), x);
+  f->set_targets({x});
+  for (size_t i = 0; i < before.size(); ++i)
+    CHECK(before[i] == f->select_pmf(static_cast<int>(i), x), "the same again");
+
+  // The same light as BSDF sampling, with less noise than by power.
+  auto w = th::make_world(1);
+  w->objects.push_back(floor_quad(0.6));
+  w->field = f;
+  w->prepare();
+  path_tracer_settings ps;
+  ps.max_depth = 1;
+  auto run = [&](sel s, LightStrategy st, int count) {
+    f->set_selection(s);
+    ps.strategy = st;
+    return th::estimate_radiance(*w, kDown, ps, count);
+  };
+  const th::estimate bsdf = run(sel::power, LightStrategy::BSDF, 1000000), power = run(sel::power, LightStrategy::MIS, 100000), arrival = run(sel::arrival, LightStrategy::MIS, 100000);
+  for (const th::estimate &e : {power, arrival})
+    CHECK_NEAR(e.mean.x(), bsdf.mean.x(), 4.5 * std::hypot(e.std_error.x(), bsdf.std_error.x()), "the light on the floor");
+  CHECK(arrival.std_error.x() * 1.2 < power.std_error.x(), "noise " << arrival.std_error.x() << " against by power " << power.std_error.x());
 }
 
 // A large glowing cloud with a plate through its middle: rays that end on the

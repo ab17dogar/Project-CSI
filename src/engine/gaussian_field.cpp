@@ -1,12 +1,14 @@
 #include "gaussian_field.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <numeric>
 #include <sstream>
+#include <thread>
 #include <unordered_map>
 
 #include "util/util.h"
@@ -120,6 +122,19 @@ bool host_is_little_endian() {
 
 thread_local std::vector<int> t_stack;
 
+// f(0) to f(n - 1) on all cores, in no particular order.
+template <class F> void parallel_for(size_t n, F &&f) {
+  std::atomic<size_t> next{0};
+  std::vector<std::thread> pool;
+  for (unsigned t = 0; t < std::max(1u, std::thread::hardware_concurrency()); ++t)
+    pool.emplace_back([&] {
+      for (size_t i; (i = next.fetch_add(1)) < n;)
+        f(i);
+    });
+  for (std::thread &t : pool)
+    t.join();
+}
+
 } // namespace
 
 void gaussian_field::sh_basis(const vec3 &dir, double Y[16]) {
@@ -145,6 +160,7 @@ void gaussian_field::sh_basis(const vec3 &dir, double Y[16]) {
 
 bool gaussian_field::parse_selection(const std::string &name, selection &out) {
   if (name == "power") out = selection::power;
+  else if (name == "arrival") out = selection::arrival;
   else if (name == "tree") out = selection::tree;
   else if (name == "tree-distance") out = selection::tree_distance;
   else if (name == "tree-emitter") out = selection::tree_emitter;
@@ -415,6 +431,20 @@ void gaussian_field::set_tree_build(tree_build b) {
   build_lights();
 }
 
+void gaussian_field::set_selection(selection s) {
+  const bool rebuild = !targets_.empty() && (s == selection::arrival) != (selection_ == selection::arrival);
+  selection_ = s;
+  if (rebuild)
+    build_lights();
+}
+
+void gaussian_field::set_targets(std::vector<point3> targets, size_t rays) {
+  targets_ = std::move(targets);
+  target_rays_ = std::max<size_t>(rays, 64);
+  if (selection_ == selection::arrival)
+    build_lights();
+}
+
 double gaussian_field::to_radiance(double v) const {
   if (transfer_ == transfer::srgb)
     v = v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
@@ -428,7 +458,78 @@ double gaussian_field::nee_radiance(double lum) const {
   return std::max(0.0, lum - compensation_ * mean_radiance_);
 }
 
+double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vector<double> *light) const {
+  const double anywhere = 1.0 / (4.0 * PI);
+  const size_t K = targets_.size(), P = 16; // parts that are summed in order: the same on any number of cores
+  std::vector<double> radiance(rays, 0.0);
+  std::vector<std::vector<double>> parts(P, std::vector<double>(light ? g_.size() : 0, 0.0));
+  auto one = [&](size_t k) {
+    static thread_local std::vector<term> terms;
+    uint64_t state = (round << 32) + k;
+    auto uniform = [&] { // splitmix64: the same in every run, and the render's own random numbers stay as they are
+      uint64_t z = (state += 0x9e3779b97f4a7c15ull);
+      z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+      z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+      return static_cast<double>((z ^ (z >> 31)) >> 11) * 0x1.0p-53;
+    };
+    const point3 &x = targets_[k % K];
+    const double u[4] = {uniform(), uniform(), uniform(), uniform()};
+    vec3 w;
+    if (k / K % 2 == 0) { // half are light samples as of now, the others go anywhere
+      light_sample s;
+      if (!sample_emission(x, vec3(0, 0, 0), uniform(), u, s))
+        return; // brings nothing, and the density is that of those that do
+      w = s.wi;
+    } else {
+      const double z = 1.0 - 2.0 * u[0], r = std::sqrt(std::max(0.0, 1.0 - z * z));
+      w = vec3(r * std::cos(2.0 * PI * u[1]), z, r * std::sin(2.0 * PI * u[1]));
+    }
+    const double density = 0.5 * direction_pdf(x, w) + 0.5 * anywhere;
+    const vec3 d = unit_vector(normal_to_local(w));
+    compose(ray(x, w), 0.0, INF, terms);
+    for (const term &t : terms) {
+      const size_t i = static_cast<size_t>(t.index);
+      const double lum = luminance(radiance_of(g_[i], d));
+      radiance[k] += t.weight * lum / density;
+      if (light && covered(t.index))
+        parts[k % P][i] += t.weight * std::max(nee_radiance(lum), 0.1 * nee_radiance(g_lum_dc_[i])) / density;
+    }
+  };
+  parallel_for(P, [&](size_t p) {
+    for (size_t k = p; k < rays; k += P)
+      one(k);
+  });
+  if (light) {
+    light->assign(g_.size(), 0.0);
+    for (const std::vector<double> &part : parts)
+      for (size_t i = 0; i < part.size(); ++i)
+        (*light)[i] += part[i];
+  }
+  return std::accumulate(radiance.begin(), radiance.end(), 0.0) / static_cast<double>(rays) * anywhere;
+}
+
 void gaussian_field::build_lights() {
+  light_mean_ = 0.0;
+  build_light_tables();
+  if (selection_ != selection::arrival || targets_.empty() || !(total_power_ > 0.0))
+    return;
+  light_mean_ = look_from_targets(target_rays_ / 8, 0, nullptr);
+  build_light_tables();
+  // Each round aims with the result of the one before. A tenth stays with the emitted power, for lights that points of
+  // the objects see and the targets do not.
+  std::vector<double> light, weight(g_.size());
+  for (int round = 1; round <= 3; ++round) {
+    look_from_targets((target_rays_ / 8) << (round - 1), static_cast<uint64_t>(round), &light);
+    const double sum = std::accumulate(light.begin(), light.end(), 0.0);
+    if (!(sum > 0.0))
+      return;
+    for (size_t i = 0; i < weight.size(); ++i)
+      weight[i] = 0.9 * light[i] / sum + 0.1 * g_power_[i] / std::max(power_sum_, 1e-300);
+    select_.build(weight);
+  }
+}
+
+void gaussian_field::build_light_tables() {
   // Emitted power per Gaussian in the particle model: through a plane normal
   // to w it lets out o L times its projected area 2 pi sqrt(det Sigma_2D(w)),
   // with sqrt(det Sigma_2D(w)) = s1 s2 s3 |M w|. Integrated over w with
@@ -457,7 +558,7 @@ void gaussian_field::build_lights() {
     flux_sum += power[i];
     area_sum += area;
   }
-  mean_radiance_ = area_sum > 0.0 ? flux_sum / area_sum : 0.0;
+  mean_radiance_ = light_mean_ > 0.0 ? light_mean_ : area_sum > 0.0 ? flux_sum / area_sum : 0.0;
   g_keep_.assign(g_.size(), 0.0f);
   for (size_t i = 0; i < g_.size(); ++i) {
     color dc;
@@ -472,6 +573,7 @@ void gaussian_field::build_lights() {
   }
   if (!power.empty())
     select_.build(power);
+  power_sum_ = total_power_;
   total_power_ *= scale_ * scale_; // areas scale with the transform
 
   // Light hierarchy over the Gaussians light sampling covers.
@@ -760,7 +862,7 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
   pmf = 0.0;
   if (light_order_.empty() || !(total_power_ > 0.0))
     return -1;
-  if (selection_ == selection::power) {
+  if (same_everywhere()) {
     size_t i = select_.sample_discrete(u, pmf);
     return static_cast<int>(i);
   }
@@ -817,7 +919,7 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
 double gaussian_field::select_pmf_local(int i, const point3 &x, const vec3 &n, bool memo) const {
   if (i < 0 || static_cast<size_t>(i) >= g_.size() || !(total_power_ > 0.0))
     return 0.0;
-  if (selection_ == selection::power)
+  if (same_everywhere())
     return select_.discrete_pmf(static_cast<size_t>(i));
   int k = leaf_of_[static_cast<size_t>(i)];
   if (k < 0)
@@ -1007,7 +1109,7 @@ double gaussian_field::direction_pdf(const point3 &x, const vec3 &w, const vec3 
   to_local(ray(x, w), o, d);
   const vec3 nl = normal_to_local(n);
   const double len = d.length();
-  if (selection_ != selection::power)
+  if (!same_everywhere())
     memo_begin();
   // Occluded Gaussians count too: light samples are drawn from them as well.
   double sum = 0.0;
@@ -1234,7 +1336,7 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
     to_local(ray(mis->origin, r.direction()), mis_o, unused);
     mis_w = unit_vector(d);
     mis_n = normal_to_local(mis->normal);
-    if (selection_ != selection::power && !hits.empty())
+    if (!same_everywhere() && !hits.empty())
       memo_begin();
   }
   radiance = color(0, 0, 0);

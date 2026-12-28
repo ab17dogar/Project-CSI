@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
   string fieldEval, fieldTree, fieldLighting, fieldProbe, fieldMis;
   double fieldCompensation = 0.0, fieldNeeThreshold = 0.0, fieldThreshold = 1.0;
   double receiverOffset = -1.0, receiverClear = 0.0;
-  int fieldPoints = 0;
+  int fieldPoints = 0, fieldAimRays = 1 << 16;
   bool fieldReceivers = false;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
@@ -240,6 +240,8 @@ int main(int argc, char **argv) {
       fieldThreshold = atof(argv[++i]);
     } else if (a == "--field-points" && i + 1 < argc) {
       fieldPoints = atoi(argv[++i]);
+    } else if (a == "--field-aim-rays" && i + 1 < argc) {
+      fieldAimRays = atoi(argv[++i]);
     } else if (a == "--field-receivers") {
       fieldReceivers = true;
     } else if (a == "--receiver-offset" && i + 1 < argc) {
@@ -251,7 +253,7 @@ int main(int argc, char **argv) {
       gaussian_field::selection unused;
       if (!gaussian_field::parse_selection(fieldSampler, unused)) {
         cerr << "Unknown field sampler '" << fieldSampler
-             << "' (expected power, tree, tree-distance or tree-emitter)" << endl;
+             << "' (expected power, arrival, tree, tree-distance or tree-emitter)" << endl;
         return 4;
       }
     } else if (a == "--geometry-out" && i + 1 < argc) {
@@ -326,7 +328,9 @@ int main(int argc, char **argv) {
           << "                     (--receiver-clear D, for trained captures: the\n"
           << "                     capture does not block it within D, and normals\n"
           << "                     come from all Gaussians within D)\n"
-          << "  --field-sampler S  Gaussian light selection: power, tree,\n"
+          << "  --field-sampler S  Gaussian light selection: power, arrival (by the\n"
+          << "                     light that arrives at the objects, measured by\n"
+          << "                     --field-aim-rays N rays from them), tree,\n"
           << "                     tree-distance or tree-emitter (ablations)\n"
           << "  --geometry-out P   Write P_depth.pfm (z-depth) and P_normal.pfm\n"
           << "                     (world space) of the first hit per pixel\n"
@@ -437,6 +441,8 @@ int main(int argc, char **argv) {
       f.set_light_coverage(fieldCompensation, fieldNeeThreshold);
     if (fieldMis == "ray")
       f.set_mis_unit(gaussian_field::mis_unit::ray);
+    if (f.selection_mode() == gaussian_field::selection::arrival)
+      f.set_targets(pworld->objectCenters(), static_cast<size_t>(std::max(1, fieldAimRays)));
     if (fieldReceivers && receiverClear > 0.0)
       f.smooth_normals(receiverClear);
     if (!g_quiet.load())

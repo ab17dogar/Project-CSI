@@ -63,14 +63,21 @@ METHODS = {  # WHITE is replaced by the radiance that photographs clip at
     "comp_tree_hybrid": COMP + ["--field-sampler", "tree", "--field-eval", "hybrid"],
     "comp_tree_single": COMP + ["--field-sampler", "tree", "--field-eval", "single"],
 }
+# By the light that arrives at the objects instead of by emitted power
+METHODS |= {new: METHODS[old] + ["--field-sampler", "arrival"] for new, old in {
+    "comp_arrival": "comp_power", "comp_arrival_ray": "comp_power_ray", "comp_arrival_ray_sto": "comp_power_ray_sto",
+    "comp_arrival_ray_hybrid": "comp_power_ray_hybrid", "mis_arrival_ray": "mis_power_ray", "emitters_arrival_ray": "emitters_ray"}.items()}
+for n in (12, 14, 18):  # rays that look at the lights (default 2^16)
+    METHODS[f"arrival_2^{n}"] = METHODS["comp_arrival_ray"] + ["--field-aim-rays", 2 ** n]
 for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
     METHODS[f"kappa_{k}"] = ["--field-compensation", k, "--field-tree", "cost", "--field-sampler", "tree"]
     METHODS[f"kappa_{k}_ray"] = ["--field-compensation", k, "--field-tree", "cost"] + RAY
+    METHODS[f"kappa_{k}_arrival"] = METHODS[f"kappa_{k}_ray"] + ["--field-sampler", "arrival"]
 # One MIS weight per Gaussian and one per ray (_ray), for every way to select. BSDF sampling also
 # with stochastic transparency, which makes it 3 to 6% better in trained captures.
 MAIN = ["bsdf", "bsdf_sto"] + [m + w for w in ("", "_ray") for m in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")] + [
-    "comp_power_ray_sto", "comp_power_ray_hybrid"]
-REFERENCE = METHODS["comp_power_ray"]
+    "comp_arrival_ray", "comp_arrival_ray_sto", "comp_arrival_ray_hybrid"]
+REFERENCE = METHODS["comp_arrival_ray"]
 
 
 def bootstrap_ratio(a, b, rng, n=10000):

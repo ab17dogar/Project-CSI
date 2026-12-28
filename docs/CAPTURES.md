@@ -66,7 +66,43 @@ larger, the trained walls are poor probes: bare walls give a trainer nothing to 
 
 ## Step 2: your own room
 
-Take the photos as in the [protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own). Then:
+Take the photos as in the [photo guide](photo-guide.pdf). `own_room.py` needs OpenCV, pycolmap and, for RAW files, rawpy:
+
+```bash
+pip install opencv-python-headless pycolmap rawpy scipy
+python3 benchmarks/own_room.py PHOTOS --steps check                   # are they good? Also for a few test photos
+python3 benchmarks/own_room.py PHOTOS --room mine                     # camera positions, scale, HDR photos
+python3 benchmarks/real_rooms.py mine --steps train noise             # 3DGS, and the sampling study of paper 1
+python3 benchmarks/own_room.py PHOTOS --room mine --steps compare     # virtual objects against the real ones
+```
+
+It takes linear light from RAW files (with the shading maps that phones write into them, up to a factor of 4 in the corners) or
+finds the camera's tone curve from the exposure series, undoes lens and dark corners, aligns the photos of a series that
+a hand took, merges them, and gets scale and orientation from the marker sheet.
+
+**Rehearsal.** `own_room.py` was tested with photos of a synthetic room taken as the guide asks by a simulated phone: 186 series of
+three JPEGs, 1440 pixels wide, with lens distortion, noise, a tone curve, dark corners and a hand that turned by 0.3 degrees within a series. What it found, against
+the truth:
+
+| Step | Result |
+|---|---|
+| Camera positions | 185 of 186 series placed, 1 to 3 mm off (median per round), 0.01 degrees |
+| Scale from the marker sheet | 0.1% off |
+| Tone curve | at most 2% off between codes 10 and 250; sRGB instead would be 34% off |
+| Exposure ratios | 8.0 and 64.7 for 8 and 64 |
+| HDR photos | 0.7% off (median) after one common factor, 1.4% for nine pixels in ten and for the lamps |
+| Positions of the real objects, from their outlines | 0.3 mm off, the box 0.02 degrees |
+| Capture, trained in 5,000 steps | 34.5 dB, 99% of the photos' light, lamps 99 to 101% in every photo |
+| Objects in the capture | their fitted colors 1 to 5% off, so the light on them is |
+
+Two things went wrong at first, and both would have in a real room:
+
+- **Lamps have no detail.** COLMAP finds no points on an evenly white lamp. A training that starts without any there showed the wall behind one of the two lamps, and
+  still reached 33 dB. `own_room.py` now finds lamps as the places that all photos see bright, and starts with points on their surfaces.
+- **A weaker bulb does not make a lamp darker in the photos**, because it lights the walls that the exposure is set for. What counts is the size of the shade and the number of
+  lamps: one globe of 20 cm in a small room is about 390 times as bright as the walls, two of 40 cm are about 50 times. With the darkest photo at 1/64, 140 is the limit.
+
+`train_gaussians.py` alone is enough for ordinary photos without a marker sheet:
 
 ```bash
 python benchmarks/train_gaussians.py --photos my_photos/ --out captures/my_room
@@ -89,7 +125,7 @@ random backgrounds. It also leaves out the opacity resets of 3DGS, which forget 
 them in the two test rooms, and 11 and 12 cm without. `--plain` trains plain 3DGS instead.
 
 **What was tested.** The synthetic rooms were trained on an H200 and on an RTX 5000 Ada: 15,000 steps take 60 to 90 seconds and less than 1 GB of GPU memory. Poses from
-COLMAP were right to a millimetre in a textured room. Training from your own photos uses the same code, but has not been tried with real photos yet.
+COLMAP were right to a millimetre in a textured room. `benchmarks/real_rooms.py` trains captures from [public photos of three real rooms](GAUSSIAN_FIELDS.md).
 
 ### Walls need distances
 

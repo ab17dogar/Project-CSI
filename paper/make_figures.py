@@ -118,7 +118,7 @@ def fig_sampling():
     fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.005, 0.0), ncols=1, frameon=False, fontsize=6.8, handlelength=1.8, labelspacing=0.3, borderpad=0)
     fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2, x=0.6)
     fig.tight_layout(pad=0.4, w_pad=0.8)
-    fig.savefig(FIG / "sampling.pdf")
+    fig.savefig(FIG / "sampling.pdf", metadata={"CreationDate": None})
 
 
 def fig_planning():
@@ -190,7 +190,7 @@ def fig_densities():
     for x, y, text in ((3.3, 45, "all 1000 Gaussians together"), (6.25, d["bsdf"][-1], "BSDF sampling"), (6.25, 0.022, "single Gaussians\n(40 of them)")):
         ax.text(x, y, text, va="center", fontsize=6.8, color=INK, linespacing=1.05)
     fig.tight_layout(pad=0.3)
-    fig.savefig(FIG / "densities.pdf")
+    fig.savefig(FIG / "densities.pdf", metadata={"CreationDate": None})
 
 
 def fig_noise():
@@ -290,6 +290,7 @@ def tex_tables():
     (TAB / "insertion.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
+REAL = {"classroom": "Classroom", "conference": "Conference room", "lectureroom": "Lecture room"}
 TRAINED = {"complete-hdr": "HDR", "complete": "ordinary", "complete-plain": "plain"}
 SHORT = {"BSDF sampling, stochastic rays": "BSDF, stochastic", "power": "power", "light tree": "light tree", "emitters by threshold": "emitters", "compensated": "comp.", "compensated + tree": "comp.\\ + tree"}
 
@@ -313,33 +314,36 @@ def compare(runs, scene, a, b):
     return (x.mean() / y.mean(), *np.percentile(x[i].mean(1) / y[i].mean(1), [2.5, 97.5]))
 
 
-def trained_lights():
+def trained_lights(folder="trained_rays"):
     """(room, capture): the light-sampled Gaussians on the ray of a light sample."""
-    return {(f.parent.name, c): v["per_ray"] for f in (RESULTS / "trained_rays").glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
+    return {(f.parent.name, c): v["per_ray"] for f in (RESULTS / folder).glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
 
 
-def trained_table(rows, runs):
+def trained_table(folder="trained_rays", names=ROOMS, out="trained"):
     """The main comparison again, in trained captures, and the numbers for the text."""
-    rooms = [r for r in ROOMS if any(k[0] == r for k in rows)]
+    rows, runs = trained_rows(folder)
+    rooms = [r for r in names if any(k[0] == r for k in rows)]
+    if not rooms:
+        return print(f"no results in {folder}; skipping its table")
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
     ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
     wide = len(scenes) > 6  # over both columns of the page, with full names
-    lights = trained_lights()
+    lights = trained_lights(folder)
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
-             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{ROOMS[r]}}}" for r in rooms) + r" \\",
+             " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{names[r]}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
              " & " + " & ".join(TRAINED[c] for _, c in scenes) + r" \\", r"\midrule",
              *(["lights on a ray & " + " & ".join(f"{lights[s]:.0f}" for s in scenes) + r" \\"] if all(s in lights for s in scenes) else []),
              *ratio_lines(lambda s, m: rows.get((*s, m)), scenes, *((str, CHEAPER) if wide else (SHORT.get,)))]
-    (TAB / "trained.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
-    print("trained captures, error at equal time [95% interval]:")
+    (TAB / f"{out}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+    print(f"{folder}, error at equal time [95% interval]:")
     pairs = [(m, "bsdf") for m in METHODS[1:]] + [("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")]
     pairs += [("comp_power_ray", x) for x in ("bsdf_sto", "comp_power", "mis_power", "mis_power_ray", "emitters_ray", "comp_tree_ray")]
     pairs += [("comp_power_ray_sto", x) for x in ("bsdf_sto", "comp_power_ray")] + [("comp_power_ray_hybrid", "comp_power_ray")]
     for a, b in pairs:
         if all((*s, m) in rows for s in scenes for m in (a, b)):
             print(f"  {a + ' / ' + b:32s}" + "  ".join("{:.2f} [{:.2f}, {:.2f}]".format(*compare(runs, s, a, b)) for s in scenes))
-    print("  " + "samples per pixel".ljust(32) + "  ".join(f"{s[0][5:]} {s[1]}" for s in scenes))
+    print("  " + "samples per pixel".ljust(32) + "  ".join(f"{s[0].removeprefix('room_')} {s[1]}" for s in scenes))
     for m in METHODS:
         if (*scenes[0], m) in rows:
             print(f"  {m:32s}" + "  ".join(f"{float(rows[(*s, m)]['spp']):.0f}".ljust(17) for s in scenes))
@@ -455,7 +459,7 @@ def main():
     fig_densities()
     fig_noise()
     fig_insertion()
-    rows, runs = trained_rows("trained_rays")
+    rows, _ = trained_rows("trained_rays")
     info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
             if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
     info = [d[c] for d in info for c in TRAINED]
@@ -464,7 +468,8 @@ def main():
         **study_numbers(), "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
         "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
         "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
-    trained_table(rows, runs)
+    trained_table()
+    trained_table("real_rays", REAL, "real")
     poster_table(rows)
     print("wrote", FIG, "and", TAB)
 

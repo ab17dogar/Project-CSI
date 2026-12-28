@@ -33,6 +33,8 @@ public:
                    hit_record &rec) const override;
   virtual bool hit_any(const ray &r, double t_min, double t_max) const override;
   virtual bool bounding_box(aabb &output_box) const override;
+  // The middles of the objects' bounding boxes, of at most so many objects.
+  std::vector<point3> objectCenters(size_t most = 64) const;
 
   // Build BVH from current objects (call after scene is loaded)
   void buildBVH();
