@@ -275,6 +275,32 @@ too), and it brings back what they all emit along the ray up to the next surface
 ray their light gets one weight with the same density; the light of the others keeps weight
 1. Both are unbiased. `benchmarks/overlap_study.py` shows the difference.
 
+**Selection by arriving light** (`--field-sampler arrival`, recommended since 28 December 2026). In a trained capture the Gaussians of a lamp lie on
+top of each other, and power counts all of them although only the outermost send light out. In the first capture of a *real* room, 99% of the
+light that power goes for is hidden. That alone would do little harm, because with one weight per ray a sample brings back whatever its ray meets. But real
+lamps are uneven: parts with 300 layers got nearly all light samples, and equally bright parts with 50 hardly any. 20% of the light from bright directions
+came from where light samples are rarer than BSDF samples (`--field-report` prints this as `thin`).
+
+With `arrival`, rays from the middles of the inserted objects measure what arrives from each Gaussian, a_i = the solid angle it covers from there, less what others hide.
+a_i then replaces the projected area: Lbar becomes the mean radiance that arrives at the objects, and P_i is proportional to a_i max(0, L_i - K Lbar). This is the sampling table of an
+environment map, MIS compensation included, but stored on the Gaussians, so that near lights keep their parallax. Half of the 65,000 rays (`--field-aim-rays`) are light samples and half go anywhere;
+three rounds each aim with the result of the one before. A tenth of the samples stays with the power. It takes 0.3 to 2 s on 4 cores, once per placement of the
+objects, and is the same on any number of cores. First, short comparisons (relMSE on the objects relative to BSDF sampling at equal time, 2.5 to 5 s per render on 4 cores, 4 seeds):
+
+| Capture | by power | **by arriving light** |
+|---|---:|---:|
+| real lecture room, trained, HDR photos | 0.59 | **0.12** |
+| `lamps`, trained, HDR photos | 0.035 | 0.032 |
+| `window`, trained, HDR photos | 0.098 | 0.085 |
+| `lamps`, fused | 0.010 | 0.009 |
+| `lamps`, fused, clipped | 1.08 | 1.10 |
+| `uplight`, fused | 0.19 | 0.18 |
+| `window`, fused | 0.095 | 0.096 |
+| `glow`, fused | 0.79 | 0.78 |
+
+A first version looked only at the middle of each Gaussian. That was no better than power in `lamps`, trained: of 4,862 bright Gaussians only 35 have a visible middle, and
+the light samples piled up on them (0.061 instead of 0.036). With 16,000 rays instead of 65,000 the lecture room gets 0.15, with 4,000 it gets 0.37.
+
 **Evaluation of bounce and shadow rays** (`--field-eval`): `exact`; `single` (one
 Gaussian, drawn by contribution, stands for the ray's sum, so one MIS weight per ray);
 `stochastic` (stochastic transparency for bounce and shadow rays); `hybrid` (stochastic
@@ -446,8 +472,9 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 |---|---|
 | `field_stochastic_hits_follow_compositing_weights` | stochastic transparency stops at Gaussian i with probability T_i alpha_i; exclusion |
 | `field_estimators_are_unbiased` | 19 combinations of evaluation, selection, tree build, compensation, threshold and unit of the MIS weights, under each strategy, against quadrature |
-| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; power and tree selection, with and without compensation |
+| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light and by the tree, with and without compensation |
 | `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians cut by a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
+| `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power |
 | `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |

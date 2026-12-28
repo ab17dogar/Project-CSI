@@ -16,6 +16,7 @@ https://huggingface.co/datasets/XijieYang/EAG-PT into DIR.
            1 is white in ordinary photos: a tenth of all pixels is brighter
   train    3DGS from HDR photos, from ordinary ones, and plain (train_gaussians.py)
   noise    field_study.py with the three objects of the synthetic rooms on a table
+  look     what the captures are like: PSNR, and their light as the path tracer sees it
   pictures the objects in the room, which is relit as in insertion_study.py, and what each method
            gives after the same time (noise_images.py)
 """
@@ -37,6 +38,7 @@ ROOMS = {"classroom": "FR/classroom", "conference": "FR/conference", "lectureroo
 # A free spot on a table in the units of the data, the height of the table above the floor (it is 0.74 m, which gives
 # the scale), and how far the room is turned about the vertical so that the camera looks from where photos were taken.
 SPOTS = {"classroom": ((-0.73, -1.09, 2.85), 1.05, 156), "conference": ((0.701, -0.39, -1.178), 1.0, 240), "lectureroom": ((1.895, -0.44, 2.626), 0.51, 345)}
+PHOTO = {"classroom": 188, "conference": 17, "lectureroom": 18}  # one that shows the table from about where the objects are looked at
 
 
 def read_exr(path):
@@ -193,12 +195,66 @@ def pictures(room, args):
     relit = np.where(objects[..., None], image, image * ((e1 + floor) / (e0 + floor))[..., None])
     exposure = 0.24 / float(np.median(image @ LUM))
     from PIL import Image
+    if room in PHOTO:
+        im = Image.open(OUT / f"real_{room}" / args.folder / "photos" / f"p{PHOTO[room]:03d}.png")
+        w, h = min(im.width, im.height * 4 // 3), min(im.height, im.width * 3 // 4)
+        left, top = (im.width - w) // 2, im.height - h                      # of upright photos the lower part
+        im.crop((left, top, left + w, top + h)).resize((400, 300), Image.LANCZOS).save(out / "photo.png", optimize=True)
     for label, x in (("objects", image), ("relit", relit)):
         Image.fromarray((255 * srgb(np.clip(x * exposure, 0, 1)) + 0.5).astype(np.uint8)).save(out / f"{label}.png", optimize=True)
     subprocess.run([sys.executable, str(Path(__file__).with_name("noise_images.py")), str(scene), "--white", "1", "--ref-time", "240"], check=True)
 
 
-STEPS = {"photos": photos, "train": train, "noise": noise, "pictures": pictures}
+def against_photos(room, name, folder, block=3):
+    """The capture as the path tracer sees it, against the photos it was trained on: its light over that of the photos,
+    and the mean error away from what is brighter than white. In averages over blocks of pixels."""
+    import tempfile
+    from train_gaussians import read_image
+    d, hdr = OUT / f"real_{room}" / folder / name, kind(name)[1]["linear"]
+    frames, _, _ = load_photos(f"real_{room}", folder, name)
+    H, W = read_image(frames[0]["path"]).shape[:2]
+    cams = []
+    for f in frames:
+        M, a, b = f["c2w"], (W / 2 - f["cx"]) / f["fx"], (H / 2 - f["cy"]) / f["fy"]  # the middle of the picture need not be on the axis
+        cams.append(np.concatenate([M[:3, 3], M[:3, 2] + a * M[:3, 0] + b * M[:3, 1], W / 2 / f["fx"] * M[:3, 0], -H / 2 / f["fy"] * M[:3, 1]]))
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        np.array(cams, "<f4").tofile(tmp / "cams.f32")
+        (tmp / "field.xml").write_text(scene_xml("", f'<GaussianField file="{d}/point_cloud.ply" transfer="{"linear" if hdr else "srgb"}"/>'))
+        subprocess.run([str(x) for x in (common.ROOT / "build" / "light_transport", "--photos", tmp / "cams.f32", "--field", tmp / "field.xml", "--width", W, "--height", H, "--threads", 4, "--out", tmp / "v")],
+                       check=True, capture_output=True)
+        seen = np.fromfile(tmp / "v_photos.f32", "<f4").reshape(len(frames), H, W, 5)
+    mean = lambda x: x[:H // block * block, :W // block * block].reshape(H // block, block, W // block, block, 3).mean((1, 3))
+    from scipy.ndimage import maximum_filter
+    total, away, brightest = np.zeros(2), np.zeros(2), 0.0
+    for f, v in zip(frames, seen):
+        im = read_image(f["path"])[..., :3].astype(float)
+        im = im if hdr else np.where(im <= 0.04045, im / 12.92, ((im + 0.055) / 1.055) ** 2.4)
+        a, b = mean(np.maximum(v[..., :3], 0) * v[..., 4:5]), mean(im)
+        far = maximum_filter(b.max(-1), 5) < 0.95
+        total += a.sum(), b.sum()
+        away += np.abs(a - b)[far].sum(), b[far].sum()
+        brightest = max(brightest, float(im.max()))
+    return {"light": total[0] / total[1], "error": away[0] / away[1], "brightest": brightest}
+
+
+def look(room, args):
+    """What the captures are like: captures.json next to the results."""
+    out = common.RESULTS_DIR / args.name / room
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "captures.json"
+    info = json.loads(path.read_text()) if path.is_file() else {}
+    for name in args.captures:
+        training = OUT / f"real_{room}" / args.folder / name / "training.json"
+        if training.is_file():
+            t = json.loads(training.read_text())
+            info[name] = {**{k: t[k] for k in ("photos", "held_out", "gaussians", "psnr_held_out", "light_ratio")}, **against_photos(room, name, args.folder)}
+            print(f"{room} {name}: {info[name]}", flush=True)
+    info["brightest"] = max(v["brightest"] for v in info.values() if isinstance(v, dict))
+    path.write_text(json.dumps(info, indent=2) + "\n")
+
+
+STEPS = {"photos": photos, "train": train, "noise": noise, "look": look, "pictures": pictures}
 
 
 def main():

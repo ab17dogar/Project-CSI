@@ -31,13 +31,20 @@ toward a lamp meets \TrLightsLamps{} of them. We treat the
 chosen Gaussians as one light instead: a light sample is a direction, weighted with the density of all of them on its ray. Forward next event
 estimation does this for the voxels of smoke and fire~\cite{Simon2017}; for Gaussians the density has a closed form.
 
+The third question is which lights can be seen. The Gaussians of a trained lamp hide each other, so the power they emit says little about the light that
+gets out. In captures of real rooms they do so unevenly. Where many lie on top of each other, many light samples go, and other parts of the same lamp get hardly any.
+We therefore select lights by what arrives at the objects, which a few thousand rays measure before the rendering
+starts. Idealized captures hardly notice, but in captures of real rooms this divides the error by another \ArrivalRealGainLow{} to \ArrivalRealGainHigh{}.
+
 Our contributions are:
 \begin{itemize}\itemsep0pt
-\item light sampling for radiance fields in which every primitive emits: compensated selection, and
-  forward next event estimation, with one MIS weight per ray from the closed-form density of the lights on it (Sec.~\ref{sec:method});
+\item light sampling for radiance fields in which every primitive emits: compensated selection,
+  forward next event estimation, with one MIS weight per ray from the closed-form density of the lights on it, and selection by the light that arrives at the
+  objects (Sec.~\ref{sec:method});
 \item an equal-time study on nine captures of five rooms, HDR and clipped, that compares it with
   BSDF sampling, power selection, a light hierarchy, emitter thresholding and stochastic
-  transparency, a test of what happens when Gaussians overlap, and the same comparison in twelve captures trained by 3DGS (Sec.~\ref{sec:results});
+  transparency, a test of what happens when Gaussians overlap, and the same comparison in twelve captures trained by 3DGS from rendered photos and
+  \RealCaptures{} from photographs of three real rooms (Sec.~\ref{sec:results});
 \item an attribution of insertion error to its sources (clipped input, lighting
   model, missing shadows) with every method implemented in one renderer and compared
   with path-traced ground truth.
@@ -50,7 +57,8 @@ receivers~\cite{Tokuyoshi2024}. Next event estimation toward emissive volumes pi
 Forward next event estimation~\cite{Simon2017} keeps only the direction to that point and collects the emission along the whole ray, and the density of
 the direction becomes an integral along the ray, evaluated on a coarse voxel grid~\cite{Simon2017,Huang2021}. We carry this to the Gaussians
 of a capture, where the integral has a closed form, and show what is at stake: with one weight per Gaussian, light sampling can be worse than none.
-LiveRelight~\cite{LiveRelight2026} also draws light samples from Gaussians, by power, but only from marked lamps, for diffuse surfaces and without MIS. MIS compensation~\cite{Karlik2019} sharpens one technique to
+Where most lights are hidden, their importance has been estimated with a few paths beforehand~\cite{Wald2003}, or cached at points of the scene with
+their visibility~\cite{Georgiev2012}. LiveRelight~\cite{LiveRelight2026} also draws light samples from Gaussians, by power, but only from marked lamps, for diffuse surfaces and without MIS. MIS compensation~\cite{Karlik2019} sharpens one technique to
 account for the others, in its simplest form by subtracting a constant from a tabulated
 density, and was applied to environment maps and path guiding. We transfer it to a field of
 discrete, overlapping, view-dependent emitters, where it decides which of them are lights at

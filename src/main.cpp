@@ -144,7 +144,7 @@ int main(int argc, char **argv) {
   double fieldCompensation = 0.0, fieldNeeThreshold = 0.0, fieldThreshold = 1.0;
   double receiverOffset = -1.0, receiverClear = 0.0;
   int fieldPoints = 0, fieldAimRays = 1 << 16;
-  bool fieldReceivers = false;
+  bool fieldReceivers = false, fieldReport = false;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
 
@@ -240,6 +240,8 @@ int main(int argc, char **argv) {
       fieldThreshold = atof(argv[++i]);
     } else if (a == "--field-points" && i + 1 < argc) {
       fieldPoints = atoi(argv[++i]);
+    } else if (a == "--field-report") {
+      fieldReport = true;
     } else if (a == "--field-aim-rays" && i + 1 < argc) {
       fieldAimRays = atoi(argv[++i]);
     } else if (a == "--field-receivers") {
@@ -332,6 +334,7 @@ int main(int argc, char **argv) {
           << "                     light that arrives at the objects, measured by\n"
           << "                     --field-aim-rays N rays from them), tree,\n"
           << "                     tree-distance or tree-emitter (ablations)\n"
+          << "  --field-report     Print what light sampling draws from, as JSON, and stop\n"
           << "  --geometry-out P   Write P_depth.pfm (z-depth) and P_normal.pfm\n"
           << "                     (world space) of the first hit per pixel\n"
           << "\nMeasurement (progressive rendering, no denoising):\n"
@@ -441,8 +444,16 @@ int main(int argc, char **argv) {
       f.set_light_coverage(fieldCompensation, fieldNeeThreshold);
     if (fieldMis == "ray")
       f.set_mis_unit(gaussian_field::mis_unit::ray);
-    if (f.selection_mode() == gaussian_field::selection::arrival)
+    const auto start = std::chrono::steady_clock::now();
+    if (f.selection_mode() == gaussian_field::selection::arrival || fieldReport)
       f.set_targets(pworld->objectCenters(), static_cast<size_t>(std::max(1, fieldAimRays)));
+    if (fieldReport) {
+      const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+      const gaussian_field::light_report r = f.look_at_lights(1 << 14);
+      cout << "{\"gaussians\": " << f.size() << ", \"lights\": " << f.sampled_gaussians() << ", \"mean\": " << f.mean_radiance() << ", \"hidden\": " << r.hidden
+           << ", \"per_ray\": " << r.per_ray << ", \"thin\": " << r.thin << ", \"aim_seconds\": " << seconds << "}" << endl;
+      return 0;
+    }
     if (fieldReceivers && receiverClear > 0.0)
       f.smooth_normals(receiverClear);
     if (!g_quiet.load())

@@ -3,14 +3,15 @@ it. Path tracing such a scene raises a sampling problem that modelled scenes do 
 have: \emph{every} captured surface emits, so the question is not only how to choose
 among many lights, but what should count as a light. We sample the Gaussians of a 3D
 Gaussian splatting capture as lights and show that standard choices are poor.
-Selection by power wastes shadow rays on large dim surfaces, a light hierarchy can be
-$\TreeMax\times$ worse than sampling no lights at all, and one weight per Gaussian
-fails where many of them overlap, as in trained captures. Two simple changes fix this. Subtracting the field's
-mean radiance before computing selection probabilities leaves dim surfaces to BSDF
+Selection by power wastes shadow rays on large dim surfaces, and a light hierarchy can be
+$\TreeMax\times$ worse than sampling no lights at all. In trained captures, whose lamps are piles of overlapping
+Gaussians, one weight per Gaussian fails as well, and emitted power misleads, because most of it is hidden inside the piles. Three simple changes fix this.
+Subtracting the mean radiance before computing selection probabilities leaves dim surfaces to BSDF
 sampling. Treating the remaining Gaussians on a ray as one light, as is done for the voxels of smoke and fire,
-makes the weights independent of their number, and the density that this takes has a closed form.
-The estimator is unbiased and needs no segmentation of lamps. In \CapturesWon{} of \CapturesAll{} captures, idealized or trained from
-photos, its error at equal time is lower than that of BSDF sampling; in the other, whose small lamps
-are clipped, no light sampling pays off. In a room with two small lamps, trained from high dynamic range photos, it is \TrGainLamps{} times lower,
-against \TrStandardGainLamps{} times with standard multiple importance sampling. We insert objects into captures with shadows and reflected
+makes the weights independent of their number, and the density that this takes has a closed form. Selecting them by the light that arrives
+at the objects, measured with a few thousand rays, counts only what gets out.
+The estimator is unbiased and needs no segmentation of lamps. In \CapturesWon{} of \CapturesAll{} captures, idealized, trained from
+rendered photos, or trained from photographs of real rooms, its error at equal time is lower than that of BSDF sampling; in the other, whose small lamps
+are clipped, no light sampling pays off. With high dynamic range photographs of three real rooms it is \RealGainLow{} to \RealGainHigh{} times lower,
+against at most \RealStandardGainHigh{} times with standard multiple importance sampling. We insert objects into captures with shadows and reflected
 light, and attribute the remaining error to its sources.

@@ -29,7 +29,7 @@ import common
 from capture_rooms import read_pfm
 from field_study import METHODS
 
-OURS, BLOCK = "comp_power_ray", 8
+OURS, BLOCK = "comp_arrival_ray", 8
 
 
 def main():
@@ -74,7 +74,7 @@ def main():
         result = {"light": ratio, "lo": ratio - 1.96 * error, "hi": ratio + 1.96 * error, "outside": float((np.abs(z) > 2).mean()), "blocks": int(whole.sum()),
                   "block_error": float(np.sqrt((a.var(0, ddof=1) / args.parts / b.mean(0) ** 2).mean())), "seconds": args.time, "parts": args.parts,
                   "renderer_commit": common.git_commit()}
-        name = scene.stem if scene.stem.startswith("room") else f"{scene.parent.name}_{scene.stem}"
+        name = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}"
         (out / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n")
         print(f"{name}: BSDF sampling / ours {ratio:.4f} [{result['lo']:.4f}, {result['hi']:.4f}], {100 * result['outside']:.0f}% of {result['blocks']} blocks "
               f"differ by more than two standard errors, one of which is {100 * result['block_error']:.1f}% of a block's light", flush=True)

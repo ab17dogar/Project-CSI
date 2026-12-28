@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_rays,rooms_rays_intel,bias,kappa_rays,overlap,ray_densities,noise_images,trained_rays,insertion,trained_insertion,capture_planning} and writes
+Reads benchmarks/results/{rooms_arrival,trained_arrival,real_rays,overlap_arrival,kappa_arrival,bias_arrival,ray_densities,noise_images,insertion,trained_insertion,capture_planning} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -33,8 +33,27 @@ SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters 
           "comp_tree": "compensated + tree"}
 UNITS = {"": "one weight per Gaussian", "_ray": "one weight per ray"}
 BASE = {"bsdf": "BSDF sampling", "bsdf_sto": "BSDF sampling, stochastic rays"}
-METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT]
-CHEAPER = {"comp_power_ray_hybrid": "compensated, stochastic bounce rays", "comp_power_ray_sto": "compensated, stochastic bounce and shadow rays"}
+OURS, POWER = "comp_arrival_ray", "comp_power_ray"  # selection by arriving light, and by emitted power
+METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT] + [OURS]
+CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic bounce and shadow rays"}
+# The studies, and the ones from before there was selection by arriving light, which stand in for a missing one.
+STUDIES = {"rooms_arrival": "rooms_rays", "trained_arrival": "trained_rays", "overlap_arrival": "overlap", "kappa_arrival": "kappa_rays", "bias_arrival": "bias"}
+
+
+def study(name):
+    if name in STUDIES and not (RESULTS / name).is_dir():
+        print(f"WARNING: {name} is missing; {STUDIES[name]} stands in for it", file=sys.stderr)
+        return STUDIES[name]
+    return name
+
+
+def stand_in(rows):
+    """Where a study does not have ours yet, selection by emitted power."""
+    for key in [k for k in rows if k[-1].startswith(POWER)]:
+        rows.setdefault((*key[:-1], key[-1].replace(POWER, OURS)), rows[key])
+    return rows
+
+
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
                      "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
                      "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
@@ -45,16 +64,16 @@ def table(name, file="table.csv"):
         return list(csv.DictReader(f))
 
 
-def sampling_rows(name="rooms_rays"):
-    return {(r["scene"], r["method"]): r for r in table(name)}
+def sampling_rows(name="rooms_arrival"):
+    return stand_in({(r["scene"], r["method"]): r for r in table(study(name))})
 
 
-def seed_errors(name="rooms_rays"):
+def seed_errors(name="rooms_arrival"):
     """(scene, method): {seed: error}"""
     out = defaultdict(dict)
-    for r in table(name, "runs.csv"):
+    for r in table(study(name), "runs.csv"):
         out[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
-    return out
+    return stand_in(out)
 
 
 def number(v):
@@ -74,23 +93,24 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     for u, title in UNITS.items():
         if "mis_power" + u in known:
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
-            lines += [line(r"\quad " + label(SELECT[m]) + (r" \emph{(ours)}" if m + u == "comp_power_ray" else ""), m + u) for m in SELECT if m + u in known]
+            lines += [line(r"\quad " + label(SELECT[m]), m + u) for m in SELECT if m + u in known]
+            lines += [line(r"\quad compensated, by arriving light \emph{(ours)}", OURS)] if u and OURS in known else []
     return lines + [line(r"\quad " + name, m) for m, name in more.items() if m in known]
 
 
 def fig_sampling():
     """The HDR captures: every method in the fused capture of a room and in the trained one."""
-    fused, trained = sampling_rows(), trained_rows("trained_rays")[0]
+    fused, trained = sampling_rows(), trained_rows("trained_arrival")[0]
     kinds = [("fused capture", BLUE, lambda room, m: fused.get((f"{room}/hdr", m))), ("trained capture", ORANGE, lambda room, m: trained.get((room, "complete-hdr", m)))]
     fig, axes = plt.subplots(1, 5, figsize=(7.1, 2.75), sharey=True)
     shown = [m for m in METHODS if m != "bsdf" and all((f"{room}/hdr", m) in fused for room in ROOMS)]
     group = lambda m: (m not in BASE) + m.endswith("_ray") - (shown[0] not in BASE)
     at = {m: i + 1.25 * group(m) for i, m in enumerate(shown)}  # a gap before each group
     for ax, (room, title) in zip(axes, ROOMS.items()):
-        ours = at["comp_power_ray"]
+        ours = at[OURS]
         ax.axhspan(ours - 0.5, ours + 0.5, color=GRID, alpha=0.5, lw=0, zorder=0)
         for k, (_, c, row) in enumerate(kinds):
-            both = all(row_of(room, "comp_power_ray") for *_, row_of in kinds)
+            both = all(row_of(room, OURS) for *_, row_of in kinds)
             for m, y in at.items():
                 r = row(room, m)
                 if r is None:
@@ -99,7 +119,7 @@ def fig_sampling():
                 v, lo, hi = (float(r[x]) for x in ("ratio", "lo", "hi"))
                 ax.plot([lo, hi], [y, y], color=c, lw=1.5, solid_capstyle="round", zorder=2)
                 ax.plot(v, y, "os"[k], color=c, ms=4.0 - 0.4 * k, mec="white", mew=0.6, zorder=3)
-                if m == "comp_power_ray":
+                if m == OURS:
                     ax.annotate(number(v), (hi, y), xytext=(4, (-1.4 if k else 1.4) if both else 0), textcoords="offset points", va="center", fontsize=6.0, color=INK)
         ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
         ax.set_xscale("log")
@@ -110,7 +130,7 @@ def fig_sampling():
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
         ax.set_ylim(max(at.values()) + 0.6, -0.6 if shown[0] in BASE else -1.4)
-    axes[0].set_yticks(list(at.values()), [BASE.get(m) or SELECT[m.removesuffix("_ray")] + (" (ours)" if m == "comp_power_ray" else "") for m in shown])
+    axes[0].set_yticks(list(at.values()), ["by arriving light (ours)" if m == OURS else BASE.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
     for u, first in (("", "mis_power"), ("_ray", "mis_power_ray")):
         axes[0].annotate("MIS, " + UNITS[u], (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
                          ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
@@ -198,7 +218,7 @@ def fig_noise():
     folders = [next(d for c in ("complete-hdr", "hdr") for d in [RESULTS / "noise_images" / f"{room}_{c}"] if (d / "errors.json").is_file())
                for room in ("room_lamps", "room_window", "room_uplight")]
     cols = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "mis_tree": "Light tree", "emitters_ray": "Emitters by threshold",
-            "comp_power_ray": "Compensated (ours)", "reference": "Reference"}
+            OURS: "Ours", "reference": "Reference"}
     shape = plt.imread(folders[0] / "reference.png").shape
     height = 7.1 / len(cols) * shape[0] / shape[1]
     fig, axes = plt.subplots(len(folders), len(cols), figsize=(7.1, height * len(folders) + 0.16), squeeze=False)
@@ -236,6 +256,32 @@ def fig_insertion():
     fig.savefig(FIG / "insertion.png", dpi=450)
 
 
+def fig_real():
+    """The real rooms: a photo, the objects in the capture, and what each method gives after the same time (real_rooms.py --steps pictures)."""
+    rooms = [r for r in REAL if (RESULTS / "real_rays" / r / "relit.png").is_file()]
+    if not rooms:
+        return print("no pictures of real rooms; skipping them")
+    noise = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "comp_power_ray": "Ours, by emitted power", OURS: "Ours, by arriving light"}
+    wide = plt.imread(RESULTS / "real_rays" / rooms[0] / "relit.png").shape
+    crop = plt.imread(RESULTS / "noise_images" / f"real_{rooms[0]}_complete-hdr" / "bsdf.png").shape
+    ratio = [wide[1] / wide[0]] * 2 + [crop[1] / crop[0]] * len(noise)
+    height = 7.1 / sum(ratio)
+    fig, axes = plt.subplots(len(rooms), len(ratio), figsize=(7.1, height * len(rooms) + 0.16), squeeze=False, width_ratios=ratio)
+    for i, room in enumerate(rooms):
+        d = RESULTS / "noise_images" / f"real_{room}_complete-hdr"
+        errors = json.loads((d / "errors.json").read_text())
+        shown = [(RESULTS / "real_rays" / room / "photo.png", REAL[room]), (RESULTS / "real_rays" / room / "relit.png", "")] + [(d / f"{m}.png", f"{errors[m]:.2g}") for m in noise]
+        for j, ((path, text), title) in enumerate(zip(shown, ["Photograph", "Capture with objects (ours)", *noise.values()])):
+            axes[i][j].imshow(plt.imread(path), interpolation="nearest", aspect="auto")
+            axes[i][j].set_axis_off()
+            if i == 0:
+                axes[i][j].set_title(title, fontsize=7, loc="left", pad=3)
+            if text:
+                axes[i][j].text(0.98, 0.04, text, transform=axes[i][j].transAxes, ha="right", fontsize=6.5, color="white", bbox=dict(facecolor="black", alpha=0.55, lw=0, pad=1.2))
+    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
+    fig.savefig(FIG / "real.png", dpi=450)
+
+
 def insertion_rows():
     """(room, input, lighting): row, in the fused captures (input hdr, ldr) and in the trained ones (complete-hdr, complete, complete-plain)."""
     files = [RESULTS / "insertion" / "table.csv", *(RESULTS / "trained_insertion").glob("room_*/table.csv")]
@@ -253,21 +299,22 @@ def tex_tables():
                  *ratio_lines(lambda s, m: rows.get((s, m)), scenes, more=CHEAPER, key=key)]
         (TAB / f"{name}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
-    k = {(r["scene"].split("/")[0], r["method"]): float(r["ratio"]) for r in table("kappa_rays")}
-    order = ["kappa_0.25_ray", "kappa_0.5_ray", "comp_power_ray", "kappa_2_ray", "kappa_4_ray", "kappa_8_ray"]
+    k = {(s.split("/")[0], m): float(r["ratio"]) for (s, m), r in sampling_rows("kappa_arrival").items()}
+    unit = "arrival" if any(m == "kappa_2_arrival" for _, m in k) else "ray"
+    order = [f"kappa_0.25_{unit}", f"kappa_0.5_{unit}", OURS, f"kappa_2_{unit}", f"kappa_4_{unit}", f"kappa_8_{unit}"]
     lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule", r"$\kappa$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 \\", r"\midrule"]
     for room in dict.fromkeys(x[0] for x in k):
         lines.append(ROOMS[room] + " & " + " & ".join(f"{k[(room, m)]:.3f}" for m in order) + r" \\")
     (TAB / "kappa.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
     # The lamps as N overlapping Gaussians each; the first scene is the fused capture itself.
-    o, met = sampling_rows("overlap"), json.loads((RESULTS / "overlap" / "lights.json").read_text())
+    o, met = sampling_rows("overlap_arrival"), json.loads((RESULTS / "overlap" / "lights.json").read_text())
     cases = list(dict.fromkeys(x[0] for x in o))
     lines = [r"\begin{tabular}{@{}lrrrr@{}}", r"\toprule", r" & discs & " + " & ".join(rf"$N={c.split('/')[0].split('_')[1]}$" for c in cases[1:]) + r" \\", r"\midrule",
              "lights on a ray & " + " & ".join(f"{met[c.split('/')[0]]['per_ray']:.0f}" for c in cases) + r" \\"]
     for key, title in (("ratio", "Equal time"), ("per_sample", "Equal samples")):
         lines.append(rf"\multicolumn{{{1 + len(cases)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
-        for m, label in (("comp_power", UNITS[""]), ("comp_power_ray", UNITS["_ray"] + r" \emph{(ours)}")):
+        for m, label in (("comp_power", UNITS[""]), (POWER, UNITS["_ray"]), (OURS, r"\quad and by arriving light \emph{(ours)}")):
             lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
     (TAB / "overlap.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
@@ -299,12 +346,12 @@ def trained_rows(folder):
     """(room, capture, method): its row and its error for every seed, for the
     captures trained by 3DGS (trained_rooms.py --steps noise)."""
     rows, runs = {}, defaultdict(dict)
-    for f in sorted((RESULTS / folder).glob("*/table.csv")):
+    for f in sorted((RESULTS / study(folder)).glob("*/table.csv")):
         for r in csv.DictReader(open(f)):
             rows[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
         for r in csv.DictReader(open(f.with_name("runs.csv"))):
             runs[f.parent.name, r["scene"].split("/")[0], r["method"]][int(r["seed"])] = float(r["relmse"])
-    return rows, runs
+    return stand_in(rows), stand_in(runs)
 
 
 def compare(runs, scene, a, b):
@@ -319,7 +366,7 @@ def trained_lights(folder="trained_rays"):
     return {(f.parent.name, c): v["per_ray"] for f in (RESULTS / folder).glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
 
 
-def trained_table(folder="trained_rays", names=ROOMS, out="trained"):
+def trained_table(folder="trained_arrival", names=ROOMS, out="trained"):
     """The main comparison again, in trained captures, and the numbers for the text."""
     rows, runs = trained_rows(folder)
     rooms = [r for r in names if any(k[0] == r for k in rows)]
@@ -328,7 +375,7 @@ def trained_table(folder="trained_rays", names=ROOMS, out="trained"):
     scenes = [(r, c) for r in rooms for c in TRAINED if (r, c, "bsdf") in rows]
     ends = np.cumsum([sum(s[0] == r for s in scenes) for r in rooms])
     wide = len(scenes) > 6  # over both columns of the page, with full names
-    lights = trained_lights(folder)
+    lights = trained_lights("real_rays" if names is REAL else "trained_rays")
     lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
              " & " + " & ".join(rf"\multicolumn{{{sum(s[0] == r for s in scenes)}}}{{c}}{{{names[r]}}}" for r in rooms) + r" \\",
              "".join(rf"\cmidrule(lr){{{a + 2}-{b + 1}}}" for a, b in zip([0, *ends], ends)),
@@ -338,8 +385,8 @@ def trained_table(folder="trained_rays", names=ROOMS, out="trained"):
     (TAB / f"{out}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
     print(f"{folder}, error at equal time [95% interval]:")
     pairs = [(m, "bsdf") for m in METHODS[1:]] + [("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")]
-    pairs += [("comp_power_ray", x) for x in ("bsdf_sto", "comp_power", "mis_power", "mis_power_ray", "emitters_ray", "comp_tree_ray")]
-    pairs += [("comp_power_ray_sto", x) for x in ("bsdf_sto", "comp_power_ray")] + [("comp_power_ray_hybrid", "comp_power_ray")]
+    pairs += [(POWER, x) for x in ("comp_power", "mis_power_ray", "comp_tree_ray")] + [(OURS, x) for x in ("bsdf_sto", POWER, "mis_power", "emitters_ray", "comp_tree_ray")]
+    pairs += [(f"{OURS}_sto", x) for x in ("bsdf_sto", OURS)] + [(f"{OURS}_hybrid", OURS)]
     for a, b in pairs:
         if all((*s, m) in rows for s in scenes for m in (a, b)):
             print(f"  {a + ' / ' + b:32s}" + "  ".join("{:.2f} [{:.2f}, {:.2f}]".format(*compare(runs, s, a, b)) for s in scenes))
@@ -363,7 +410,7 @@ def study_numbers():
         v = [ratio(s, a, b) for s in scenes]
         out[name + "Low"], out[name + "High"] = two(min(v)), two(max(v))
 
-    ours = "comp_power_ray"
+    ours = OURS
     out |= {"Gain" + n: times(1 / ratio(s, ours)) for n, s in (("Lamps", lamps), ("Panels", panels), ("Window", window), ("Uplighter", uplight))}
     out["OursGlow"] = two(ratio(glow, ours))
     out |= {"OursClippedLamps" + n: two(v) for n, v in zip(("", "Low", "High"), compare(seeds, (ldr[0],), ours, "bsdf"))}
@@ -373,37 +420,38 @@ def study_numbers():
     span("Ours", ours, "bsdf", eight)
     span("Standard", ours, "mis_power", eight)
     span("Comp", "comp_power", "mis_power")
-    span("CompRay", ours, "mis_power_ray")
-    span("Ray", ours, "comp_power", eight)
-    out["RayClippedLamps"] = two(ratio(ldr[0], ours, "comp_power"))
+    span("CompRay", POWER, "mis_power_ray")
+    span("Ray", POWER, "comp_power", eight)
+    out["RayClippedLamps"] = two(ratio(ldr[0], POWER, "comp_power"))
+    span("Arrival", ours, POWER)
     out |= {"RayPlain" + n: two(ratio(s, "mis_power_ray", "mis_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]), ("Glow", glow))}
     out["TreeGlow"] = two(ratio(glow, "mis_tree"))
     out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
     span("TreeComp", "comp_tree", "mis_tree")
-    span("TreeOurs", "comp_tree_ray", ours)
+    span("TreeOurs", "comp_tree_ray", POWER)
     out |= {"TreeGaussian" + n: two(ratio(s, "comp_tree", "comp_power")) for n, s in (("Lamps", lamps), ("Panels", panels))}
     span("Emitters", ours, "emitters_ray", [f"{r}/{k}" for r in list(ROOMS)[:3] for k in ("hdr", "ldr")])
     out |= {"Emitters" + n: two(ratio(s, ours, "emitters_ray")) for n, s in (("Uplighter", uplight), ("ClippedUplighter", ldr[3]))}
     out |= {n: two(gmean([ratio(s, ours) for s in v])) for n, v in (("ClippingBefore", hdr[:4]), ("ClippingAfter", ldr))}
-    span("Stochastic", "comp_power_ray_sto", ours)
-    span("Hybrid", "comp_power_ray_hybrid", ours)
+    span("Stochastic", f"{ours}_sto", ours)
+    span("Hybrid", f"{ours}_hybrid", ours)
     span("StochasticBsdf", "bsdf_sto", "bsdf")
-    intel = seed_errors("rooms_rays_intel")  # the same study on another machine
-    out["RepeatedMax"] = f"{100 * max(abs(ratio(s, ours) / compare(intel, (s,), ours, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
-    out["StochasticSamples"] = f"{100 * gmean([float(rows[s, 'comp_power_ray_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
+    other = seed_errors("rooms_rays" if study("rooms_arrival") == "rooms_arrival" else "rooms_rays_intel")  # the same study on another machine, without selection by arriving light
+    out["RepeatedMax"] = f"{100 * max(abs(ratio(s, POWER) / compare(other, (s,), POWER, 'bsdf')[0] - 1) for s in hdr + ldr):.0f}"
+    out["StochasticSamples"] = f"{100 * gmean([float(rows[s, ours + '_sto']['spp']) / float(rows[s, ours]['spp']) for s in hdr + ldr]) - 100:.0f}"
 
     out["LightsFused"] = f"{json.loads((RESULTS / 'overlap' / 'lights.json').read_text())['room_lamps']['per_ray']:.0f}"
-    seeds = seed_errors("overlap")
+    seeds = seed_errors("overlap_arrival")
     hundred, thousand = "lamps_100/hdr", "lamps_1000/hdr"
     out |= {"OverlapGain" + n: times(ratio(s, "comp_power", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
     out |= {"Overlap" + n: two(ratio(thousand, a)) for n, a in (("Gaussian", "comp_power"), ("Power", "mis_power"), ("Emitters", "emitters"), ("Ray", ours))}
-    out["OverlapSample"] = two(float(sampling_rows("overlap")[thousand, "comp_power"]["per_sample"]))
+    out["OverlapSample"] = two(float(sampling_rows("overlap_arrival")[thousand, "comp_power"]["per_sample"]))
 
     density = json.loads((RESULTS / "ray_densities" / "summary.json").read_text())
     out["DensityBelow"] = f"{100 * density['singles_below_bsdf_at_center']:.0f}"
     out["DensityRatio"] = f"{round(density['all_over_bsdf_at_center'], -2):.0f}"
 
-    bias = [json.loads(f.read_text()) for f in (RESULTS / "bias").glob("*.json")]
+    bias = [json.loads(f.read_text()) for f in (RESULTS / study("bias_arrival")).glob("*.json")]
     out |= {"BiasCaptures": ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(bias)],
             "BiasLow": f"{min(b['light'] for b in bias):.3f}", "BiasHigh": f"{max(b['light'] for b in bias):.3f}"}
     narrow = min(bias, key=lambda b: b["hi"] - b["lo"])
@@ -411,13 +459,13 @@ def study_numbers():
 
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}
-    _, trained = trained_rows("trained_rays")
+    _, trained = trained_rows("trained_arrival")
     scenes = list(dict.fromkeys(k[:2] for k in trained))
     bright, ordinary = [s for s in scenes if s[1] == "complete-hdr" and s[0] != "room_glow"], [s for s in scenes if s[1] != "complete-hdr"]
     per_ray = trained_lights()
-    for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", ours, "comp_power", bright),
-                              ("RayOrdinary", ours, "comp_power", ordinary), ("Comp", ours, "mis_power_ray", scenes), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
-                              ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("Tree", "mis_tree", "bsdf", scenes), ("TreeOurs", "comp_tree_ray", ours, scenes),
+    for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", POWER, "comp_power", bright),
+                              ("RayOrdinary", POWER, "comp_power", ordinary), ("Comp", POWER, "mis_power_ray", scenes), ("Arrival", ours, POWER, scenes), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
+                              ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("Tree", "mis_tree", "bsdf", scenes), ("TreeOurs", "comp_tree_ray", POWER, scenes),
                               ("StochasticBsdf", "bsdf_sto", "bsdf", scenes), ("Stochastic", ours + "_sto", ours, scenes), ("Both", ours + "_sto", "bsdf_sto", scenes)):
         v = [compare(trained, s, a, b)[0] for s in where]
         out["Tr" + name + "Low"], out["Tr" + name + "High"] = (number(x) if x < 0.1 else two(x) for x in (min(v), max(v)))
@@ -429,6 +477,32 @@ def study_numbers():
     gains = [1 / compare(trained, s, ours, "bsdf")[0] for s in bright]
     out |= {"TrGainLow": times(min(gains)), "TrGainHigh": times(max(gains)), "TrStandardGainLamps": times(1 / compare(trained, ("room_lamps", "complete-hdr"), "mis_power", "bsdf")[0])}
     won = [compare(seed_errors(), (s,), ours, "bsdf")[2] < 1 for s in hdr + ldr] + [compare(trained, s, ours, "bsdf")[2] < 1 for s in scenes]
+
+    # Real rooms
+    _, real = trained_rows("real_rays")
+    scenes = list(dict.fromkeys(k[:2] for k in real))
+    if scenes:
+        bright, ordinary = [s for s in scenes if s[1] == "complete-hdr"], [s for s in scenes if s[1] != "complete-hdr"]
+        gain = lambda a, b, where: [1 / compare(real, s, a, b)[0] for s in where]
+        for name, v in (("RealGain", gain(ours, "bsdf", bright)), ("ArrivalRealGain", gain(ours, POWER, bright)), ("RealPowerGain", gain(POWER, "bsdf", bright)), ("RealStandardGain", gain("mis_power", "bsdf", bright)),
+                        ("RealEmittersGain", gain("emitters_ray", "bsdf", bright))):
+            out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
+        out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
+        for name, a, b in (("RealOrdinary", ours, "bsdf"), ("ArrivalRealOrdinary", ours, POWER)):
+            v = [compare(real, s, a, b)[0] for s in ordinary]
+            if v:
+                out |= {name + "Low": two(min(v)), name + "High": two(max(v))}
+        won += [compare(real, s, ours, "bsdf")[2] < 1 for s in scenes]
+        count = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(scenes)]
+        info = [json.loads(f.read_text()) for f in sorted((RESULTS / "real_rays").glob("*/captures.json"))]
+        used = [d[c] for d in info for c in TRAINED if c in d]
+        out |= {"RealCaptures": count, "RealBrightest": f"{max(d['brightest'] for d in info):.0f}",
+                "RealGaussLow": round(min(d["gaussians"] for d in used) / 1000), "RealGaussHigh": round(max(d["gaussians"] for d in used) / 1000),
+                "RealPsnrLow": f"{min(d['psnr_held_out'] for d in used):.0f}", "RealPsnrHigh": f"{max(d['psnr_held_out'] for d in used):.0f}",
+                "RealLightLow": f"{min(d['light'] for d in used):.2f}", "RealLightHigh": f"{max(d['light'] for d in used):.2f}"}
+        lights = [json.loads(f.read_text())["complete-hdr"] for f in sorted((RESULTS / "real_rays").glob("*/lights.json"))]
+        out |= {"HiddenPower": f"{100 * max(d['hidden'] for d in lights):.0f}", "HiddenPowerLow": f"{100 * min(d['hidden'] for d in lights):.0f}",
+                "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.0f}", "AimLow": f"{min(d['aim_seconds'] for d in lights):.1f}", "AimHigh": f"{max(d['aim_seconds'] for d in lights):.1f}"}
     out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
     if ("room_glow", "complete-hdr") in scenes:
         out["TrGlow"] = two(compare(trained, ("room_glow", "complete-hdr"), ours, "bsdf")[0])
@@ -440,7 +514,7 @@ def poster_table(trained):
     fused = sampling_rows()
     cells = [(room, name, (lambda m, room=room: fused.get((f"{room}/hdr", m))) if kind == "fused" else (lambda m, room=room: trained.get((room, "complete-hdr", m))))
              for kind in ("fused", "trained") for room, name in ROOMS.items() if kind == "fused" or (room, "complete-hdr", "bsdf") in trained]
-    methods = {"bsdf": "BSDF sampling", "mis_power": "selection by power", "mis_tree": "light tree", "emitters_ray": "lamps by threshold", "comp_power_ray": r"\textbf{ours}"}
+    methods = {"bsdf": "BSDF sampling", "mis_power": "selection by power", "mis_tree": "light tree", "emitters_ray": "lamps by threshold", OURS: r"\textbf{ours}"}
     best = [min(float(row(m)["ratio"]) for m in methods) for *_, row in cells]
     lines = [r"\begin{tabular}{@{}l" + "r" * len(cells) + "@{}}", r"\toprule",
              rf" & \multicolumn{{{len(ROOMS)}}}{{c}}{{Idealized captures}} & \multicolumn{{{len(cells) - len(ROOMS)}}}{{c}}{{Captures trained by 3DGS}} \\",
@@ -459,7 +533,8 @@ def main():
     fig_densities()
     fig_noise()
     fig_insertion()
-    rows, _ = trained_rows("trained_rays")
+    fig_real()
+    rows, _ = trained_rows("trained_arrival")
     info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
             if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
     info = [d[c] for d in info for c in TRAINED]

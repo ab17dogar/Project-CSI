@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fstream>
 #include <numeric>
+#include <random>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
@@ -458,10 +459,10 @@ double gaussian_field::nee_radiance(double lum) const {
   return std::max(0.0, lum - compensation_ * mean_radiance_);
 }
 
-double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vector<double> *light) const {
+double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vector<double> *light, double *thin) const {
   const double anywhere = 1.0 / (4.0 * PI);
   const size_t K = targets_.size(), P = 16; // parts that are summed in order: the same on any number of cores
-  std::vector<double> radiance(rays, 0.0);
+  std::vector<double> radiance(rays, 0.0), from_lights(rays, 0.0), in_thin(rays, 0.0);
   std::vector<std::vector<double>> parts(P, std::vector<double>(light ? g_.size() : 0, 0.0));
   auto one = [&](size_t k) {
     static thread_local std::vector<term> terms;
@@ -484,28 +485,62 @@ double gaussian_field::look_from_targets(size_t rays, uint64_t round, std::vecto
       const double z = 1.0 - 2.0 * u[0], r = std::sqrt(std::max(0.0, 1.0 - z * z));
       w = vec3(r * std::cos(2.0 * PI * u[1]), z, r * std::sin(2.0 * PI * u[1]));
     }
-    const double density = 0.5 * direction_pdf(x, w) + 0.5 * anywhere;
+    const double light_density = direction_pdf(x, w), density = 0.5 * light_density + 0.5 * anywhere;
     const vec3 d = unit_vector(normal_to_local(w));
     compose(ray(x, w), 0.0, INF, terms);
     for (const term &t : terms) {
       const size_t i = static_cast<size_t>(t.index);
       const double lum = luminance(radiance_of(g_[i], d));
       radiance[k] += t.weight * lum / density;
+      if (covered(t.index))
+        from_lights[k] += t.weight * lum / density;
       if (light && covered(t.index))
         parts[k % P][i] += t.weight * std::max(nee_radiance(lum), 0.1 * nee_radiance(g_lum_dc_[i])) / density;
     }
+    if (thin && from_lights[k] * density < *thin)
+      from_lights[k] = 0.0;
+    in_thin[k] = light_density < 1.0 / PI ? from_lights[k] : 0.0;
   };
   parallel_for(P, [&](size_t p) {
     for (size_t k = p; k < rays; k += P)
       one(k);
   });
+  const auto sum = [](const std::vector<double> &v) { return std::accumulate(v.begin(), v.end(), 0.0); };
+  if (thin)
+    *thin = sum(in_thin) / std::max(sum(from_lights), 1e-300);
   if (light) {
     light->assign(g_.size(), 0.0);
     for (const std::vector<double> &part : parts)
       for (size_t i = 0; i < part.size(); ++i)
         (*light)[i] += part[i];
   }
-  return std::accumulate(radiance.begin(), radiance.end(), 0.0) / static_cast<double>(rays) * anywhere;
+  return sum(radiance) / static_cast<double>(rays) * anywhere;
+}
+
+gaussian_field::light_report gaussian_field::look_at_lights(size_t rays) const {
+  std::vector<double> hidden(rays, 0.0), met(rays, 0.0);
+  parallel_for(targets_.empty() || !(total_power_ > 0.0) ? 0 : rays, [&](size_t k) {
+    static thread_local std::vector<term> terms;
+    const point3 &x = targets_[k % targets_.size()];
+    std::mt19937_64 random(k);
+    std::uniform_real_distribution<double> uniform(0.0, 1.0);
+    light_sample s;
+    do { // the few directions that miss the Gaussian they were drawn from count for nothing
+      const double pick = uniform(random), u[4] = {uniform(random), uniform(random), uniform(random), uniform(random)};
+      if (sample_emission(x, vec3(0, 0, 0), pick, u, s))
+        break;
+    } while (true);
+    hidden[k] = 1.0 - transmittance(ray(x, s.wi), 0.0, s.dist, s.field_index);
+    compose(ray(x, s.wi), 0.0, INF, terms);
+    met[k] = static_cast<double>(std::count_if(terms.begin(), terms.end(), [&](const term &t) { return covered(t.index); }));
+  });
+  double thin = 0.0;
+  if (!targets_.empty()) {
+    thin = 10.0 * look_from_targets(rays, 8, nullptr);
+    look_from_targets(4 * rays, 9, nullptr, &thin);
+  }
+  auto mean = [&](const std::vector<double> &v) { return std::accumulate(v.begin(), v.end(), 0.0) / static_cast<double>(v.size()); };
+  return {mean(hidden), mean(met), thin};
 }
 
 void gaussian_field::build_lights() {

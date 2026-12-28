@@ -42,13 +42,13 @@ We let light sampling cover only what BSDF sampling handles badly. MIS
 compensation~\cite{Karlik2019} sharpens the density of one technique to account for
 the presence of the other; for an environment map and one sample of each kind it subtracts the mean radiance. We
 carry the idea to a field. With $A_i$ the mean projected area of Gaussian $i$
-times its opacity, and $L_i$ the luminance of its view-independent radiance, let
+times its opacity, and $L_i$ the luminance of its radiance, let
 \begin{equation}
   \bar L = \frac{\sum_i A_i L_i}{\sum_i A_i}, \qquad
   \tilde L_i = \max(0,\, L_i - \kappa \bar L),
   \label{eq:coverage}
 \end{equation}
-and use $\tilde L_i$ in place of $L_i$ in every selection probability. The set
+and use $\tilde L_i$ in place of $L_i$ in every selection probability, for selection by power $P_i \propto A_i \tilde L_i$. The set
 $\mathcal C = \{i : \tilde L_i > 0\}$ is what we treat as lights. All other light is left to BSDF rays, with weight one.
 The estimator stays unbiased for any $\kappa \ge 0$; $\kappa = 0$ is
 plain MIS. We use $\kappa = 1$ throughout.
@@ -92,9 +92,33 @@ The price is a second traversal that sums the density, but in a bounding volume 
 met a light, and only for the lights behind the surface it ends on, because it has met the others already. The two ideas thus
 depend on each other: if every Gaussian were a light, the density would run over the whole capture.
 
+\subsection{What arrives at the objects}\label{sec:arrival}
+Power is a good guide as long as the lights can be seen. In a trained capture they hide each other: a lamp is built from many layers of
+Gaussians, and only the outermost send their light out, but $A_i$ counts them all. In a capture of a real room (Sec.~\ref{sec:real}),
+\HiddenPower\% of the light that selection by power goes for is stopped inside the lamps. By itself this does little harm, because a light sample is a direction and brings
+back whatever its ray meets. But the layers of a real lamp are uneven. Parts with many of them get most of the light samples, and equally bright parts with few are left to
+chance: in that room, \ThinPower\% of the light from bright directions comes from where light samples are rarer than BSDF samples. The mean $\bar L$ is distorted in the
+same way.
+
+We therefore ask what arrives, not what is emitted. Let $a_i$ be the solid angle that Gaussian $i$ covers as seen from the objects, less what others hide of it,
+\begin{equation}
+  a_i = \int_{S^2} T_i\,\alpha_i\,d\omega ,
+  \label{eq:arrival}
+\end{equation}
+and use it in place of $A_i$. Then $\bar L$ is the mean radiance over all directions at the objects, exactly the constant that MIS compensation subtracts
+from an environment map~\cite{Karlik2019}, and $P_i \propto a_i \tilde L_i$ is the light that arrives from Gaussian $i$. In effect we build the sampling table
+of an environment map, but store it on the Gaussians instead of in pixels. The map would move all light to infinity; the Gaussians stay where they are, so one table
+serves every point of the objects. It is only a guide. Whatever the $P_i$, the estimator remains unbiased, because they enter it through the density of
+Eq.~(\ref{eq:raydensity}) alone.
+
+We measure $a_i$ with $2^{16}$ rays from the middles of the objects. Half of them are light samples and half go in any direction, weighted by the density of
+both together. After a first part that finds $\bar L$, three rounds follow, each twice as large as the one before, which draw their light samples with the
+probabilities found so far. This takes \AimLow{} to \AimHigh{}\,s on four cores, once for each placement of the objects. A tenth of the light samples stays with the
+power, for lights that only parts of an object can see. To estimate the importance of lights with a few paths before sampling
+them is an old idea for buildings with many lamps behind walls~\cite{Wald2003,Georgiev2012}. Here the lights themselves are the walls.
+
 \subsection{A light hierarchy}
-Instead of by power, lights can be chosen by their estimated contribution at $x$, with a hierarchy over $\mathcal C$: 6k to 37k of the roughly 139k Gaussians in our
-fused HDR captures. We build it with binned splits that
+Lights can also be chosen by their estimated contribution at each point $x$, with a hierarchy over $\mathcal C$. We build it with binned splits that
 minimize power times surface area~\cite{ContyEstevez2018} and descend it with a
 node importance made of three factors: squared distance, clamped by the node's size;
 a Cauchy--Schwarz bound on the projected area of the node's Gaussians toward $x$,
@@ -112,7 +136,7 @@ An inserted object must also change the capture. Differential
 rendering~\cite{Debevec1998} adds the change that the object causes between two renders. Like others~\cite{GraftRay2026,LightHarmony3D2026} we multiply by it
 instead, as a ratio, but we need neither a proxy mesh nor estimated materials: we
 treat the first Gaussian a camera ray stops at as a white diffuse receiver, and estimate the light it receives with and
-without the objects, $E_1$ and $E_0$. A trained surface is several layers thick, and one by one its Gaussians face in almost any direction. The receiver's normal is
+without the objects, $E_1$ and $E_0$, with selection by power because these receivers are everywhere. A trained surface is several layers thick, and one by one its Gaussians face in almost any direction. The receiver's normal is
 therefore the shortest axis of all Gaussians within $10$\,cm taken together, and the capture does not block its light within that distance; the objects block it at any distance. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
 meet the object cancel, and each is the median over five independent renders, which

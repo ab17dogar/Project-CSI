@@ -268,6 +268,17 @@ public:
   // selection::arrival; without any it is the same as power. Call last: it
   // traces so many rays from them.
   void set_targets(std::vector<point3> targets, size_t rays = 1 << 16);
+  // Light samples at the targets, whatever the selection.
+  //   hidden   share of the light they were sent for that others hide, 1 - T_i
+  //   per_ray  Gaussians covered by light sampling that the ray of one meets
+  //   thin     share of the light from bright directions (ten times the mean
+  //            radiance at the targets, or more) that comes from those where
+  //            light samples are rarer than BSDF samples of a matte surface
+  //            that faces them: a density below 1 / pi
+  struct light_report {
+    double hidden, per_ray, thin;
+  };
+  light_report look_at_lights(size_t rays) const;
   selection selection_mode() const { return selection_; }
   // Picks a Gaussian for light sampling at world point x (receiver normal
   // n, or zero); pmf = P_i(x, n). Returns -1 if nothing emits.
@@ -345,7 +356,8 @@ private:
   // Rays from the targets: the mean radiance they see over all directions, and
   // if light is given what arrives from each of the lights, T_i alpha_i L_i
   // over the sphere of directions (less the mean, up to a constant factor).
-  double look_from_targets(size_t rays, uint64_t round, std::vector<double> *light) const;
+  // thin: as in light_report, for directions brighter than what it holds.
+  double look_from_targets(size_t rays, uint64_t round, std::vector<double> *light, double *thin = nullptr) const;
   bool same_everywhere() const {
     return selection_ == selection::power || selection_ == selection::arrival;
   }

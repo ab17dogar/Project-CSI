@@ -1,7 +1,8 @@
 \section{Limitations and Conclusion}\label{sec:conclusion}
 \paragraph*{Limitations.}
-All captures in this study, fused or trained, come from rendered views of synthetic rooms with exact poses. That gives us a ground truth, but real photos would add errors of pose, exposure and motion
-that we have not tested. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
+The captures with a ground truth come from rendered views of synthetic rooms with exact poses. In the real rooms we can measure the noise of a method, but not whether an inserted
+object looks as it would in that room. Selection by arriving light has one table for all points of the objects. That suits objects that are small against the room;
+several tables, or a hierarchy built on what arrives, would suit larger ones. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
 a mean per region could adapt to captures that span bright and dark rooms. We take a light sample at every path vertex, also where it costs
 more than it gains. Efficiency-aware MIS~\cite{Grittmann2022}, which chooses sample counts by estimated cost and variance, could decide that for
 each capture. Our renderer
@@ -12,12 +13,13 @@ learns from its samples where light comes from, while we read it from the captur
 
 \paragraph*{Conclusion.}
 When everything emits, deciding what \emph{not} to sample as a light matters more than
-sampling the rest cleverly, and lights that overlap have to be weighed together. Subtracting the mean radiance and summing
-the light density along each ray are enough to make next event estimation inside a capture pay off. Where lamps, panels or a window light the objects and the capture has the dynamic range to show them,
-its error is \GainWindow{} to \GainLamps{} times lower than that of BSDF sampling in our fused captures, and \TrGainLow{} to \TrGainHigh{} times in the trained ones. With clipped lamps less is left of this, and in one of our fused captures light sampling
+sampling the rest cleverly. Lights that overlap have to be weighed together, and chosen by the light that gets out of the pile. Subtracting the mean radiance, summing
+the light density along each ray, and measuring what arrives at the objects are enough to make next event estimation inside a capture pay off. Where lamps, panels or a window light the objects and the capture has the dynamic range to show them,
+its error is \GainWindow{} to \GainLamps{} times lower than that of BSDF sampling in our fused captures, \TrGainLow{} to \TrGainHigh{} times in those trained from rendered photos, and
+\RealGainLow{} to \RealGainHigh{} times in real rooms. With clipped lamps less is left of this, and in one of our fused captures light sampling
 costs more than it gains.
 The first idea applies to any representation that stores outgoing radiance on every surface, such as
-neural fields, surfels, or baked radiance caches, and the second to any whose primitives overlap.
+neural fields, surfels, or baked radiance caches, and the other two to any whose primitives overlap.
 
 The study also points to a question that better sampling cannot answer. Clipped lamps leave
 objects up to $39\%$ too dark under every lighting model we tried, and nothing in a finished render reveals it.
