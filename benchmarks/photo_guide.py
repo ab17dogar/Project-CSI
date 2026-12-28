@@ -148,7 +148,7 @@ Plan one evening: about an hour to prepare and an hour and a half to take the ph
 <h2>1. What you need</h2>
 <ul class="check">
 <li><b>A camera with manual mode, or a phone</b> with an app that takes exposure series: Open Camera (Android, free), ProCam 8 or ProCamera (iPhone, paid functions). A tripod, even a small one, makes the photos better.</li>
-<li><b>One or two lamps with a closed shade</b>, such as a paper lantern or a glass globe, not dimmed. The bulb itself must not be visible from anywhere.</li>
+<li><b>Two lamps with large closed shades</b>, not dimmed, for example round paper lanterns of 40 cm. The bulb must not be visible from anywhere. Small shades are too bright for the photos.</li>
 <li><b>The marker sheet</b> on page 3, printed at 100%, and one blank sheet of white paper.</li>
 <li><b>Three real objects to compare with</b>: a matte white ball (polystyrene, 6 to 10 cm, from a craft shop), a mirror-like silver Christmas ball of about the same size, and a plain cardboard box of up to 8 cm.</li>
 <li>Tape, and posters or printed pages for bare walls.</li>
@@ -176,8 +176,8 @@ Save RAW and JPEG, about 15 GB in all, or only JPEG, about 2 GB. One <b>series</
 <p><b>Camera:</b> exposure bracketing (AEB or BKT) with 3 frames, 3 stops apart, around photo B. If yours only offers 1.5 or 2 stops, take 5 frames.</p>
 </div>
 <div class="note">
-<p><b>Test before you start.</b> Take one series with the lamp in the picture and look at photo C. If the lamp is still plain white, use a weaker bulb.
-Then take photo C five times in a row. If the lamp gets brighter and darker or shows stripes, the bulb flickers: use another one.</p>
+<p><b>Test before you start.</b> Take one series with a lamp in the picture. If the lamp is plain white in photo C, take all photos 2 or 4 times shorter, or use a larger shade.
+A weaker bulb does not help, because it makes the walls darker too. Then take photo C five times. If the lamp changes or shows stripes, its bulb flickers: use another one.</p>
 </div>
 <div class="foot"><span>Photo guide, 28 December 2026</span><span>1 / 3</span></div>
 """

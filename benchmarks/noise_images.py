@@ -38,7 +38,7 @@ def main():
     args = ap.parse_args()
     renderer = common.find_renderer(args.bin)
     for scene in args.scenes:
-        out = common.RESULTS_DIR / "noise_images" / (scene.stem if scene.stem.startswith("room") else f"{scene.parent.name}_{scene.stem}")
+        out = common.RESULTS_DIR / "noise_images" / (scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}")
         out.mkdir(parents=True, exist_ok=True)
         white = args.white or 2.0 ** -json.loads((scene.parent / "capture.json").read_text())["exposure_stops"]
         with tempfile.TemporaryDirectory() as tmp:

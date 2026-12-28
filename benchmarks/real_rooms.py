@@ -3,6 +3,7 @@
 
     python3 benchmarks/real_rooms.py --data DIR                       # everything
     python3 benchmarks/real_rooms.py classroom --steps photos train --device cpu
+    python3 benchmarks/real_rooms.py mine --steps train noise        # a room of your own, after own_room.py
 
 Three rooms photographed with exposure series, as linear HDR photos with known
 poses, from the data set of EAG-PT (Yang et al., SIGGRAPH 2026, CC BY 4.0):
@@ -15,6 +16,8 @@ https://huggingface.co/datasets/XijieYang/EAG-PT into DIR.
            1 is white in ordinary photos: a tenth of all pixels is brighter
   train    3DGS from HDR photos, from ordinary ones, and plain (train_gaussians.py)
   noise    field_study.py with the three objects of the synthetic rooms on a table
+  pictures the objects in the room, which is relit as in insertion_study.py, and what each method
+           gives after the same time (noise_images.py)
 """
 import argparse
 import json
@@ -76,7 +79,14 @@ def convert(job):
     return P[i[pick]], im[y[pick].astype(int), x[pick].astype(int)]
 
 
+def spot_of(room):
+    """Where the objects stand: in SPOTS, or in capture.json for a room of your own."""
+    return SPOTS[room] if room in SPOTS else json.loads((OUT / f"real_{room}" / "capture.json").read_text())["spot"]
+
+
 def photos(room, args):
+    if room not in ROOMS:
+        sys.exit(f"the photos of {room} come from own_room.py")
     d, out = args.data / ROOMS[room], OUT / f"real_{room}" / "trained" / "photos"
     if (out / "complete-hdr.json").is_file():
         return
@@ -122,6 +132,8 @@ def train(room, args):
 
 def table_height(room):
     """The height of the table at the spot, from the surface points around it."""
+    if room not in SPOTS:
+        return json.loads((OUT / f"real_{room}" / "capture.json").read_text())["table"]
     (x, y, z), unit, _ = SPOTS[room]
     P = np.load(OUT / f"real_{room}" / "trained" / "photos" / "points.npy")
     near = P[(np.hypot(P[:, 0] - x, P[:, 2] - z) < 0.5 / 0.74 * unit) & (np.abs(P[:, 1] - y) < 0.08 * unit)]
@@ -131,7 +143,7 @@ def table_height(room):
 def field_xml(room, name, folder="."):
     """The capture, moved, turned and scaled so that the spot on its table is
     where the table of the synthetic rooms is. Objects and camera stay the same."""
-    (x, _, z), unit, turn = SPOTS[room]
+    (x, _, z), unit, turn = spot_of(room)
     s, a = 0.74 / unit, math.radians(turn)
     at = (-s * (x * math.cos(a) + z * math.sin(a)), 0.75 - s * table_height(room), 0.05 - s * (z * math.cos(a) - x * math.sin(a)))
     return (f'<GaussianField file="{folder}/point_cloud.ply" transfer="{"linear" if kind(name)[1]["linear"] else "srgb"}"><Position x="{at[0]:.5f}" y="{at[1]:.5f}" z="{at[2]:.5f}"/>'
@@ -159,13 +171,40 @@ def noise(room, args):
     (common.RESULTS_DIR / args.name / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
-STEPS = {"photos": photos, "train": train, "noise": noise}
+def pictures(room, args):
+    """Pictures to look at: nobody knows what these rooms look like with the objects."""
+    from capture_rooms import read_pfm
+    from insertion_study import LUM, OURS
+    name, renderer = args.captures[0], common.find_renderer(None)
+    (scene,), out = scenes(room, argparse.Namespace(captures=[name], folder=args.folder)), common.RESULTS_DIR / args.name / room
+    out.mkdir(parents=True, exist_ok=True)
+    pfm = scene.with_name("picture.pfm")
+
+    def render(file, *more):
+        subprocess.run([str(x) for x in (renderer, "--scene", file, "--width", 400, "--no-denoise", "--quiet", "--out", pfm.with_suffix(".png"), "--pfm", pfm, *OURS, *more)], check=True, capture_output=True)
+        return read_pfm(pfm)
+
+    image = render(scene, "--time-budget", 240, "--no-flip")
+    render(scene, "--samples", 1, "--geometry-out", pfm.with_name("picture"))
+    objects = read_pfm(pfm.with_name("picture_depth.pfm"))[..., 0] > 0
+    light = lambda file: np.median([render(file, "--samples", 24, "--seed", 100 + k, "--field-receivers", "--receiver-clear", 0.1) @ LUM for k in range(5)], 0)
+    e1, e0 = light(scene), light(scene.with_name(f"{scene.stem}_empty.xml"))
+    floor = max(0.02 * float(np.median(e0)), 1e-6)
+    relit = np.where(objects[..., None], image, image * ((e1 + floor) / (e0 + floor))[..., None])
+    exposure = 0.24 / float(np.median(image @ LUM))
+    from PIL import Image
+    for label, x in (("objects", image), ("relit", relit)):
+        Image.fromarray((255 * srgb(np.clip(x * exposure, 0, 1)) + 0.5).astype(np.uint8)).save(out / f"{label}.png", optimize=True)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("noise_images.py")), str(scene), "--white", "1", "--ref-time", "240"], check=True)
+
+
+STEPS = {"photos": photos, "train": train, "noise": noise, "pictures": pictures}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rooms", nargs="*", default=list(ROOMS))
-    ap.add_argument("--steps", nargs="+", choices=list(STEPS), default=list(STEPS))
+    ap.add_argument("--steps", nargs="+", choices=list(STEPS), default=["photos", "train", "noise"])
     ap.add_argument("--data", type=Path, default=OUT / "eagpt_data")
     ap.add_argument("--captures", nargs="+", default=["complete-hdr", "complete", "complete-plain"])
     ap.add_argument("--iterations", type=int, default=15000)
