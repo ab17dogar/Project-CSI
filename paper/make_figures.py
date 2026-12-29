@@ -667,7 +667,7 @@ def study_numbers():
                 "RealTermsArrivalLow": f"{min(d['terms_arrival'] for d in lights):.0f}", "RealTermsArrivalHigh": f"{max(d['terms_arrival'] for d in lights):.0f}"}
         if all("terms_ours" in d for d in lights):
             out |= {"RealTermsLow": f"{min(d['terms_ours'] for d in lights):.0f}", "RealTermsHigh": f"{max(d['terms_ours'] for d in lights):.0f}"}
-        if terms := [v["terms_ours"] for group in (lights, trained_lights().values(), lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
+        if terms := [v["terms_ours"] for group in (lights, [v for (_, c), v in trained_lights().items() if c == "complete-hdr"], [v for s, v in lights_of("rooms_mixture").items() if s.endswith("/hdr")], lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
             out |= {"TermsLow": f"{min(terms):.0f}", "TermsHigh": f"{max(terms):.0f}"}
     out["CapturesGainHigh"] = times(max([1 / compare(seed_errors(), (s,), ours, "bsdf")[0] for s in hdr] + [1 / compare(trained, s, ours, "bsdf")[0] for s in trained_scenes] + [1 / compare(real, s, ours, "bsdf")[0] for s in dict.fromkeys(k[:2] for k in real)]))
     out |= {"CapturesWon": sum(w for _, w in won), "CapturesAll": len(won), "CapturesHdr": WORDS[sum(h for h, _ in won)], "CapturesHdrWon": WORDS[sum(w for h, w in won if h)],

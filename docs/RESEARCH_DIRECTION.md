@@ -15,7 +15,7 @@ where its lamps are*.
 | | October | Now |
 |---|---|---|
 | Paper 1 | physically based two-way insertion | **"Everything Emits": which Gaussians to light-sample** (C1). Insertion is the application, C4's error attribution the evaluation |
-| C1 core | light hierarchy with SH bounds | **compensated coverage, one MIS weight per ray, and directions drawn from a mixture that is fitted to the arriving light and weighed at every point**. The October hierarchy alone loses to plain BSDF sampling in evenly lit rooms, and with ray weights it never beats compensated selection by power |
+| C1 core | light hierarchy with SH bounds | **compensated coverage, one MIS weight per ray, and directions drawn from a mixture that is fitted to the arriving light and weighed at every point**. Mixtures in space are known from path guiding ([notes](LITERATURE_REVIEW.md#guiding-by-the-place-that-light-comes-from-29-december-2026)); new is that one takes the place of the lights of a capture. The October hierarchy alone loses to plain BSDF sampling in evenly lit rooms, and with ray weights it never beats compensated selection by power |
 | C2 / C3 | contributions | implemented as a ratio (`--field-receivers`), used, not claimed |
 | Paper 2 | - | **"What the Walls Know"**, light-aware capture: what light a capture is missing, how wrong an inserted object can look, and which photo or exposure to take next ([LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md)) |
 
@@ -27,7 +27,7 @@ where its lamps are*.
 | 5b | Relighting the capture by the received-light ratio (C2, C3) | **done** for diffuse receivers |
 | 5c | Rooms as synthetic captures; equal-time study with confidence intervals; error attribution; clipped input | **done** |
 | 5d | One MIS weight per ray (`--field-mis ray`), because Gaussians overlap; test with overlapping lamps (`overlap_study.py`) | **done** |
-| 5e | Three real rooms from published HDR photos showed that emitted power misleads (`--field-sampler arrival`), and overlapping lamps that samples of their own Gaussians miss the rim. Now directions come from a mixture of about 512 Gaussians fitted to where the light at the objects comes from (`--field-sampler mixture`), and since 29 December all of them are weighed anew at every point, by distance and angle. New baselines: maps of the light at the objects (path guiding) and resampling (ReSTIR) | code, tests and first timings **done**; all studies of paper 1 are being repeated with it |
+| 5e | Three real rooms from published HDR photos showed that emitted power misleads (`--field-sampler arrival`), and overlapping lamps that samples of their own Gaussians miss the rim. Now directions come from a mixture of about 512 Gaussians fitted to where the light at the objects comes from (`--field-sampler mixture`), and since 29 December all of them are weighed anew at every point, by distance and angle. New baselines: maps of the light at the objects (path guiding) and resampling (ReSTIR) | code and tests **done**. In the three real rooms (HDR photos) its error is 23, 7.7 and 16 times lower than that of BSDF sampling; with ordinary photos of the same rooms, whose lamps are clipped, nothing is gained. The other studies of paper 1 are being repeated with it |
 | 6 | The same study on trained 3DGS captures, HDR and LDR: **the go / no-go decision** | **done: go.** With one weight per Gaussian light sampling gained little in trained captures, which led to stage 5d. With one weight per ray it beats BSDF sampling in all twelve captures of four rooms, by 8.5 to 18 times with HDR photos of lamps, panels and window ([CAPTURES.md](CAPTURES.md#decision-for-paper-1)) |
 | 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | **done** ([notes](LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)); search again right before submission |
 | 8 | Paper 1: `paper/`, complete draft with trained captures. Open: a real room, the layout of Eurographics ([list](../paper/README.md#before-submission), [venues](#eurographics-and-egsr-2027)) | in progress |
@@ -45,7 +45,7 @@ has published, and sends extended versions of conference papers to CGF instead. 
 | Where | [Eurographics](https://eg2027.isti.cnr.it/call-for-posters/), Lucca, 10-14 May | [EGSR](https://egsr2027.usi.ch/), Lugano, 5-7 July | [Eurographics](https://eg2027.isti.cnr.it/call-for-short-papers/), Lucca, 10-14 May |
 | Deadline | 27 February, 23:59 UTC | not announced; [in 2026](https://egsr2026.inria.fr/call-for-papers/) abstract 8 April, paper 15 April | 22 January, 23:59 UTC |
 | Answer, final version | 15 March, 31 March | in 2026: 25 May, 10 June | 26 March, 19 April |
-| Length | 2 pages with references, then a poster in A0 | as long as needed, up to 12 pages | 4 pages |
+| Length | 2 pages with references, then a poster in A0 | no fixed limit, but over 12 pages is an "exceptional case" | 4 pages |
 | Published in | EG digital library | CGF or EG digital library, as the reviewers decide | EG digital library |
 | Reuse | "can later be reused by the original authors for a more extensive publication (e.g., a full paper)" | - | an extended version goes to CGF, not to EGSR |
 | Generative AI | "can utilize generative AI tools for preparing their submissions" | in 2026: "grammar corrections and other similar tasks" | "grammar corrections" |
