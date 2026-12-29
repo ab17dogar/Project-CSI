@@ -1,0 +1,157 @@
+{
+  "scenes": [
+    "/trinity/home/po2498/abubakar/Project-CSI/captures/real_conference/trained/complete/real_conference_complete.xml",
+    "/trinity/home/po2498/abubakar/Project-CSI/captures/real_conference/trained/complete-plain/real_conference_complete-plain.xml"
+  ],
+  "time": 10.0,
+  "seeds": 10,
+  "ref_time": 600.0,
+  "extra": "--threads 4",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "bsdf_sto": [
+      "--integrator",
+      "bsdf",
+      "--field-eval",
+      "stochastic"
+    ],
+    "mis_power": [],
+    "mis_power_M16": [
+      "--field-candidates",
+      16
+    ],
+    "mis_tree": [
+      "--field-sampler",
+      "tree"
+    ],
+    "emitters": [
+      "--field-nee-threshold",
+      "WHITE"
+    ],
+    "emitters_M16": [
+      "--field-nee-threshold",
+      "WHITE",
+      "--field-candidates",
+      16
+    ],
+    "comp_power": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost"
+    ],
+    "comp_power_M16": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-candidates",
+      16
+    ],
+    "comp_tree": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree"
+    ],
+    "mis_power_ray": [
+      "--field-mis",
+      "ray"
+    ],
+    "mis_tree_ray": [
+      "--field-sampler",
+      "tree",
+      "--field-mis",
+      "ray"
+    ],
+    "emitters_ray": [
+      "--field-nee-threshold",
+      "WHITE",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_power_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_tree_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-sampler",
+      "tree",
+      "--field-mis",
+      "ray"
+    ],
+    "comp_arrival_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-sampler",
+      "arrival"
+    ],
+    "mixture": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture"
+    ],
+    "mixture_sto": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-eval",
+      "stochastic"
+    ],
+    "mixture_hybrid": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-eval",
+      "hybrid"
+    ],
+    "map_ray": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      64
+    ],
+    "maps_ray": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "map",
+      "--field-aim-rays",
+      524288,
+      "--field-map-texel-rays",
+      64,
+      "--field-map-cells",
+      2
+    ]
+  },
+  "machine": {
+    "cpu": "QEMU Virtual CPU version 2.5+",
+    "logical_cores": 64,
+    "system": "Linux-5.14.0-741.28.1.el9_9.x86_64-x86_64-with-glibc2.34"
+  },
+  "renderer_commit": "ceb1d29"
+}

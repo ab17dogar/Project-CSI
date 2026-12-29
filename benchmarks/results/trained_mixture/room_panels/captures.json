@@ -1,0 +1,83 @@
+{
+  "complete-hdr": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 201519,
+    "psnr_held_out": 26.191914395718186,
+    "psnr_trained": 26.551635297231762,
+    "light_ratio": 0.9630551119645436,
+    "opacity": 0.9991463383038839,
+    "rays": true,
+    "linear": true,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 243,
+    "device": "cuda",
+    "gpu": "NVIDIA H200 NVL MIG 1g.35gb",
+    "gpu_memory_gb": 0.34,
+    "traced": {
+      "mean": 0.9481105715199901,
+      "median": 0.9583306641841208,
+      "error": 0.06755789660444214,
+      "bright": 1.0021529043971098,
+      "opacity": 0.9995232502834536,
+      "off_median_m": 0.020298060552849554,
+      "off_90_m": 0.05313836233837911
+    }
+  },
+  "complete": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 124242,
+    "psnr_held_out": 30.124390623992564,
+    "psnr_trained": 30.47995284930765,
+    "light_ratio": 0.9652136246363322,
+    "opacity": 0.9991089602311453,
+    "rays": true,
+    "linear": false,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 219,
+    "device": "cuda",
+    "gpu": "NVIDIA H200 NVL MIG 1g.35gb",
+    "gpu_memory_gb": 0.28,
+    "traced": {
+      "mean": 0.9580903899420596,
+      "median": 0.96306608801289,
+      "error": 0.06615483379043711,
+      "bright": 1.0039878384776082,
+      "opacity": 0.9994135321395007,
+      "off_median_m": 0.020079312443228893,
+      "off_90_m": 0.052474157970694095
+    }
+  },
+  "complete-plain": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 112731,
+    "psnr_held_out": 30.0767378169803,
+    "psnr_trained": 30.471808946324842,
+    "light_ratio": 0.9704511165618896,
+    "opacity": 0.9948770960172018,
+    "rays": false,
+    "linear": false,
+    "resets": true,
+    "depth_samples": 0,
+    "seconds": 185,
+    "device": "cuda",
+    "gpu": "NVIDIA H200 NVL MIG 1g.35gb",
+    "gpu_memory_gb": 0.25,
+    "traced": {
+      "mean": 0.9640584122081507,
+      "median": 0.9685697591441297,
+      "error": 0.06530573603941597,
+      "bright": 1.0056764667904352,
+      "opacity": 0.9931049948364122,
+      "off_median_m": 0.03958684608338321,
+      "off_90_m": 0.11233561915141373
+    }
+  }
+}

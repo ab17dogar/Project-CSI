@@ -1,0 +1,44 @@
+{
+  "complete-hdr": {
+    "per_ray": 712.568,
+    "lit": 4736,
+    "gaussians": 112696,
+    "hidden": 0.988924,
+    "thin": 0.00830872,
+    "terms": 738.876,
+    "hidden_arrival": 0.809839,
+    "thin_arrival": 0.000307334,
+    "terms_arrival": 556.189,
+    "thin_ours": 0,
+    "terms_ours": 41.7821,
+    "aim_seconds": 0.83321
+  },
+  "complete": {
+    "per_ray": 37.235,
+    "lit": 25829,
+    "gaussians": 106240,
+    "hidden": 0.822943,
+    "thin": 0,
+    "terms": 38.7949,
+    "hidden_arrival": 0.633075,
+    "thin_arrival": 0,
+    "terms_arrival": 33.8027,
+    "thin_ours": 0,
+    "terms_ours": 10.1279,
+    "aim_seconds": 0.36834
+  },
+  "complete-plain": {
+    "per_ray": 38.612,
+    "lit": 27771,
+    "gaussians": 102304,
+    "hidden": 0.842897,
+    "thin": 0,
+    "terms": 38.8496,
+    "hidden_arrival": 0.670837,
+    "thin_arrival": 0,
+    "terms_arrival": 36.3127,
+    "thin_ours": 0,
+    "terms_ours": 9.30603,
+    "aim_seconds": 0.380094
+  }
+}

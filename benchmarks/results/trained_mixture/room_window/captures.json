@@ -1,0 +1,83 @@
+{
+  "complete-hdr": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 165766,
+    "psnr_held_out": 30.912235302222236,
+    "psnr_trained": 31.41226834494741,
+    "light_ratio": 0.9887501140435536,
+    "opacity": 0.9992159982522328,
+    "rays": true,
+    "linear": true,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 240,
+    "device": "cuda",
+    "gpu": "NVIDIA H200 NVL MIG 1g.35gb",
+    "gpu_memory_gb": 0.3,
+    "traced": {
+      "mean": 0.98233705711771,
+      "median": 0.9828533177290755,
+      "error": 0.03154319566259225,
+      "bright": 0.9997828253083112,
+      "opacity": 0.9995820212225922,
+      "off_median_m": 0.02004150817546737,
+      "off_90_m": 0.05289868849901211
+    }
+  },
+  "complete": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 132874,
+    "psnr_held_out": 32.69682349288446,
+    "psnr_trained": 33.2448805772147,
+    "light_ratio": 0.9906477173169453,
+    "opacity": 0.9990457991758982,
+    "rays": true,
+    "linear": false,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 225,
+    "device": "cuda",
+    "gpu": "NVIDIA H200 NVL MIG 1g.35gb",
+    "gpu_memory_gb": 0.26,
+    "traced": {
+      "mean": 0.9870823280674844,
+      "median": 0.9858414928486526,
+      "error": 0.03181626575920138,
+      "bright": 1.0021832139240248,
+      "opacity": 0.9993958280677648,
+      "off_median_m": 0.01966435484397909,
+      "off_90_m": 0.05041841502585996
+    }
+  },
+  "complete-plain": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 123921,
+    "psnr_held_out": 32.5979536435105,
+    "psnr_trained": 33.23592898036413,
+    "light_ratio": 0.9971742331981659,
+    "opacity": 0.9958287000656127,
+    "rays": false,
+    "linear": false,
+    "resets": true,
+    "depth_samples": 0,
+    "seconds": 189,
+    "device": "cuda",
+    "gpu": "NVIDIA H200 NVL MIG 1g.35gb",
+    "gpu_memory_gb": 0.25,
+    "traced": {
+      "mean": 0.9907784767138335,
+      "median": 0.9889306825689289,
+      "error": 0.03252679274883575,
+      "bright": 1.0018614443955742,
+      "opacity": 0.994301679180437,
+      "off_median_m": 0.03556138305023375,
+      "off_90_m": 0.10915296873796194
+    }
+  }
+}

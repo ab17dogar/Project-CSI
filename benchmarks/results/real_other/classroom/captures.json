@@ -1,0 +1,23 @@
+{
+  "complete": {
+    "photos": 243,
+    "held_out": 35,
+    "gaussians": 362081,
+    "psnr_held_out": 31.630318939179663,
+    "light_ratio": 1.0210541708128793,
+    "light": 1.018516371860429,
+    "error": 0.06097700599693327,
+    "brightest": 1.0
+  },
+  "complete-plain": {
+    "photos": 243,
+    "held_out": 35,
+    "gaussians": 356796,
+    "psnr_held_out": 31.493632581376012,
+    "light_ratio": 1.0348842416490827,
+    "light": 1.0219465708275004,
+    "error": 0.0659928383553334,
+    "brightest": 1.0
+  },
+  "brightest": 1.0
+}
