@@ -302,7 +302,7 @@ def fig_noise():
             axes[i][j].set_axis_off()
             if i == 0:
                 axes[i][j].set_title(label, fontsize=7, loc="left", pad=3)
-            text = f"{errors[m]:.2g}" if m in errors else ROOMS["_".join(d.name.split("_")[:2])] + (", trained" if "complete" in d.name else "")
+            text = f"{errors[m]:#.2g}" if m in errors else ROOMS["_".join(d.name.split("_")[:2])] + (", trained" if "complete" in d.name else "")
             axes[i][j].text(0.98, 0.04, text, transform=axes[i][j].transAxes, ha="right", fontsize=6.5, color="white",
                             bbox=dict(facecolor="black", alpha=0.55, lw=0, pad=1.2))
     fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(folders) + 0.16), wspace=0.02, hspace=0.03)
@@ -346,7 +346,7 @@ def fig_real():
         d, left = folder(room), i * (2 * w + gap + between)
         errors = json.loads((d / "errors.json").read_text())
         cells = [(RESULTS / "real_mixture" / room / "photo.png", "photograph", 0, 0), (RESULTS / "real_mixture" / room / "relit.png", "capture with objects", 0, 1)]
-        cells += [(d / f"{m}.png", f"{label} {errors[m]:.2g}", 1 + k // 2, k % 2) for k, (m, label) in enumerate(noise.items())]
+        cells += [(d / f"{m}.png", f"{label} {errors[m]:#.2g}", 1 + k // 2, k % 2) for k, (m, label) in enumerate(noise.items())]
         for path, text, row, col in cells:
             h = high if row == 0 else low
             top = title + (high + gap + (row - 1) * (low + gap) if row else 0)
