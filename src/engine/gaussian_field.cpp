@@ -456,8 +456,8 @@ void gaussian_field::set_mixture_size(size_t n) {
     build_lights();
 }
 
-void gaussian_field::set_mixture_weighing(bool on) {
-  weigh_mixture_ = on;
+void gaussian_field::set_mixture_weighing(weighing w) {
+  mixture_weighing_ = w;
   if (selection_ == selection::mixture)
     build_lights();
 }
@@ -792,10 +792,11 @@ void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
   }
   mixture->build();
   mixture->select_.build(share);
-  if (weigh_mixture_) {
+  if (mixture_weighing_ != weighing::none) {
     static std::atomic<uint64_t> count{0};
     auto &s = mixture->scales_;
     s.id = ++count;
+    s.distance = mixture_weighing_ == weighing::both;
     std::vector<point3> from;
     for (const point3 &x : targets_)
       from.push_back(point_to_local(x));
@@ -811,7 +812,7 @@ void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
       s.z[k] = g.mean[2];
       s.spread[k] = static_cast<float>(spread[k]);
       s.margin[k] = static_cast<float>(std::sqrt(0.5 * spread[k])); // for one as flat as a disc, its standard deviation
-      s.strength[k] = static_cast<float>(share[k] / all / near);
+      s.strength[k] = static_cast<float>(share[k] / all / (s.distance ? near : 1.0));
     }
   }
   mixture_ = mixture;
@@ -854,10 +855,15 @@ const gaussian_field::weights &gaussian_field::weigh(const point3 &x, const vec3
       t.before[k + 1] = t.before[k] + static_cast<double>(sum);
     }
   };
-  if (nx == 0.0f && ny == 0.0f && nz == 0.0f)
+  const bool faces = nx != 0.0f || ny != 0.0f || nz != 0.0f;
+  if (faces && scales_.distance)
+    fill([&](size_t i, float a, float b, float c, float r) { return std::max(0.0f, nx * a + ny * b + nz * c + M[i]) * r * r * r; });
+  else if (faces)
+    fill([&](size_t i, float a, float b, float c, float r) { return std::max(0.0f, nx * a + ny * b + nz * c + M[i]) * r; });
+  else if (scales_.distance)
     fill([](size_t, float, float, float, float r) { return r * r; });
   else
-    fill([&](size_t i, float a, float b, float c, float r) { return std::max(0.0f, nx * a + ny * b + nz * c + M[i]) * r * r * r; });
+    fill([](size_t, float, float, float, float) { return 1.0f; });
   return t;
 }
 

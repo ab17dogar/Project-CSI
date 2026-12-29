@@ -293,10 +293,11 @@ public:
   // About how many Gaussians the mixture of selection::mixture gets.
   void set_mixture_size(size_t n);
   size_t mixture_size() const { return mixture_ ? mixture_->size() : 0; }
-  // Whether each of them is weighed anew at every point to be lit, by its
-  // distance from there and the cosine at the receiver (the default), or has
-  // the same share of the light samples everywhere.
-  void set_mixture_weighing(bool on);
+  // How each of them is weighed anew at every point to be lit: not at all, so
+  // that it has the same share of the light samples everywhere, by the cosine
+  // at the receiver, or also by its distance from there (the default).
+  enum class weighing { none, cosine, both };
+  void set_mixture_weighing(weighing w);
   // Writes it as a table: share of the light samples, mean and covariance of each Gaussian in world space.
   bool write_mixture(const std::string &path) const;
   // The maps of selection::map, each for the part of an object that is in its
@@ -480,12 +481,14 @@ private:
   int guide_side_ = 0;
   std::shared_ptr<gaussian_field> mixture_; // selection::mixture: white Gaussians, picked with their share of the light
   size_t mixture_size_ = 512;
-  bool weigh_mixture_ = true;
+  weighing mixture_weighing_ = weighing::both;
   // For weigh(), of each Gaussian of a mixture: its mean, the trace of its covariance (spread), how far it reaches below a
   // horizon through its mean (margin), and its light at the targets over what a source of strength 1 would send there
-  // (strength). In arrays of their own, filled up to whole blocks. id: 0 if they are not weighed.
+  // (strength; just its light if the distance does not count). In arrays of their own, filled up to whole blocks. id: 0 if
+  // they are not weighed.
   struct {
     uint64_t id = 0;
+    bool distance = true;
     std::vector<float> x, y, z, spread, margin, strength;
   } scales_;
   std::vector<double> g_power_;    // per Gaussian, local units

@@ -148,7 +148,7 @@ int main(int argc, char **argv) {
   bool fieldReceivers = false, fieldReport = false;
   int fieldCandidates = 1;
   int fieldMixture = 0;
-  bool fieldMixtureWeigh = true;
+  gaussian_field::weighing fieldMixtureWeigh = gaussian_field::weighing::both;
   std::string fieldMixtureOut;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
@@ -250,7 +250,8 @@ int main(int argc, char **argv) {
     } else if (a == "--field-mixture-out" && i + 1 < argc) {
       fieldMixtureOut = argv[++i];
     } else if (a == "--field-mixture-weigh" && i + 1 < argc) {
-      fieldMixtureWeigh = atoi(argv[++i]) != 0;
+      const std::string by = argv[++i];
+      fieldMixtureWeigh = by == "0" ? gaussian_field::weighing::none : by == "cosine" ? gaussian_field::weighing::cosine : gaussian_field::weighing::both;
     } else if (a == "--field-mixture" && i + 1 < argc) {
       fieldMixture = std::max(1, atoi(argv[++i]));
     } else if (a == "--field-report") {
@@ -360,7 +361,8 @@ int main(int argc, char **argv) {
           << "                     points --field-aim-at X,Y,Z), mixture (directions\n"
           << "                     from about --field-mixture N Gaussians fitted to\n"
           << "                     where that light comes from, weighed at every point\n"
-          << "                     unless --field-mixture-weigh 0; with\n"
+          << "                     by angle and distance; --field-mixture-weigh 0:\n"
+          << "                     the same everywhere, cosine: by angle only; with\n"
           << "                     --field-mixture-out F as a table), map (directions\n"
           << "                     from a map of that light per object, or per\n"
           << "                     1/C^3 of its box: --field-map-cells C, with\n"

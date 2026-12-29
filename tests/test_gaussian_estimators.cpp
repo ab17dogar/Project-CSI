@@ -229,7 +229,8 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
   const vec3 n(0, 1, 0);
   const int nt = 45, np = 90, sub = 10, samples = 400000;
   f->set_targets({point3(0, 0.1, 0), point3(0.2, 0.3, 0)}); // for arrival and mixture only
-  for (const auto &[s, weighed] : {std::pair<sel, bool>{sel::power, false}, {sel::arrival, false}, {sel::mixture, false}, {sel::mixture, true}, {sel::tree, false}, {sel::map, false}})
+  using weighing = gaussian_field::weighing;
+  for (const auto &[s, weighed] : {std::pair<sel, weighing>{sel::power, weighing::none}, {sel::arrival, weighing::none}, {sel::mixture, weighing::none}, {sel::mixture, weighing::cosine}, {sel::mixture, weighing::both}, {sel::tree, weighing::none}, {sel::map, weighing::none}})
     for (double kappa : {0.0, 1.0}) {
       f->set_mixture_weighing(weighed);
       f->set_selection(s);
@@ -522,7 +523,8 @@ TEST(field_mixture_of_any_size_is_unbiased) {
   f->set_targets(square);
   const point3 x(0, 0, 0);
   const vec3 up(0, 1, 0);
-  for (const auto &[compensation, weighed] : {std::pair<double, bool>{0.0, false}, {1.0, false}, {1.0, true}}) {
+  using weighing = gaussian_field::weighing;
+  for (const auto &[compensation, weighed] : {std::pair<double, weighing>{0.0, weighing::none}, {1.0, weighing::none}, {1.0, weighing::cosine}, {1.0, weighing::both}}) {
     f->set_light_coverage(compensation, 0);
     f->set_mixture_weighing(weighed);
     for (size_t size : {size_t(1), size_t(10), size_t(500)}) {
@@ -548,7 +550,7 @@ TEST(field_mixture_of_any_size_is_unbiased) {
           const th::estimate m = th::estimate_radiance(*w, kDown, ps, 100000);
           for (int c = 0; c < 3; ++c)
             CHECK_NEAR(m.mean[c], bsdf.mean[c], 4.5 * std::hypot(m.std_error[c], bsdf.std_error[c]),
-                       size << " Gaussians, compensation " << compensation << (weighed ? ", weighed at every point" : "") << " [" << th::strategy_name(st) << "]");
+                       size << " Gaussians, compensation " << compensation << ", weighed by " << (weighed == weighing::none ? "nothing" : weighed == weighing::cosine ? "the cosine" : "both") << " [" << th::strategy_name(st) << "]");
         }
       f->set_evaluation(eval::exact);
     }
@@ -572,7 +574,10 @@ TEST(field_mixture_of_any_size_is_unbiased) {
   CHECK(below > middle + 0.15, "more to the lamp above: " << below << " against " << middle);
   CHECK(turned > middle + 0.3, "more to the lamp that the surface faces: " << turned << " against " << middle);
   CHECK(f->direction_pdf(x, unit_vector(lamp_a), up) > 0.0 && f->direction_pdf(x, unit_vector(lamp_a), -up) == 0.0, "none from behind the surface");
-  f->set_mixture_weighing(false);
+  f->set_mixture_weighing(weighing::cosine);
+  const double angle = share_of(point3(0.7, 0, 0), up);
+  CHECK(angle > middle + 0.04 && angle < below - 0.08, "by the cosine alone, less to the near lamp than with the distance: " << angle << " between " << middle << " and " << below);
+  f->set_mixture_weighing(weighing::none);
   CHECK_NEAR(share_of(point3(0.7, 0, 0), up), share_of(x, up), 0.03, "the same everywhere if not weighed");
   // Written out in world space, the mixture has the same density: that of a direction from x is the integral over the points
   // on its ray, here by quadrature.

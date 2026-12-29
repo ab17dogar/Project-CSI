@@ -69,6 +69,7 @@ METHODS |= {"comp_arrival": METHODS["comp_power"] + ["--field-sampler", "arrival
 # point by distance and angle. One weight per ray. mixture_even: every one of them counts the same everywhere
 MIXTURE = ["--field-compensation", 1, "--field-sampler", "mixture"]
 METHODS |= {"mixture": MIXTURE, "mixture_even": MIXTURE + ["--field-mixture-weigh", 0], "mixture_sto": MIXTURE + STO, "mixture_hybrid": MIXTURE + ["--field-eval", "hybrid"]}
+METHODS["mixture_cosine"] = MIXTURE + ["--field-mixture-weigh", "cosine"]  # by the angle alone, not by the distance
 for n in (64, 128, 256, 1024, 2048):  # Gaussians in the mixture (default 512)
     METHODS[f"mixture_{n}"] = MIXTURE + ["--field-mixture", n]
 for n in (12, 14, 18):  # rays that look for the light (default 2^16)
