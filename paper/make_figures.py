@@ -674,7 +674,8 @@ def study_numbers():
         out |= {"LitLow": f"{100 * min(v['lit'] / v['gaussians'] for v in some):.0f}", "LitHigh": f"{100 * max(v['lit'] / v['gaussians'] for v in some):.0f}"}
         if terms := [v["terms_ours"] for group in (lights, [v for (_, c), v in trained_lights().items() if c == "complete-hdr"], [v for s, v in lights_of("rooms_mixture").items() if s.endswith("/hdr")], lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
             out |= {"TermsLow": f"{min(terms):.0f}", "TermsHigh": f"{max(terms):.0f}"}
-    out["CapturesGainHigh"] = times(max([1 / compare(seed_errors(), (s,), ours, "bsdf")[0] for s in hdr] + [1 / compare(trained, s, ours, "bsdf")[0] for s in trained_scenes] + [1 / compare(real, s, ours, "bsdf")[0] for s in dict.fromkeys(k[:2] for k in real)]))
+    everywhere = lambda m: [compare(runs, s, m, "bsdf")[0] for runs in (seed_errors(), trained, real) for s in dict.fromkeys(k[:-1] for k in runs)]
+    out |= {"CapturesGainHigh": times(1 / min(everywhere(ours))), "CapturesTreeMax": f"{max(everywhere('mis_tree')):.1f}"}
     out |= {"CapturesWon": sum(w for _, w in won), "CapturesAll": len(won), "CapturesHdr": WORDS[sum(h for h, _ in won)], "CapturesHdrWon": WORDS[sum(w for h, w in won if h)],
             "CapturesOrdinary": WORDS[sum(not h for h, _ in won)], "CapturesOrdinaryWon": WORDS[sum(w for h, w in won if not h)]}
 

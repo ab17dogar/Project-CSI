@@ -1,5 +1,5 @@
 \section{Introduction}\label{sec:intro}
-Radiance fields captured from photographs can light synthetic objects. A path
+Radiance fields captured from photographs can light synthetic objects (Fig.~\ref{fig:real}). A path
 tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023}
 can let the capture itself be the light: near-field, view-dependent and
 self-occluding, with no environment map in between. How rays should \emph{find} that
@@ -35,7 +35,7 @@ The third question is where light samples should go. The Gaussians of a trained 
 gets out, and in captures of real rooms the piles are uneven. Where hundreds overlap, a lamp also shines evenly out to where points drawn from them hardly ever get. But
 once a light sample is only a direction, it need not be drawn from a light. Path guiding draws directions from Gaussians in space that are fitted to where light has been found~\cite{Lelyakin2025}, and such a mixture can take the place of the lights. We send $2^{16}$ rays from the objects before the rendering starts and fit
 one of about $512$ Gaussians to the points that the light comes from. How many Gaussians a lamp consists of then no longer matters, and the mixture is small enough to weigh all of its Gaussians anew at every point, by distance and angle. In captures of real rooms this step alone divides the
-error by \MixtureRealGainLow{} to \MixtureRealGainHigh{} (Fig.~\ref{fig:real}).
+error by \MixtureRealGainLow{} to \MixtureRealGainHigh{} (Table~\ref{tab:real}).
 
 Our contributions are:
 \begin{itemize}\itemsep0pt
