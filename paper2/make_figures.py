@@ -427,13 +427,12 @@ def trained_numbers(rows, info, prefix="Tr"):
 
 def real_rooms(rows):
     """Table and macros for Sec. Real photographs, from the rows of real_light.py: a few real photos of a place, and the capture of all photos as the truth."""
-    few, everything = [r for r in rows if r["photos"] != "all"], pick(rows, photos="all")
     pct, out, body = lambda v: f"{100 * v:.0f}", {}, []
     for n, count in ((4, "Four"), (12, "Twelve")):
         for kind, label in (("hdr", "full range"), ("clip", "ordinary")):
             cells = [rf"${n}$ photos, {label}"]
             for room in (*REAL, None):
-                q = [r for r in pick(few, photos=n, kind=kind) if room in (None, r["room"])]
+                q = [r for r in pick(rows, photos=n, kind=kind) if room in (None, r["room"])]
                 a, b = pick(q, paper=0), pick(q, paper=1)
                 if not q:
                     cells += [""] * 5
@@ -447,10 +446,11 @@ def real_rooms(rows):
     names = [*REAL.values(), "Mean"]
     write_table("real", "".join(rf"& \multicolumn{{5}}{{c}}{{{x}}} " for x in names) + r"\\ " + "".join(rf"\cmidrule(lr){{{2 + 5 * k}-{6 + 5 * k}}}" for k in range(len(names))) + "\n" +
                 "& \\multicolumn{2}{c}{error (\\%)} & \\multicolumn{2}{c}{range} & " * len(names) + r"\\" + "\n" + ("& capt. & est. & -- & paper & holds " * len(names)).rstrip(), body, "l" + "rrrrr" * len(names))
-    out["RealHolds"], out["RealAll"] = coverage(few)
-    out |= {"RealPlaces": len({(r["room"], r["place"]) for r in few}), "RealOwnLow": pct(min(col(few, "accuracy"))), "RealOwnHigh": pct(max(col(few, "accuracy")))}
-    if everything:
-        out |= {"RealWhole": pct(off(everything, "known")), "RealWholeWorst": pct(np.abs(col(everything, "known") - 1).max()), "RealLost": f"{100 * max(col(rows, 'lost')):.1f}"}
+    out["RealHolds"], out["RealAll"] = coverage(rows)
+    out |= {"RealPlaces": len({(r["room"], r["place"]) for r in rows}), "RealOwnLow": pct(min(col(rows, "accuracy"))), "RealOwnHigh": pct(max(col(rows, "accuracy")))}
+    # The truth: does it send the photos' light back to their cameras, does it agree with the trained captures, and does the object see holes in it?
+    sent = [json.loads(f.read_text())["light"] for f in sorted((RESULTS / "light_real").glob("*.json"))]
+    out |= {"RealSentLow": f"{min(sent):.2f}", "RealSentHigh": f"{max(sent):.2f}", "RealTrained": pct(off(rows, "trained")), "RealLost": f"{100 * max(col(rows, 'lost')):.1f}"}
     with open(HERE / "numbers.tex", "a") as f:
         f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
