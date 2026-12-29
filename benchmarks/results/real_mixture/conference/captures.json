@@ -1,0 +1,13 @@
+{
+  "complete-hdr": {
+    "photos": 166,
+    "held_out": 24,
+    "gaussians": 199051,
+    "psnr_held_out": 31.467975099876426,
+    "light_ratio": 0.9968227545420328,
+    "light": 0.9808310885663616,
+    "error": 0.054751499976225124,
+    "brightest": 262.0
+  },
+  "brightest": 262.0
+}
