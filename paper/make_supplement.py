@@ -146,6 +146,8 @@ def capture(s):
         return rf"\emph{{Lamps}}, each of {n[1]} overlapping Gaussians"
     room = next((v for k, v in {**ROOMS, **{f"real_{k}": v for k, v in m.REAL.items()}, **m.REAL}.items() if k in s), s.replace("_", " "))
     kind = next((KINDS[k] for k in sorted(KINDS, key=len, reverse=True) if k in s), "clipped capture" if s.endswith("/ldr") else "HDR capture")
+    if s.endswith("/near"):  # near_study.py
+        kind += ", the objects right beside " + ("a lamp" if "lamps" in s else "it")
     return rf"\emph{{{room}}}, {kind}"
 
 

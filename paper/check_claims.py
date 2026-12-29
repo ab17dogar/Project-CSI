@@ -216,6 +216,17 @@ v = {s: {a: m.compare(places, (s,), OURS, a) for a in {k[1] for k in places} - {
 claim("twelve other places: no method has a lower error than ours at any", len(spots) == 12 and all(x[0] < 1 for w in v.values() for x in w.values()), {s: max((round(x[0], 2), a) for a, x in w.items()) for s, w in v.items()})
 reach = m.errors_in_parts("reach")
 claim("reach: five captures", len({k[0] for k in reach}) == 5, sorted({k[0] for k in reach}))
+mean = {k: np.mean(list(v.values())) for k, v in reach.items()}
+beside = {d: [e / mean[s, OURS] for (s, a), e in mean.items() if a.startswith(f"aim_{d:g}_")] for d in (0.25, 0.5, 1, 1.5)}
+gmeans = {d: round(float(np.exp(np.mean(np.log(v)))), 3) for d, v in beside.items()}
+claim("reach: up to half a metre the error changes by a few percent at most on average, then it rises", all(abs(gmeans[d] - 1) < 0.03 for d in (0.25, 0.5)) and 1.05 < gmeans[1] < gmeans[1.5], gmeans)
+power = [mean[s, POWER] / mean[s, OURS] for s in {k[0] for k in mean}]
+claim("reach: on average a mixture from 1.5 m away is still better than selection by power", gmeans[1.5] < np.exp(np.mean(np.log(power))), round(float(np.exp(np.mean(np.log(power)))), 2))
+weights = m.errors_in_parts("mixture_weights")
+v = {s: m.compare(weights, (s,), "mixture_cosine", EVEN) for s in {k[0] for k in weights} if s.split("/")[0] in m.REAL}
+claim("real rooms: the cosine alone lowers the error in all three", len(v) == 3 and all(below(x) for x in v.values()), {s.split("/")[0]: np.round(x, 2).tolist() for s, x in v.items()})
+v = {s: m.compare(weights, (s,), OURS, "mixture_cosine") for s in {k[0] for k in weights}}
+claim("the distance adds almost nothing in the real rooms, and changes the error by at most 6% in the others", all(abs(x[0] - 1) < (0.03 if s.split("/")[0] in m.REAL else 0.065) for s, x in v.items()), {s[:18]: np.round(x, 2).tolist() for s, x in v.items()})
 
 print("--- the captures (Sec. 1 and 4)")
 scenes = [m.ROOT / "captures" / f"{s}.xml" for s in HDR]

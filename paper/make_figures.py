@@ -758,11 +758,10 @@ def study_numbers():
             power.append(mean[s, POWER] / mean[s, OURS])
             for (scene, m), e in mean.items():
                 if scene == s and m.startswith("aim_"):
-                    beside[float(m.split("_")[1])].append((e / mean[s, OURS], e / mean[s, POWER]))
-        out |= {"ReachCaptures": WORDS[len(power)], "ReachDistances": "0.25, 0.5, 1 and 1.5", "ReachPower": times(gmean(power))}
-        for d, name in ((0.25, "Quarter"), (0.5, "Half"), (1.0, "One"), (1.5, "More")):
-            out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),
-                    "Reach" + name + "Better": sum(b < 1 for _, b in beside[d]), "ReachCases": len(beside[d])}
+                    beside[float(m.split("_")[1])].append(e / mean[s, OURS])
+        change = {d: 100 * gmean(v) - 100 for d, v in beside.items()}
+        out |= {"ReachCaptures": WORDS[len(power)], "ReachPower": times(gmean(power)), "ReachNear": f"{max(abs(change[0.25]), abs(change[0.5])):.0f}",
+                "ReachOne": f"{change[1.0]:.0f}", "ReachMore": f"{change[1.5]:.0f}", "ReachMoreWorst": times(max(beside[1.5]))}
 
     # How much the size of the mixture and the number of rays that look for the light matter, and what the distance adds to the cosine
     if settings := errors_in_parts("mixture_settings"):
@@ -773,7 +772,7 @@ def study_numbers():
             out |= {f"Settings{name}Low": two(min(v)), f"Settings{name}High": two(max(v))}
     if weights := errors_in_parts("mixture_weights"):
         cases = list(dict.fromkeys(k[0] for k in weights))
-        for name, some in (("", cases), ("Real", [s for s in cases if s.split("/")[0] in REAL])):
+        for name, some in (("Real", [s for s in cases if s.split("/")[0] in REAL]), *((n, [f"near/{s}/near"]) for n, s in (("NearLamp", "room_lamps"), ("NearWindow", "room_window")) if f"near/{s}/near" in cases)):
             for kind, a, b in (("Cosine", "mixture_cosine", EVEN), ("Distance", ours, "mixture_cosine")):
                 v = [compare(weights, (s,), a, b)[0] for s in some]
                 out |= {f"{name}{kind}Low": two(min(v)), f"{name}{kind}High": two(max(v))}

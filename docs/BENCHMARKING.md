@@ -42,6 +42,7 @@ Studies on capture-like rooms (not committed; `capture_rooms.py` regenerates the
 | `benchmarks/capture_rooms.py` | path traces furnished rooms from inside and fuses them into Gaussian captures, HDR and clipped, with ground truth for inserted objects | 0.5 min per room, 10 min for `room_uplight` |
 | `benchmarks/field_study.py` | which way of finding the capture's light has the least error at equal time, with confidence intervals; takes any scene lit by a `<GaussianField>` | 5 min per scene |
 | `benchmarks/material_study.py` | the same with all objects matte, of plastic, or of metal from rough to nearly a mirror | 30 min per scene |
+| `benchmarks/near_study.py` | whether the distance matters once a light is near: the objects right beside a lamp and right at a window | 10 min |
 | `benchmarks/insertion_study.py` | how much of an insertion's error comes from clipping, the lighting model and missing shadows | 5 min per room |
 | `benchmarks/capture_planning.py` | what light a capture is missing, and which photo or exposure to take next | 6 min per room |
 | `benchmarks/real_light.py` | what the walls in a few real photos of a table say about the light that only the other photos of the room show, in the three public rooms of `real_rooms.py` | minutes per place |
