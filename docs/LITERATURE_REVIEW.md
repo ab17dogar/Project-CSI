@@ -139,6 +139,7 @@ headline.
 - [Real-time global illumination for dynamic 3D Gaussian scenes](https://arxiv.org/abs/2503.17897), Hu, Gai, Wang and Li (2025, accepted by IEEE TVCG): explicit
   lights in a light grid, one of them picked per pixel by its contribution, and screen-space probes for indirect light. The captured radiance is not a light there.
 - [GSCache](https://arxiv.org/abs/2507.19718) (2025): Gaussians as a path-space radiance cache.
+- [LightFuse](https://arxiv.org/abs/2608.29269) (August 2026) and [GHPT](https://nwu-vislab.github.io/GHPT) (CVPR 2026) path trace reconstructed scenes to recover materials and relight them, under environment maps. LightFuse takes one light sample of the environment per vertex, with MIS. No Gaussians as lights, no inserted objects (looked up on 29 December 2026; of GHPT only the project page).
 - [Gaussian Light Transport](https://arxiv.org/abs/2609.11430), Attimont,
   Subr, Soler (SIGGRAPH Asia 2026): global illumination as a 13D Gaussian
   mixture fitted to the rendering-equation residual. A cache for synthetic
