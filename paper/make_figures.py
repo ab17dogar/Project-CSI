@@ -663,7 +663,7 @@ def study_numbers():
     if points := point_results():
         off = [abs(p["ours"] / p["pictures"] - 1) for v in points.values() for p in v]
         noise = [np.hypot(p["ours_error"], p["pictures_error"]) / p["pictures"] for v in points.values() for p in v]
-        out |= {"PointsCaptures": WORDS[len(points)], "PointsPlaces": len(off), "PointsWorst": f"{100 * max(off):.2f}", "PointsNoise": f"{100 * max(noise):.2f}"}
+        out |= {"PointsCaptures": f"{WORDS[len(points)]} capture{'s' * (len(points) > 1)}", "PointsPlaces": len(off), "PointsWorst": f"{100 * max(off):.2f}", "PointsNoise": f"{100 * max(noise):.2f}"}
 
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}
