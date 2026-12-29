@@ -13,7 +13,7 @@ SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters 
           "comp_arrival": "compensated, by arriving light"}
 NAMES = {"bsdf": (None, "BSDF sampling"), "bsdf_sto": (None, "the same, stochastic rays"),
          **{k: (GAUSSIAN, v) for k, v in SELECT.items()}, **{k + "_ray": (RAY, v) for k, v in SELECT.items()},
-         "mixture_even": (RAY, "directions from a fitted mixture"), "mixture": (RAY, r"\textbf{the same, weighed at every point (ours)}"),
+         "mixture_even": (RAY, "directions from a fitted mixture"), "mixture_cosine": (RAY, "the same, weighed at every point by the cosine alone"), "mixture": (RAY, r"\textbf{the same, weighed at every point (ours)}"),
          "mixture_hybrid": (RAY, "ours, stochastic bounce rays"), "mixture_sto": (RAY, "ours, stochastic bounce and shadow rays"),
          "map_ray": ("MIS, directions from maps of the light", "one map per object"), "maps_ray": ("MIS, directions from maps of the light", "eight maps per object")}
 for k in ("0.25", "0.5", "2", "4", "8"):
@@ -46,9 +46,13 @@ def rows_of(folder):
 
 
 def setting(folder):
-    f = next(iter(sorted((m.RESULTS / folder).rglob("run.json"))))
-    r = json.loads(f.read_text())
-    return rf"{r['seeds']} paired seeds, {r['time']:g}\,s per render"
+    """Seeds and time. A study in parts may have other ones for the real rooms, which need more time."""
+    kinds = {}
+    for f in sorted((m.RESULTS / folder).rglob("run.json")):
+        r = json.loads(f.read_text())
+        kinds.setdefault((r["seeds"], r["time"]), set()).add(any("real_" in s for s in r["scenes"]))
+    where = {True: " in the real rooms", False: " in the idealized captures"} if len(kinds) > 1 else dict.fromkeys((True, False), "")
+    return ", ".join(rf"{seeds} paired seeds and {time:g}\,s per render{where[max(real)]}" for (seeds, time), real in sorted(kinds.items(), key=lambda x: max(x[1])))
 
 
 def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
@@ -88,7 +92,7 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
 def options():
     """What each method is, as options of the renderer."""
     found = {}
-    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "mixture_settings", "resampling_settings"):
+    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "mixture_settings", "mixture_weights", "resampling_settings"):
         for f in sorted((m.RESULTS / folder).rglob("run.json")):
             found |= json.loads(f.read_text())["methods"]
     lines.extend([r"\section{The methods as options of the renderer}", r"\noindent WHITE is 0.95 times the radiance at which ordinary photographs clip.", r"\begin{center}\footnotesize",
@@ -153,6 +157,7 @@ def main():
     tables("Lamps made of overlapping Gaussians", "overlap_mixture", capture, lambda s: ("lamps_" in s, len(s)))
     tables(r"Sensitivity to $\kappa$", "kappa_mixture", capture, by_room)
     tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
+    tables("How the mixture is weighed at a point: evenly, by the cosine, or by cosine and distance (ours)", "mixture_weights", capture, by_room)
     tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room)
     reach()
     bias()
