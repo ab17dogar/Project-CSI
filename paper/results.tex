@@ -52,7 +52,7 @@ it is as good ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\Our
 \emph{Compensation} improves on selection by power in all nine captures, with one weight per Gaussian
 ($\CompLow$--$\CompHigh\times$) as well as with one per ray ($\CompRayLow$--$\CompRayHigh\times$), each interval below $1$.
 
-\emph{One weight per ray} improves compensated selection again, to $\RayLow$--$\RayHigh\times$ in eight captures. In clipped \emph{Lamps} it costs more than it gains ($\RayClippedLamps\times$). It helps although
+\emph{One weight per ray} improves compensated selection again, to $\RayLow$--$\RayHigh\times$ in seven captures. In clipped \emph{Window} it changes little ($\RayClippedWindow\times$), and in clipped \emph{Lamps} it costs more than it gains ($\RayClippedLamps\times$). It helps although
 discs cover the lamps side by side here, because even so the ray of a light sample meets many of them
 (\LightsFused{} lights in \emph{Lamps}). It relies on compensation: with
 every Gaussian as a light the density runs over the whole capture. One weight per ray then raises the error in clipped \emph{Lamps} ($\RayPlainLamps\times$) and gains nothing in
@@ -60,7 +60,7 @@ every Gaussian as a light the density runs over the whole capture. One weight pe
 
 \emph{The light hierarchy} is the clearest warning. With standard MIS it has a lower error \emph{per sample} than
 power selection in every capture, but evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the
-number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in three of the four
+number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in two of the four
 clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
 $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. With one weight per Gaussian it then beats
 selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
@@ -72,7 +72,7 @@ At equal time it pays off where light comes from all sides or from several lamps
 
 \emph{Resampling}~\cite{Talbot2005}, the basis of ReSTIR~\cite{Bitterli2020}, is another way to adapt to the point. Of $16$ light samples it traces one, picked in proportion to what each would bring if nothing stood in the way. With one weight
 per Gaussian a candidate is cheap, because its density has a closed form. This lowers the error of standard MIS to $\ResampledSmallLow$--$\ResampledSmallHigh\times$ in \emph{Lamps} and \emph{Panels}, where the nearest of several small
-lamps matters most, but raises it to up to $\ResampledHigh\times$ elsewhere. Combined with our compensation, it is as good as our method in these two captures, and our error is $\ResampledCompOtherLow$--$\ResampledCompOtherHigh$ times its error in the others.
+lamps matters most, but raises it to up to $\ResampledHigh\times$ elsewhere. Combined with our compensation, it is as good as our method in these two captures and in clipped \emph{Panels}, and our error is $\ResampledCompOtherLow$--$\ResampledCompOtherHigh$ times its error in the others.
 
 \emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This
 stands for methods that segment lamps, with a perfect mask, and we give it one weight per ray as well. Where lamps or a
@@ -84,7 +84,7 @@ neither a mask nor a threshold.
 \emph{Maps of the light} do not need to know where lights are. Path guiding~\cite{Mueller2017} learns for each region of a scene from which directions light comes, and what our own
 rays find (Sec.~\ref{sec:arrival}) could be stored by direction as well. We give such maps ideal conditions: one for each object, measured in advance from points all over its surface with eight times as many
 rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. A light sample is a direction drawn from the map and collects all light along it, without a sum of
-densities. With large sources this comes close to our method or passes it: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter} and \MapGlow{} times in \emph{Glow}, and \MapClippedLow{} to \MapClippedHigh{} times
+densities. With large sources this comes close to our method: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter}, \MapGlow{} times in \emph{Glow}, and \MapClippedLow{} to \MapClippedHigh{} times
 in the clipped captures. With small ones it does not, with \MapPanels{} times our error in \emph{Panels}
 and \MapLamps{} times in \emph{Lamps}: seen from the two sides of an object of $40$\,cm a lamp lies in different directions, and a map has to spread it over all of them. Eight maps per object
 from the same number of rays do not solve this ($\MapsLow$ and $\MapsHigh$ times the error of one in these two rooms), because each is noisier. Mixtures of directions can be warped to follow the

@@ -533,8 +533,8 @@ def study_numbers():
     span("Standard", ours, "mis_power", eight)
     span("Comp", "comp_power", "mis_power")
     span("CompRay", POWER, "mis_power_ray")
-    span("Ray", POWER, "comp_power", eight)
-    out["RayClippedLamps"] = two(ratio(ldr[0], POWER, "comp_power"))
+    span("Ray", POWER, "comp_power", [s for s in eight if s != ldr[2]])
+    out |= {"RayClipped" + n: two(ratio(s, POWER, "comp_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]))}
     span("Arrival", ARRIVAL, POWER)
     span("Even", EVEN, POWER)
     span("Weigh", ours, EVEN)
@@ -543,7 +543,7 @@ def study_numbers():
     v = [float(rows[s, ours]["per_sample"]) / float(rows[s, POWER]["per_sample"]) for s in (*hdr, *ldr)]
     out |= {"ThirdSampleLow": two(min(v)), "ThirdSampleHigh": two(max(v))}
     if (lamps, "mis_power_M16") in seeds:
-        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (lamps, panels)])):
+        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (lamps, panels, ldr[1])])):
             span("Resampled" + name, "mis_power_M16", "mis_power", some)
             span("ResampledOurs" + name, ours, "mis_power_M16", some)
             span("ResampledComp" + name, ours, "comp_power_M16", some)
