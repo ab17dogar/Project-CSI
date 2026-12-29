@@ -139,8 +139,8 @@ claim("a map of the light is far behind", all(x[1] > 2 for x in v.values()), sho
 
 print("--- no bias (Sec. 6, protocol)")
 bias, again = m.bias_results()
-show = lambda v: {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in v.items()}
-claim("six captures; every 95% interval contains 1, or that of its repetition with new random numbers does", len(bias) == 6 and all(b["lo"] <= 1 <= b["hi"] or s in again and again[s]["lo"] <= 1 <= again[s]["hi"] for s, b in bias.items()), (show(bias), "repeated:", show(again)))
+brief = lambda v: {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in v.items()}
+claim("six captures; every 95% interval contains 1, or that of its repetition with new random numbers does", len(bias) == 6 and all(b["lo"] <= 1 <= b["hi"] or s in again and again[s]["lo"] <= 1 <= again[s]["hi"] for s, b in bias.items()), (brief(bias), "repeated:", brief(again)))
 points = [(s, p["place"], p["ours"] / p["pictures"] - 1, float(np.hypot(p["ours_error"], p["pictures_error"])) / p["pictures"]) for s, v in m.point_results().items() for p in v]
 z = [d / e for *_, d, e in points]
 claim("single points: our light is that of the pictures, within the noise of ours", points and max(map(abs, z)) < 4 and abs(sum(z)) / len(z) ** 0.5 < 2.5,

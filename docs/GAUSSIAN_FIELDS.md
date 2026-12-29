@@ -300,36 +300,63 @@ direction in which a group is widest as seen from the objects, until there are a
 neighbours add up to an even density. Three rounds of 8,000, 16,000 and 33,000 rays each aim with the mixture of the one before. `--field-mixture-out F` writes the mixture as a table.
 
 The mixture is a map of the light, as path guiding learns it, but in space: near lights keep their parallax, and the density of a direction is the same closed-form line integral as for the capture's
-own Gaussians, summed over about 30 of them however many Gaussians a lamp has. relMSE relative to BSDF sampling at equal time in the first tests, before its Gaussians were weighed at every point (3 s and 10 s per render, 8 and 5
-paired seeds):
-
-| Capture | by arriving light | mixture of 256 | mixture of 512 | mixture of 1024 | one map per object |
-|---|---:|---:|---:|---:|---:|
-| `lamps`, fused | 0.009 | 0.010 | 0.011 | 0.011 | 0.063 |
-| `window`, fused | 0.096 | 0.107 | 0.101 | 0.098 | 0.109 |
-| `lamps`, each of 100 overlapping Gaussians | 0.034 | 0.014 | 0.013 | 0.014 | 0.072 |
-| lecture room, trained from HDR photos | 0.137 | 0.089 | 0.090 | 0.080 | 0.235 |
-| classroom, trained from HDR photos | 0.056 | 0.047 | 0.047 | 0.049 | 0.105 |
+own Gaussians, summed over a few dozen of them however many Gaussians a lamp has.
 
 **Weighed at every point** (since 29 December 2026; `--field-mixture-weigh 0` turns it off, `cosine` in place of `0` leaves out the distance). The mixture is so small that all of its Gaussians can be weighed anew at every point to be lit: the light of each, times the cosine at the
 receiver, over the squared distance, both softened by the size of the Gaussian (`weigh()` in `gaussian_field.cpp`). It takes 0.65 microseconds for 512 Gaussians. Light samples then go to near lights more often and hardly ever
-below the horizon of the surface, where half of them went before. That lowers the error per sample by up to 46%, and each sample costs more, because hardly any light sample is dropped before its ray is traced. The error at equal time, relative to that of
-512 Gaussians that count the same everywhere (3 s and 10 s per render, 5 and 4 paired seeds, 95% intervals):
+below the horizon of the surface, where half of them went before. That lowers the error per sample, and each sample costs more, because hardly any light sample is dropped before its ray is traced.
 
-| Capture | 128, weighed | 256, weighed | 512, weighed |
-|---|---:|---:|---:|
-| `lamps`, fused | 0.66 [0.63, 0.68] | 0.73 [0.69, 0.76] | 0.77 [0.73, 0.81] |
-| `panels`, fused | 0.79 [0.73, 0.85] | 0.74 [0.69, 0.79] | 0.70 [0.65, 0.76] |
-| `window`, fused | 1.05 [1.03, 1.07] | 1.11 [1.06, 1.16] | 1.11 [1.04, 1.19] |
-| `uplight`, fused | 0.94 [0.90, 0.98] | 0.96 [0.91, 1.01] | 1.01 [0.98, 1.04] |
-| `glow`, fused | 0.56 [0.49, 0.61] | 0.56 [0.50, 0.62] | 0.62 [0.54, 0.69] |
-| `lamps`, fused, clipped | 0.72 [0.69, 0.76] | 0.77 [0.74, 0.80] | 0.83 [0.77, 0.89] |
-| `panels`, fused, clipped | 0.85 [0.82, 0.88] | 0.95 [0.91, 0.99] | 1.05 [0.98, 1.10] |
-| lecture room, trained from HDR photos | 0.92 [0.84, 0.99] | 0.75 [0.72, 0.80] | 0.65 [0.62, 0.71] |
-| classroom, trained from HDR photos | 1.01 [0.95, 1.08] | 0.85 [0.81, 0.90] | 0.81 [0.75, 0.86] |
-| conference room, trained from HDR photos | 0.99 [0.98, 1.01] | 0.85 [0.81, 0.88] | 0.82 [0.78, 0.85] |
+What the two steps bring at equal time (95% intervals; the studies of the tables below):
 
-Real rooms want more Gaussians than idealized ones with one or two simple lamps. 512 stays the default.
+| Capture | mixture against lights by what arrives | weighed at every point against the same everywhere |
+|---|---:|---:|
+| `lamps` | 1.25 [1.20, 1.31] | 0.70 [0.63, 0.78] |
+| `panels` | 1.06 [1.00, 1.12] | 0.71 [0.67, 0.75] |
+| `window` | 1.01 [0.97, 1.05] | 1.07 [1.05, 1.10] |
+| `uplight` | 1.05 [1.00, 1.11] | 0.99 [0.95, 1.03] |
+| `glow` | 0.87 [0.85, 0.90] | 0.63 [0.60, 0.65] |
+| `lamps, clipped` | 0.98 [0.96, 1.00] | 0.93 [0.90, 0.95] |
+| `panels, clipped` | 1.39 [1.33, 1.45] | 1.05 [1.01, 1.09] |
+| `window, clipped` | 0.98 [0.95, 1.03] | 0.97 [0.94, 0.99] |
+| `uplight, clipped` | 1.03 [0.99, 1.07] | 1.03 [0.99, 1.07] |
+| Lamps, trained from HDR photos | 0.26 [0.22, 0.30] | to come |
+| Lamps, trained from ordinary photos | 0.94 [0.93, 0.96] | to come |
+| Lamps, trained from plain photos | 0.96 [0.94, 0.97] | to come |
+| Panels, trained from HDR photos | 0.62 [0.60, 0.65] | to come |
+| Panels, trained from ordinary photos | 0.87 [0.82, 0.92] | to come |
+| Panels, trained from plain photos | 0.91 [0.87, 0.94] | to come |
+| Window, trained from HDR photos | 0.92 [0.89, 0.94] | to come |
+| Window, trained from ordinary photos | 0.94 [0.92, 0.96] | to come |
+| Window, trained from plain photos | 0.93 [0.91, 0.94] | to come |
+| Glow, trained from HDR photos | 0.88 [0.87, 0.90] | to come |
+| Glow, trained from ordinary photos | 0.88 [0.85, 0.90] | to come |
+| Glow, trained from plain photos | 0.89 [0.89, 0.90] | to come |
+| Classroom, HDR photos | 0.81 [0.79, 0.83] | 0.85 [0.81, 0.89] |
+| Classroom, ordinary photos | 1.00 [0.98, 1.01] | to come |
+| Classroom, plain photos | 0.97 [0.95, 0.99] | to come |
+| Conference room, HDR photos | 0.81 [0.78, 0.83] | 0.80 [0.78, 0.83] |
+| Conference room, ordinary photos | 1.01 [1.00, 1.02] | to come |
+| Conference room, plain photos | 1.00 [0.99, 1.02] | to come |
+| Lecture room, HDR photos | 0.68 [0.65, 0.71] | 0.80 [0.76, 0.83] |
+| Lecture room, ordinary photos | 1.07 [1.05, 1.09] | to come |
+| Lecture room, plain photos | 1.08 [1.06, 1.10] | to come |
+
+The cosine alone, which path guiding has added to such mixtures before ([notes](LITERATURE_REVIEW.md#guiding-by-the-place-that-light-comes-from-29-december-2026)), changes the error to 0.65-1.04x that of the unweighed
+mixture in the fused rooms and to 0.74-0.85x in the real ones. The distance adds almost nothing there (0.94-1.06x and 0.98-1.02x), because the lamps are
+far from the objects (`benchmarks/results/mixture_weights`).
+
+The size of the mixture is not critical (`benchmarks/results/mixture_settings`): 
+
+| relMSE relative to BSDF sampling | `lamps`, fused | `window`, fused | `panels`, fused, clipped | `lamps`, each of 1000 overlapping Gaussians | lecture room, HDR photos |
+|---|---:|---:|---:|---:|---:|
+| 64 Gaussians | 0.009 | 0.10 | 0.28 | 0.042 | 0.086 |
+| 256 Gaussians | 0.008 | 0.11 | 0.32 | 0.037 | 0.068 |
+| **512 Gaussians, 65,000 rays (default)** | **0.009** | **0.11** | **0.38** | **0.036** | **0.061** |
+| 1024 Gaussians | 0.010 | 0.12 | 0.47 | 0.037 | 0.063 |
+| 512 Gaussians, 16,000 rays | 0.009 | 0.11 | 0.39 | 0.040 | 0.076 |
+| 512 Gaussians, 262,000 rays | 0.009 | 0.11 | 0.38 | 0.035 | 0.062 |
+| lights by what arrives, for comparison | 0.010 | 0.10 | 0.27 | 0.42 | 0.12 |
+| the same, one of 4 light samples | 0.009 | 0.12 | 0.35 | 0.49 | 0.086 |
 
 **Resampled light samples** (`--field-candidates M`, for comparison). Resampled importance sampling (Talbot et al. 2005), which ReSTIR builds on: of M light samples one is traced, picked by what
 it would bring if nothing but the light it samples stood in the way, times its MIS weight (not with `mixture` or `map`). All M count in the MIS weights, on BSDF rays too. With one weight per Gaussian a candidate is cheap, as its density has a closed
@@ -342,117 +369,138 @@ bounce rays, exact shadow rays). All are unbiased. **In fused captures none beat
 time**: they save little time and add more noise than that buys. In trained captures `stochastic` does.
 `exact` stays the default.
 
-relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 cores of an otherwise idle Intel Xeon, 16 paired seeds (`benchmarks/results/rooms_arrival`, 28 December
-2026). The same study without selection by arriving light on an AMD EPYC 9554 is in `rooms_rays`; the error of compensated selection relative to BSDF sampling differs by at most 10% there:
+relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 cores of an otherwise idle Intel Xeon, 16 paired seeds (`benchmarks/results/rooms_mixture`, 29 December
+2026). On an AMD EPYC 9554 the error of compensated selection relative to BSDF sampling differs by at most 13% (`rooms_rays`):
 
 | Method | lamps | panels | window | uplight | glow | lamps, clipped | panels, clipped | window, clipped | uplight, clipped |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | BSDF sampling | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| BSDF sampling, stochastic rays | 1.05 | 1.00 | 1.05 | 0.99 | 1.09 | 1.14 | 1.05 | 1.04 | 1.01 |
-| MIS, one weight per Gaussian, power (stage 2a) | 0.050 | 0.19 | 0.26 | 0.36 | 1.08 | 1.10 | 0.74 | 0.92 | 0.42 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 0.056 | 0.24 | 0.43 | 0.59 | 1.68 | 1.91 | 1.07 | 1.59 | 0.73 |
-| MIS, one weight per Gaussian, lamps by threshold | 0.023 | 0.089 | 0.15 | 0.60 | 1.03 | 1.12 | 0.27 | 0.81 | 0.79 |
-| MIS, one weight per Gaussian, compensated | 0.025 | 0.086 | 0.15 | 0.28 | 0.92 | 0.96 | 0.36 | 0.67 | 0.31 |
-| MIS, one weight per Gaussian, compensated + tree | 0.020 | 0.075 | 0.17 | 0.30 | 0.92 | 1.14 | 0.45 | 0.82 | 0.35 |
-| MIS, one weight per ray, power | 0.022 | 0.13 | 0.17 | 0.28 | 1.13 | 1.42 | 0.68 | 0.94 | 0.33 |
-| MIS, one weight per ray, light tree | 0.037 | 0.20 | 0.33 | 0.62 | 2.03 | 3.07 | 1.28 | 1.87 | 0.76 |
-| MIS, one weight per ray, lamps by threshold | 0.009 | 0.050 | 0.10 | 0.55 | 1.06 | 1.14 | 0.24 | 0.80 | 0.74 |
-| MIS, one weight per ray, compensated | 0.011 | 0.053 | 0.094 | 0.18 | 0.85 | 1.11 | 0.31 | 0.59 | 0.21 |
-| MIS, one weight per ray, compensated + tree | 0.012 | 0.054 | 0.13 | 0.21 | 0.92 | 1.59 | 0.49 | 0.95 | 0.26 |
-| **MIS, one weight per ray, compensated, by arriving light** | **0.009** | **0.047** | **0.099** | **0.17** | **0.84** | **1.16** | **0.27** | **0.62** | **0.20** |
-| same, stochastic bounce rays (`hybrid`) | 0.011 | 0.050 | 0.11 | 0.20 | 0.88 | 1.29 | 0.31 | 0.70 | 0.24 |
-| same, stochastic bounce and shadow rays (`stochastic`) | 0.014 | 0.054 | 0.11 | 0.20 | 0.91 | 1.29 | 0.31 | 0.72 | 0.25 |
-| MIS, directions from one map per object | 0.066 | 0.13 | 0.11 | 0.18 | 0.60 | 0.97 | 0.39 | 0.54 | 0.22 |
-| MIS, directions from eight maps per object | 0.12 | 0.22 | 0.17 | 0.22 | 0.62 | 0.98 | 0.57 | 0.60 | 0.26 |
+| BSDF sampling, stochastic rays | 1.01 | 1.03 | 1.02 | 1.01 | 1.06 | 1.12 | 1.04 | 1.09 | 1.02 |
+| MIS, one weight per Gaussian, power (stage 2a) | 0.049 | 0.19 | 0.25 | 0.36 | 1.04 | 1.11 | 0.71 | 0.93 | 0.40 |
+| the same, one of 16 light samples (resampling) | 0.020 | 0.069 | 0.25 | 0.35 | 1.42 | 2.40 | 0.64 | 1.49 | 0.40 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 0.055 | 0.25 | 0.43 | 0.58 | 1.68 | 1.89 | 1.01 | 1.59 | 0.70 |
+| MIS, one weight per Gaussian, lamps by threshold | 0.022 | 0.090 | 0.14 | 0.55 | 0.99 | 1.14 | 0.26 | 0.82 | 0.71 |
+| the same, one of 16 light samples | 0.010 | 0.037 | 0.18 | 0.78 | 1.02 | 1.80 | 0.24 | 1.28 | 1.06 |
+| MIS, one weight per Gaussian, compensated | 0.024 | 0.090 | 0.14 | 0.27 | 0.89 | 0.93 | 0.35 | 0.66 | 0.30 |
+| the same, one of 16 light samples | 0.010 | 0.037 | 0.17 | 0.23 | 1.11 | 1.87 | 0.35 | 1.08 | 0.26 |
+| MIS, one weight per Gaussian, compensated + tree | 0.018 | 0.078 | 0.16 | 0.28 | 0.88 | 1.06 | 0.45 | 0.84 | 0.31 |
+| MIS, one weight per ray, power | 0.023 | 0.13 | 0.17 | 0.26 | 1.06 | 1.40 | 0.66 | 0.96 | 0.33 |
+| MIS, one weight per ray, light tree | 0.036 | 0.22 | 0.33 | 0.62 | 1.87 | 2.94 | 1.22 | 1.87 | 0.74 |
+| MIS, one weight per ray, lamps by threshold | 0.009 | 0.054 | 0.10 | 0.55 | 1.01 | 1.17 | 0.22 | 0.83 | 0.74 |
+| MIS, one weight per ray, compensated | 0.010 | 0.057 | 0.093 | 0.18 | 0.79 | 1.06 | 0.28 | 0.62 | 0.22 |
+| MIS, one weight per ray, compensated + tree | 0.011 | 0.058 | 0.13 | 0.21 | 0.87 | 1.56 | 0.46 | 0.98 | 0.24 |
+| MIS, one weight per ray, compensated, by arriving light | 0.009 | 0.048 | 0.098 | 0.17 | 0.81 | 1.07 | 0.26 | 0.62 | 0.20 |
+| MIS, directions from the mixture, the same everywhere | 0.011 | 0.051 | 0.098 | 0.18 | 0.71 | 1.05 | 0.36 | 0.61 | 0.21 |
+| **MIS, directions from the mixture, weighed at every point** | **0.008** | **0.036** | **0.11** | **0.18** | **0.44** | **0.97** | **0.37** | **0.59** | **0.21** |
+| same, stochastic bounce rays (`hybrid`) | 0.010 | 0.039 | 0.11 | 0.21 | 0.48 | 1.04 | 0.38 | 0.62 | 0.24 |
+| same, stochastic bounce and shadow rays (`stochastic`) | 0.010 | 0.040 | 0.11 | 0.21 | 0.48 | 1.06 | 0.39 | 0.63 | 0.25 |
+| MIS, directions from one map per object | 0.064 | 0.14 | 0.11 | 0.18 | 0.57 | 0.98 | 0.39 | 0.55 | 0.20 |
+| MIS, directions from eight maps per object | 0.12 | 0.23 | 0.16 | 0.22 | 0.60 | 0.99 | 0.55 | 0.59 | 0.25 |
 
-- **Use `--field-compensation 1 --field-mis ray --field-sampler arrival`.** It beats BSDF sampling and plain MIS in eight of nine captures.
-  The exception is the clipped `lamps`, where no light sampling beats BSDF sampling: light samples
-  still lower the error per sample (0.84x), but cost more than that
-  (1.16x at equal time, 95% interval 1.10-1.23).
-- Compensation beats plain MIS in all nine cases with both kinds of weights (0.45-0.87x and
-  0.42-0.78x, every interval below 1).
-- One weight per ray improves compensated selection in eight captures (0.44-0.92x)
-  and costs 1.16x in the clipped `lamps`. Without compensation it can cost more than it
-  gains (1.28x there), because the density then runs over all Gaussians.
-- Selection by arriving light changes little here (0.86-1.05x). Other discs hide 58 to 75% of the power, but fusion covers
-  all parts of a lamp evenly, so light samples go to the right places anyway.
+- **Use `--field-compensation 1 --field-sampler mixture`.** It beats plain MIS and BSDF sampling in all nine captures, BSDF sampling with HDR by 9.5 to 127 times where lamps, panels or a window
+  light the objects. In the clipped `lamps` it is hardly better than BSDF sampling (0.97x, 95% interval 0.95-1.00): light samples lower the error per sample (0.58x), but cost nearly as much.
+- Compensation beats plain MIS in all nine cases with both kinds of weights (0.48-0.86x and 0.42-0.76x, every interval below 1).
+- One weight per ray improves compensated selection in seven captures (0.43-0.88x), changes little in the clipped `window` (0.95x) and costs 1.15x in the clipped `lamps`. Without compensation it can cost more than it
+  gains (1.26x there), because the density then runs over all Gaussians.
+- Lights chosen by what arrives change little here (0.84-1.05x). Other discs hide up to 75% of the power in `lamps`, but fusion covers all parts of a lamp evenly, so light samples go to the right places anyway.
+- The mixture, weighed at every point, lowers the error per sample in all nine captures (0.51-0.92x that of compensated selection by power), but takes more time. At equal time it pays off where light comes from all
+  sides or from several lamps (0.56x in `glow`, 0.63x in `panels`, 0.77x in `lamps`), and costs more than it brings in `window` (1.13x) and the clipped `panels` (1.33x). It is made for captures whose Gaussians overlap (below).
 - The tree gains only with one weight per Gaussian and where small lamps are at different distances
-  (0.83x in `lamps`, 0.87x in `panels`, HDR). With one weight per ray it never does (1.03-1.59x).
-- Lamps found by a perfect threshold are as good a choice where lamps or a window light the
-  objects (ours has 0.78-1.14x their error), and have more than three times our error where a bright patch
+  (0.75x in `lamps`, 0.87x in `panels`, HDR). With one weight per ray it never does (1.02-1.65x).
+- Resampling (one of 16 light samples is traced) helps standard MIS where the nearest of several small lamps matters most (0.36-0.41x in `lamps` and `panels`) and raises its error elsewhere (up to 2.17x).
+  Together with compensation it has 1.02x our error in `panels` and 0.94x in the clipped `panels`; in the others ours has 0.40-0.81x its error.
+- Lamps found by a perfect threshold are as good a choice where lamps or a window light the objects (ours has 0.66-1.66x their error), and have more than three times our error where a bright patch
   of ceiling does (`uplight`).
-- Maps of the light at the objects are as good or better where the sources are large or clipped (0.71x our error in `glow`, 0.83x in the clipped
-  `lamps`, 0.86x in the clipped `window`, 1.05x and 1.12x in `uplight` and `window`), and far behind where they are small (2.8x in `panels`, 7.1x in `lamps`).
-- Clipped captures lose most of the benefit: their lamps are no longer much brighter than
-  the walls.
-- K is not critical: from 1 to 4 the error changes by at most a quarter (for the better in `lamps`), and 8 is a third worse in `uplight`
-  (`benchmarks/results/kappa_arrival`).
+- Maps of the light at the objects are about as good where the sources are large or clipped (1.30x our error in `glow`, 1.03x in `window`, 1.02x in `uplight`, 0.94-1.04x in the clipped captures), and far behind
+  where they are small (4.0x in `panels`, 8.1x in `lamps`).
+- Clipped captures lose most of the benefit: their lamps are no longer much brighter than the walls.
+- K is not critical (`benchmarks/results/kappa_mixture`): from 1 to 4 the error changes little, and 8 is worse in `uplight`.
 
-Where Gaussians overlap, the weights decide (`benchmarks/results/overlap_arrival`, the room `lamps` in HDR, relative to
+Where Gaussians overlap, the weights decide, and then where light samples go (`benchmarks/results/overlap_mixture`, the room `lamps` in HDR, relative to
 BSDF sampling at equal time, 3 s per render, 16 paired seeds):
 
 | Each lamp made of | discs side by side | 10 overlapping | 100 overlapping | 1000 overlapping |
 |---|---:|---:|---:|---:|
 | lights on the ray of a light sample | 27 | 20 | 96 | 975 |
-| compensated, one weight per Gaussian | 0.023 | 0.019 | 0.23 | 2.27 |
-| compensated, one weight per ray | 0.010 | 0.012 | 0.032 | 0.49 |
-| **the same, by arriving light** | 0.010 | 0.012 | 0.031 | 0.42 |
-| one map of the light per object | 0.065 | 0.056 | 0.067 | 0.20 |
+| MIS, one weight per Gaussian, compensated | 0.023 | 0.018 | 0.22 | 2.17 |
+| the same, one of 16 light samples | 0.010 | 0.011 | 0.047 | 1.50 |
+| MIS, one weight per ray, compensated | 0.010 | 0.012 | 0.031 | 0.52 |
+| MIS, one weight per ray, compensated, by arriving light | 0.009 | 0.011 | 0.031 | 0.43 |
+| MIS, directions from the mixture, the same everywhere | 0.011 | 0.011 | 0.012 | 0.042 |
+| **MIS, directions from the mixture, weighed at every point** | **0.008** | **0.008** | **0.008** | **0.034** |
+| MIS, directions from one map per object | 0.064 | 0.053 | 0.067 | 0.22 |
 
-With 1000 Gaussians in a lamp, a sample of ours is as good as one from a map (0.058 and 0.056x the error of BSDF sampling at equal samples), but takes twice as
-long: the densities of about a thousand lights have to be added up for each ray, and a map gets its density from one pixel. The mixture above solves this.
+With our mixture the noise of a sample no longer depends on what a lamp consists of: at equal sample counts the error is 0.0035-0.0041x that of BSDF sampling. With 1000 Gaussians in each lamp a sample
+takes 4.4 times as long as with discs, because every ray into a lamp blends all of them.
 
-**In captures trained by 3DGS** this decides everything (`benchmarks/results/trained_rays`, relative to BSDF sampling at equal time,
-10 s per render on 7 cores, 10 paired seeds):
+**In captures trained by 3DGS** this decides everything (`benchmarks/results/trained_mixture`, relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired seeds):
 
-| Capture | photos | lights on a ray | power, per Gaussian | compensated, per Gaussian | lamps by threshold, per ray | **compensated, per ray** | same, stochastic rays |
-|---|---|---:|---:|---:|---:|---:|---:|
-| lamps | HDR | 742 | 0.84 | 0.79 | 0.052 | 0.054 | 0.054 |
-| lamps | ordinary | 43 | 1.02 | 0.95 | 1.52 | 0.89 | 0.82 |
-| lamps | ordinary, plain 3DGS | 39 | 1.03 | 0.96 | 1.08 | 0.90 | 0.84 |
-| panels | HDR | 248 | 0.90 | 0.83 | 0.12 | 0.12 | 0.094 |
-| panels | ordinary | 113 | 0.99 | 0.79 | 0.28 | 0.28 | 0.25 |
-| panels | ordinary, plain 3DGS | 135 | 1.03 | 0.87 | 0.28 | 0.29 | 0.27 |
-| window | HDR | 97 | 0.55 | 0.41 | 0.11 | 0.10 | 0.091 |
-| window | ordinary | 55 | 0.97 | 0.83 | 0.78 | 0.55 | 0.48 |
-| window | ordinary, plain 3DGS | 119 | 1.02 | 0.96 | 0.86 | 0.65 | 0.55 |
-| glow | HDR | 66 | 1.07 | 1.04 | 1.02 | 0.81 | 0.73 |
-| glow | ordinary | 79 | 1.05 | 1.04 | 1.16 | 0.82 | 0.66 |
-| glow | ordinary, plain 3DGS | 116 | 1.14 | 1.14 | 1.31 | 0.85 | 0.70 |
+| Method | lamps, HDR | lamps, ordinary | lamps, plain | panels, HDR | panels, ordinary | panels, plain | window, HDR | window, ordinary | window, plain | glow, HDR | glow, ordinary | glow, plain |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BSDF sampling | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| BSDF sampling, stochastic rays | 0.96 | 0.96 | 0.99 | 0.94 | 0.99 | 0.98 | 0.94 | 0.95 | 0.97 | 0.97 | 0.93 | 0.92 |
+| MIS, one weight per Gaussian, power (stage 2a) | 0.80 | 1.02 | 1.02 | 0.91 | 1.00 | 1.04 | 0.56 | 0.97 | 1.05 | 1.09 | 1.06 | 1.15 |
+| the same, one of 16 light samples (resampling) | 0.20 | 1.47 | 1.23 | 0.38 | 0.70 | 0.73 | 0.36 | 1.18 | 1.36 | 1.36 | 1.36 | 1.41 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 1.22 | 1.65 | 1.57 | 1.42 | 1.56 | 1.57 | 0.82 | 1.57 | 1.67 | 1.78 | 1.73 | 1.80 |
+| MIS, one weight per Gaussian, lamps by threshold | 0.77 | 1.06 | 1.01 | 0.84 | 0.73 | 0.85 | 0.42 | 0.82 | 1.00 | 1.03 | 1.18 | 1.27 |
+| the same, one of 16 light samples | 0.18 | 1.32 | 1.17 | 0.36 | 0.42 | 0.47 | 0.32 | 0.95 | 1.13 | 1.03 | 1.54 | 1.61 |
+| MIS, one weight per Gaussian, compensated | 0.77 | 0.95 | 0.96 | 0.83 | 0.80 | 0.88 | 0.43 | 0.84 | 0.98 | 1.06 | 1.04 | 1.15 |
+| the same, one of 16 light samples | 0.17 | 1.35 | 1.08 | 0.36 | 0.46 | 0.50 | 0.31 | 1.02 | 1.19 | 1.35 | 1.30 | 1.37 |
+| MIS, one weight per Gaussian, compensated + tree | 0.75 | 1.08 | 1.08 | 0.86 | 0.84 | 0.92 | 0.51 | 0.95 | 1.09 | 1.18 | 1.15 | 1.27 |
+| MIS, one weight per ray, power | 0.057 | 1.11 | 1.07 | 0.16 | 0.47 | 0.44 | 0.15 | 0.73 | 0.72 | 1.07 | 0.98 | 0.96 |
+| MIS, one weight per ray, light tree | 0.14 | 2.19 | 1.89 | 0.28 | 0.76 | 0.72 | 0.25 | 1.47 | 1.29 | 1.66 | 1.72 | 1.65 |
+| MIS, one weight per ray, lamps by threshold | 0.051 | 1.46 | 1.09 | 0.12 | 0.28 | 0.28 | 0.11 | 0.77 | 0.89 | 1.03 | 1.23 | 1.34 |
+| MIS, one weight per ray, compensated | 0.051 | 0.89 | 0.90 | 0.12 | 0.30 | 0.29 | 0.10 | 0.54 | 0.65 | 0.81 | 0.83 | 0.84 |
+| MIS, one weight per ray, compensated + tree | 0.11 | 1.29 | 1.13 | 0.24 | 0.50 | 0.49 | 0.21 | 0.84 | 1.07 | 1.16 | 1.21 | 1.21 |
+| MIS, one weight per ray, compensated, by arriving light | 0.038 | 0.86 | 0.86 | 0.087 | 0.29 | 0.28 | 0.091 | 0.51 | 0.56 | 0.67 | 0.68 | 0.73 |
+| MIS, directions from the mixture, the same everywhere | 0.010 | 0.81 | 0.82 | 0.054 | 0.25 | 0.26 | 0.084 | 0.48 | 0.52 | 0.60 | 0.59 | 0.66 |
+| **MIS, directions from the mixture, weighed at every point** | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come |
+| same, stochastic bounce rays (`hybrid`) | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come |
+| same, stochastic bounce and shadow rays (`stochastic`) | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come |
+| MIS, directions from one map per object | 0.063 | 0.82 | 0.84 | 0.18 | 0.40 | 0.40 | 0.11 | 0.51 | 0.54 | 0.57 | 0.57 | 0.62 |
+| MIS, directions from eight maps per object | 0.13 | 0.79 | 0.80 | 0.26 | 0.53 | 0.53 | 0.15 | 0.53 | 0.57 | 0.58 | 0.58 | 0.64 |
 
-- With HDR photos our method has 8.5 to 18 times less error than BSDF sampling where lamps, panels or a window light the objects.
-  With one weight per Gaussian most of that is lost.
-- Its error is below that of BSDF sampling in all twelve captures, and below that of the same selection with one weight per Gaussian.
+- With HDR photos our method has 12 to 102 times less error than BSDF sampling where lamps, panels or a window light the objects. With one weight per Gaussian most of that is lost, and with one weight per ray but lights chosen by power much of it.
+- Its error is below that of BSDF sampling in all twelve captures. From ordinary photos, which clip the lamps, it is 0.25-0.82x that of BSDF sampling.
 - The light tree is worse than selection by power in all twelve.
-- Stochastic rays (`--field-eval stochastic`) pay off in these captures, because many more Gaussians overlap on a ray: 0.80-0.99x our error.
+- Stochastic rays (`--field-eval stochastic`) pay off in these captures, because many more Gaussians overlap on a ray: 0.71-0.97x our error.
 
-**In captures of three real rooms**, trained from public HDR photos (`benchmarks/real_rooms.py`), all three steps count (`benchmarks/results/real_rays`,
-relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired seeds):
+**In captures of three real rooms** (`benchmarks/real_rooms.py`), trained from public HDR photos (`benchmarks/results/real_mixture`) and from the same photos clipped as ordinary ones are (`benchmarks/results/real_other`),
+relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired seeds:
 
-| Method | lecture room | conference room | classroom |
-|---|---:|---:|---:|
-| BSDF sampling | 1.00 | 1.00 | 1.00 |
-| BSDF sampling, stochastic rays | 1.66 | 1.22 | 1.26 |
-| MIS, one weight per Gaussian, power (stage 2a) | 1.08 | 0.87 | 0.72 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 1.30 | 1.18 | 1.85 |
-| MIS, one weight per Gaussian, lamps by threshold | 1.02 | 0.81 | 0.61 |
-| MIS, one weight per Gaussian, compensated | 1.03 | 0.79 | 0.57 |
-| MIS, one weight per Gaussian, compensated + tree | 0.74 | 0.71 | 0.47 |
-| MIS, one weight per ray, power | 0.68 | 0.38 | 0.21 |
-| MIS, one weight per ray, light tree | 1.40 | 0.69 | 2.30 |
-| MIS, one weight per ray, lamps by threshold | 0.57 | 0.29 | 0.13 |
-| MIS, one weight per ray, compensated | 0.55 | 0.28 | 0.11 |
-| MIS, one weight per ray, compensated + tree | 0.52 | 0.34 | 0.12 |
-| **MIS, one weight per ray, compensated, by arriving light** | **0.12** | **0.20** | **0.068** |
-| same, stochastic bounce rays (`hybrid`) | 0.21 | 0.25 | 0.080 |
-| same, stochastic bounce and shadow rays (`stochastic`) | 0.23 | 0.29 | 0.10 |
-| MIS, directions from one map per object | 0.22 | 0.27 | 0.12 |
-| MIS, directions from eight maps per object | 0.28 | 0.35 | 0.17 |
+| Method | classroom, HDR | classroom, ordinary | classroom, plain | conference room, HDR | conference room, ordinary | conference room, plain | lecture room, HDR | lecture room, ordinary | lecture room, plain |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| BSDF sampling | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| BSDF sampling, stochastic rays | 1.31 | 1.13 | 1.08 | 1.23 | 1.04 | 1.01 | 1.64 | 1.47 | 1.52 |
+| MIS, one weight per Gaussian, power (stage 2a) | 0.72 | 1.21 | 1.23 | 0.88 | 1.08 | 1.09 | 1.09 | 1.06 | 1.07 |
+| the same, one of 16 light samples (resampling) | 0.23 | 1.53 | 1.62 | 0.44 | 1.37 | 1.40 | 0.46 | 1.18 | 1.17 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 1.82 | 2.19 | 2.22 | 1.24 | 1.50 | 1.49 | 1.39 | 1.31 | 1.31 |
+| MIS, one weight per Gaussian, lamps by threshold | 0.62 | 1.14 | 1.21 | 0.80 | 1.05 | 1.08 | 1.12 | 1.04 | 1.05 |
+| the same, one of 16 light samples | 0.20 | 1.28 | 1.35 | 0.38 | 1.30 | 1.34 | 0.45 | 1.07 | 1.03 |
+| MIS, one weight per Gaussian, compensated | 0.54 | 1.18 | 1.24 | 0.77 | 1.07 | 1.08 | 1.09 | 1.05 | 1.06 |
+| the same, one of 16 light samples | 0.18 | 1.49 | 1.47 | 0.38 | 1.37 | 1.36 | 0.44 | 1.13 | 1.08 |
+| MIS, one weight per Gaussian, compensated + tree | 0.45 | 1.47 | 1.53 | 0.73 | 1.24 | 1.26 | 0.76 | 1.14 | 1.17 |
+| MIS, one weight per ray, power | 0.21 | 1.44 | 1.46 | 0.39 | 1.30 | 1.31 | 0.67 | 1.25 | 1.19 |
+| MIS, one weight per ray, light tree | 2.28 | 3.08 | 3.15 | 0.72 | 2.17 | 2.19 | 1.43 | 1.66 | 1.75 |
+| MIS, one weight per ray, lamps by threshold | 0.13 | 1.16 | 1.26 | 0.29 | 1.11 | 1.19 | 0.57 | 0.99 | 1.03 |
+| MIS, one weight per ray, compensated | 0.11 | 1.13 | 1.23 | 0.28 | 1.13 | 1.20 | 0.56 | 1.09 | 1.09 |
+| MIS, one weight per ray, compensated + tree | 0.12 | 1.82 | 2.08 | 0.35 | 1.46 | 1.62 | 0.50 | 1.34 | 1.40 |
+| MIS, one weight per ray, compensated, by arriving light | 0.064 | 1.09 | 1.15 | 0.20 | 1.04 | 1.07 | 0.12 | 0.98 | 0.97 |
+| MIS, directions from the mixture, the same everywhere | 0.052 | 1.09 | 1.12 | 0.16 | 1.05 | 1.07 | 0.078 | 1.05 | 1.05 |
+| **MIS, directions from the mixture, weighed at every point** | **0.044** | to come | to come | **0.13** | to come | to come | **0.063** | to come | to come |
+| same, stochastic bounce rays (`hybrid`) | 0.054 | to come | to come | 0.15 | to come | to come | 0.11 | to come | to come |
+| same, stochastic bounce and shadow rays (`stochastic`) | 0.064 | to come | to come | 0.16 | to come | to come | 0.12 | to come | to come |
+| MIS, directions from one map per object | 0.12 | 0.91 | 0.92 | 0.27 | 0.96 | 0.97 | 0.23 | 0.97 | 0.96 |
+| MIS, directions from eight maps per object | 0.17 | 0.94 | 0.95 | 0.35 | 0.94 | 0.96 | 0.28 | 0.93 | 0.93 |
 
-- Ours has the lowest error in all three rooms, below that of every other row with a 95% interval, and 5.1 to 14.8 times less than BSDF sampling. Plain MIS gains at most 1.4 times.
-- The rays that measure the arriving light take 0.8 to 2.4 s before the rendering and are not part of the 10 s. If they were, ours would still have 19 to 31% less error than the best of the others.
+- With HDR photos all steps count, and ours has the lowest error in all three rooms, below that of every other row with a 95% interval: 7.7 to 23 times less than BSDF sampling. Plain MIS gains at most 1.4 times.
+- The rays that measure the arriving light take 0.1 to 1.8 s before the rendering and are not part of the 10 s.
 - Stochastic rays do not pay off here. They save about as much time as in the captures above, but the Gaussians on one ray differ more in brightness: one sample of BSDF
-  sampling gets 33 to 72% noisier, against 1 to 7% there.
+  sampling gets 34 to 72% noisier, against 1 to 6% there.
+- **With ordinary photos of real rooms there is nothing to gain.** Their lamps are clipped at white and light comes from everywhere. Light samples cost more than they save: ours has 1.05-1.12x the error of BSDF sampling, plain MIS
+  1.06-1.23x. Use `--integrator bsdf` for such captures, or better: take HDR photos.
+- At 12 other places in the three rooms (HDR, `benchmarks/results/real_places`) ours has 3.3 to 33 times less error than BSDF sampling.
+- One mixture reaches some decimetres: fitted to the light 0.25 or 0.5 m beside the objects, it changes the error by at most 2% on average. At 1 m the error is 14% higher, at 1.5 m 25% (`benchmarks/results/reach`).
 
 The earlier runs `rooms_sampling`, `rooms_sampling_uplight`, `kappa` and `kappa_uplight` had one weight per
 Gaussian only. They also contain `single`.
@@ -466,19 +514,22 @@ still came out as 0.97 and as 1.20. Now every seed runs all methods on all captu
 
 The references of the studies are rendered with our method. If it were biased, every other method would look worse than it is.
 `benchmarks/bias_check.py` therefore renders a capture for a long time with BSDF sampling, which samples no lights and
-so cannot share such a mistake, and for as long with ours, and compares the light on the objects
-(`benchmarks/results/bias`):
+so cannot share such a mistake, and also with ours, and compares the light on the objects
+(`benchmarks/results/bias_mixture`):
 
-| Capture | BSDF sampling / ours | 95% interval | per method, 4 cores |
-|---|---:|---:|---:|
-| `lamps` | 0.9989 | 0.9977-1.0001 | 500 s |
-| `lamps`, clipped | 1.0000 | 0.9999-1.0001 | 960 s |
-| `uplight` | 1.0000 | 0.9995-1.0005 | 160 s |
-| `lamps`, each lamp made of 1000 overlapping Gaussians | 0.9997 | 0.9972-1.0022 | 500 s |
-| `lamps`, trained, HDR photos | 0.9985 | 0.9959-1.0011 | 500 s |
-| `window`, trained, HDR photos | 0.9996 | 0.9988-1.0004 | 500 s |
+| Capture | BSDF sampling / ours | 95% interval | BSDF sampling, 4 cores | ours |
+|---|---:|---:|---:|---:|
+| `lamps` | 0.9982 | 0.9970-0.9994 | 600 s | 120 s |
+| `lamps`, each lamp made of 1000 overlapping Gaussians | 0.9989 | 0.9972-1.0007 | 600 s | 120 s |
+| `lamps`, trained, HDR photos | 0.9992 | 0.9966-1.0018 | 600 s | 120 s |
+| `uplight` | 1.0001 | 0.9998-1.0004 | 600 s | 240 s |
+| conference room, trained, HDR photos | 0.9997 | 0.9985-1.0009 | 600 s | 240 s |
+| `lamps`, clipped | 1.0000 | 0.9999-1.0001 | 600 s | 600 s |
 
-Every interval contains 1.
+One in twenty 95% intervals misses 1 even without a bias, and here one does. The rule, fixed before the other results were in: such a capture is repeated with new random numbers and twice the time, and both runs are reported. The repetition is still to come.
+
+`benchmarks/point_check.py` is much sharper, for matte surfaces lit directly by the capture. A white square of 1 cm takes the place of the objects, and its light with our method is compared with the sum over pictures of the capture
+that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 6 points on the objects in one capture the two differ by at most 0.02%, with standard errors of up to 0.01%.
 
 ## Baselines in the same renderer
 

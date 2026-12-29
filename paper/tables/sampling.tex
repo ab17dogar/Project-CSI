@@ -5,25 +5,21 @@
  & Lamps & Panels & Window & Uplighter & Glow & Lamps & Panels & Window & Uplighter \\
 \midrule
 BSDF sampling & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 \\
-BSDF sampling, stochastic rays & 1.05 & 1.00 & 1.05 & 0.99 & 1.09 & 1.14 & 1.05 & 1.04 & 1.01 \\
 \multicolumn{10}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
-\quad power & 0.050 & 0.19 & 0.26 & 0.36 & 1.08 & 1.10 & 0.74 & 0.92 & 0.42 \\
-\quad light tree & 0.056 & 0.24 & 0.43 & 0.59 & 1.68 & 1.91 & 1.07 & 1.59 & 0.73 \\
-\quad emitters by threshold & 0.023 & 0.089 & 0.15 & 0.60 & 1.03 & 1.12 & 0.27 & 0.81 & 0.79 \\
-\quad compensated & 0.025 & 0.086 & 0.15 & 0.28 & 0.92 & \textbf{0.96} & 0.36 & 0.67 & 0.31 \\
-\quad compensated + tree & 0.020 & 0.075 & 0.17 & 0.30 & 0.92 & 1.14 & 0.45 & 0.82 & 0.35 \\
+\quad power & 0.049 & 0.19 & 0.25 & 0.36 & 1.04 & 1.11 & 0.71 & 0.93 & 0.40 \\
+\quad power, resampled & 0.020 & 0.069 & 0.25 & 0.35 & 1.42 & 2.40 & 0.64 & 1.49 & 0.40 \\
+\quad light tree & 0.055 & 0.25 & 0.43 & 0.58 & 1.68 & 1.89 & 1.01 & 1.59 & 0.70 \\
+\quad emitters by threshold & 0.022 & 0.090 & 0.14 & 0.55 & 0.99 & 1.14 & 0.26 & 0.82 & 0.71 \\
+\quad compensated & 0.024 & 0.090 & 0.14 & 0.27 & 0.89 & \textbf{0.93} & 0.35 & 0.66 & 0.30 \\
+\quad compensated, resampled & 0.010 & \textbf{0.037} & 0.17 & 0.23 & 1.11 & 1.87 & 0.35 & 1.08 & 0.26 \\
 \multicolumn{10}{@{}l}{\emph{MIS, one weight per ray}} \\
-\quad power & 0.022 & 0.13 & 0.17 & 0.28 & 1.13 & 1.42 & 0.68 & 0.94 & 0.33 \\
-\quad light tree & 0.037 & 0.20 & 0.33 & 0.62 & 2.03 & 3.07 & 1.28 & 1.87 & 0.76 \\
-\quad emitters by threshold & \textbf{0.009} & 0.050 & 0.10 & 0.55 & 1.06 & 1.14 & \textbf{0.24} & 0.80 & 0.74 \\
-\quad compensated & 0.011 & 0.053 & \textbf{0.094} & \textbf{0.18} & 0.85 & 1.11 & 0.31 & 0.59 & \textbf{0.21} \\
-\quad compensated + tree & 0.012 & 0.054 & 0.13 & 0.21 & 0.92 & 1.59 & 0.49 & 0.95 & 0.26 \\
-\quad compensated, by arriving light & \textbf{0.009} & \textbf{0.047} & 0.099 & \textbf{0.17} & 0.84 & 1.16 & 0.27 & 0.62 & \textbf{0.20} \\
-\quad directions from a mixture \emph{(ours)} & \textbf{0.009} & \textbf{0.047} & 0.099 & \textbf{0.17} & 0.84 & 1.16 & 0.27 & 0.62 & \textbf{0.20} \\
-\quad ours, stochastic bounce rays & 0.011 & 0.050 & 0.11 & 0.20 & 0.88 & 1.29 & 0.31 & 0.70 & 0.24 \\
-\quad ours, stochastic bounce and shadow rays & 0.014 & 0.054 & 0.11 & 0.20 & 0.91 & 1.29 & 0.31 & 0.72 & 0.25 \\
-\multicolumn{10}{@{}l}{\emph{MIS, directions from maps of the light at the objects}} \\
-\quad one map per object & 0.066 & 0.13 & 0.11 & \textbf{0.18} & \textbf{0.60} & \textbf{0.97} & 0.39 & \textbf{0.54} & \textbf{0.22} \\
-\quad eight maps per object & 0.12 & 0.22 & 0.17 & 0.22 & \textbf{0.62} & \textbf{0.98} & 0.57 & 0.60 & 0.26 \\
+\quad emitters by threshold & 0.009 & 0.054 & 0.10 & 0.55 & 1.01 & 1.17 & \textbf{0.22} & 0.83 & 0.74 \\
+\quad compensated & 0.010 & 0.057 & \textbf{0.093} & \textbf{0.18} & 0.79 & 1.06 & 0.28 & 0.62 & \textbf{0.22} \\
+\quad compensated, by arriving light & 0.009 & 0.048 & 0.098 & \textbf{0.17} & 0.81 & 1.07 & 0.26 & 0.62 & \textbf{0.20} \\
+\quad directions from a mixture & 0.011 & 0.051 & 0.098 & \textbf{0.18} & 0.71 & 1.05 & 0.36 & 0.61 & \textbf{0.21} \\
+\quad weighed at every point \emph{(ours)} & \textbf{0.008} & \textbf{0.036} & 0.11 & \textbf{0.18} & \textbf{0.44} & 0.97 & 0.37 & 0.59 & \textbf{0.21} \\
+\quad ours, stochastic rays & 0.010 & 0.040 & 0.11 & 0.21 & 0.48 & 1.06 & 0.39 & 0.63 & 0.25 \\
+\multicolumn{10}{@{}l}{\emph{MIS, maps of the light at the objects}} \\
+\quad one map per object & 0.064 & 0.14 & 0.11 & \textbf{0.18} & 0.57 & 0.98 & 0.39 & \textbf{0.55} & \textbf{0.20} \\
 \bottomrule
 \end{tabular}

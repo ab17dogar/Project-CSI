@@ -22,10 +22,11 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
 
 - [x] Trained captures with one weight per ray (`trained_rooms.py --steps noise`, results in `benchmarks/results/trained_rays`): the paper
       stands ([what came out](../docs/CAPTURES.md#decision-for-paper-1)). Objects in trained captures: `trained_rooms.py --steps insertion pictures`.
-- [ ] **In progress since 28 December 2026: a better third step, and real rooms.** Captures of three real rooms from public photos (`benchmarks/real_rooms.py`) showed that
-      selection by emitted power misses parts of real lamps. Light samples are now directions from a mixture that is fitted to where the light at the objects comes from
+- [x] A better third step, and real rooms (28 and 29 December 2026). Captures of three real rooms from public photos (`benchmarks/real_rooms.py`) showed that selection by emitted power misses parts of
+      real lamps. Light samples are now directions from a mixture that is fitted to where the light at the objects comes from and weighed at every point
       (`--field-sampler mixture`, [why](../docs/GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). Two more baselines, maps of the light (path guiding) and resampling (ReSTIR), are in the main comparison.
-      The text is being changed to it, and all studies are repeated. **`main.pdf`, `egsr.pdf` and `poster.pdf` are still those of 27 December** (commit `fdfcbbf`). Until all studies are there, `make_figures.py` says which old one stands in.
+      All studies were repeated with it.
+- [ ] The captures trained on the cluster again, now with the mixture weighed at every point. Until then the results of the version before stand in, and Table 3 shows the same numbers for both.
 - [ ] **A room of our own**, photographed with a camera ([how](../docs/photo-guide.pdf)), with real objects to compare with (`benchmarks/own_room.py`, rehearsed with a
       simulated phone).
 - [x] Compare every sentence about related work with the full texts (26 December 2026,

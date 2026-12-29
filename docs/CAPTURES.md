@@ -182,19 +182,19 @@ minutes per scene; the settings above, for publication, about an hour.
 
 ## Decision for paper 1
 
-Our method is `comp_power_ray`: compensated selection with one MIS weight per ray.
+Our method is `mixture` in `benchmarks/field_study.py`: compensation, one MIS weight per ray, and light samples from a small mixture that is fitted to where the light at the objects comes from
+([how it works](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). It grew with three runs of the study in trained captures.
 
 **The first run** (`benchmarks/results/trained_sampling`, two rooms, one weight per Gaussian) kept the ranking but not the gain. Compensated
 selection had a lower error than BSDF sampling and than selection by power in all six captures, but in five of them only 4 to 16% lower than BSDF sampling. The
 likely cause: training stacks many Gaussians in a lamp, and each had its own weight. `benchmarks/overlap_study.py` shows the effect with lamps made of overlapping Gaussians.
 
-**The second run** (`--steps noise`, four rooms, results in `benchmarks/results/trained_rays`) has one weight per ray. What each outcome would have meant, and what came out:
+**The second run** (`benchmarks/results/trained_rays`, four rooms) had one weight per ray and lights chosen by power. It decided that the sampling paper stands on trained data: 8.5 to 18 times less
+error than BSDF sampling in the HDR captures of lamps, panels and window, and less error in all twelve captures.
 
-- `comp_power_ray` clearly below `bsdf`, `mis_power` and `comp_power` on HDR captures: the sampling paper stands on trained data. **This is what happened**:
-  8.5 to 18 times less error than BSDF sampling in the HDR captures of lamps, panels and window, and less error in all twelve captures
-  ([table](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)).
-- Equal to `emitters_ray` everywhere: the contribution would shrink to "no emitter mask needed". It is equal in the panel room and with HDR photos
-  of the lamp and window rooms, but clearly better in the other seven trained captures (0.59-0.83x), whose lamps are not much brighter than the walls, and in the fused `uplight`, where no lamp is visible.
-- Worse than `bsdf`: did not occur in a trained capture.
+**The third run** (`--steps noise`, `benchmarks/results/trained_mixture`) has the mixture (measured before the mixture was weighed at every point; the run with the final version follows): 12 to 102 times less error than BSDF sampling in the same three captures, and again less in all twelve
+([table](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). Lamps found by a perfect threshold have 1.34 to 5.2 times its error there.
+
+**Real rooms** (`benchmarks/real_rooms.py`): 7.7 to 23 times less error with HDR photos, and nothing gained with ordinary photos, which clip every lamp.
 
 `lights.json` next to the results tells how many light-sampled Gaussians the ray of a light sample meets, which is what one weight per Gaussian suffers from.
