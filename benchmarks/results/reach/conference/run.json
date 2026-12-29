@@ -1,0 +1,163 @@
+{
+  "scenes": [
+    "captures/real_conference/trained/complete-hdr/real_conference_complete-hdr.xml"
+  ],
+  "time": 8.0,
+  "seeds": 5,
+  "ref_time": 600.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "comp_power_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray"
+    ],
+    "mixture": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture"
+    ],
+    "aim_0.25_0": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.25,1.1,0.05"
+    ],
+    "aim_0.25_1": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.0,1.1,0.3"
+    ],
+    "aim_0.25_2": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "-0.25,1.1,0.05"
+    ],
+    "aim_0.25_3": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.0,1.1,-0.2"
+    ],
+    "aim_0.5_0": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.5,1.1,0.05"
+    ],
+    "aim_0.5_1": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.0,1.1,0.55"
+    ],
+    "aim_0.5_2": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "-0.5,1.1,0.05"
+    ],
+    "aim_0.5_3": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.0,1.1,-0.45"
+    ],
+    "aim_1_0": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "1,1.1,0.05"
+    ],
+    "aim_1_1": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0,1.1,1.05"
+    ],
+    "aim_1_2": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "-1,1.1,0.05"
+    ],
+    "aim_1_3": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0,1.1,-0.95"
+    ],
+    "aim_1.5_0": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "1.5,1.1,0.05"
+    ],
+    "aim_1.5_1": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.0,1.1,1.55"
+    ],
+    "aim_1.5_2": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "-1.5,1.1,0.05"
+    ],
+    "aim_1.5_3": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-at",
+      "0.0,1.1,-1.45"
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "2e30294"
+}
