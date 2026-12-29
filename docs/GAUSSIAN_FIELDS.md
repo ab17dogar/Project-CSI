@@ -596,7 +596,7 @@ light samples that end early, a map looked up from the wrong point. One slipped 
 test with two objects was written for it). Three more only cost accuracy, and no test notices them: one or two
 rounds of measuring instead of three, and maps from which the mean is not subtracted. And 17 in the mixture that is
 weighed at every point and in resampling: weights remembered for another normal or from an earlier mixture, light samples
-and densities with different weights, the normal forgotten on either side, a wrong sum over the blocks of eight, the scale or
+and densities with different weights, the normal forgotten on either side, a wrong sum over the blocks of sixteen, the scale or
 the turn of the placement forgotten, a mixture kept when the lights change, a density 3% off; resampled light samples or BSDF rays
 weighted as if there were one candidate, a sum of weights that is not averaged, always the last candidate, the visibility of a single
 Gaussian left out, candidates that bring nothing not counted. This last one slipped through at first (the test with the plate has had lights
