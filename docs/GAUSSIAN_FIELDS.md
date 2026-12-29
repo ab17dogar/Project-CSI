@@ -311,7 +311,7 @@ paired seeds):
 | lecture room, trained from HDR photos | 0.137 | 0.089 | 0.090 | 0.080 | 0.235 |
 | classroom, trained from HDR photos | 0.056 | 0.047 | 0.047 | 0.049 | 0.105 |
 
-**Weighed at every point** (since 29 December 2026; `--field-mixture-weigh 0` turns it off). The mixture is so small that all of its Gaussians can be weighed anew at every point to be lit: the light of each, times the cosine at the
+**Weighed at every point** (since 29 December 2026; `--field-mixture-weigh 0` turns it off, `cosine` in place of `0` leaves out the distance). The mixture is so small that all of its Gaussians can be weighed anew at every point to be lit: the light of each, times the cosine at the
 receiver, over the squared distance, both softened by the size of the Gaussian (`weigh()` in `gaussian_field.cpp`). It takes 0.65 microseconds for 512 Gaussians. Light samples then go to near lights more often and hardly ever
 below the horizon of the surface, where half of them went before. That lowers the error per sample by up to 46%, and each sample costs more, because hardly any light sample is dropped before its ray is traced. The error at equal time, relative to that of
 512 Gaussians that count the same everywhere (3 s and 10 s per render, 5 and 4 paired seeds, 95% intervals):
@@ -565,7 +565,7 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 |---|---|
 | `field_stochastic_hits_follow_compositing_weights` | stochastic transparency stops at Gaussian i with probability T_i alpha_i; exclusion |
 | `field_estimators_are_unbiased` | 32 combinations of evaluation, selection, tree build, compensation, threshold, unit of the MIS weights and resampling, under each strategy, against quadrature |
-| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light, by the tree, and directions from the mixture (weighed at every point or not) and from a map, with and without compensation |
+| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light, by the tree, and directions from the mixture (weighed at every point by angle and distance, by the angle alone, or not) and from a map, with and without compensation |
 | `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians cut by a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
 | `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power, and no more than with a map of the light at that very point; directions from a mixture have less noise still |
 | `field_arrival_looks_from_every_object` | two objects on either side of a dark wall with a lamp each: both lamps get half of the light samples |
