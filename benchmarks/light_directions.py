@@ -9,8 +9,9 @@ Equal-area fisheye views of the upper hemisphere from the middle of the objects:
   power     density of light samples (1/sr) with lights chosen by emitted power
   mixture   the same for directions from the mixture that the renderer fits to the light at the objects, the same share everywhere
   weighed   the same with the mixture weighed for a point that faces left, on the side of the sphere
-Results: benchmarks/results/light_directions/<scene>.npz, and how well each density fits in <scene>.json: the share of
-the light above that comes from directions where light samples are rarer than BSDF samples can be (density below 1 / pi).
+Results: benchmarks/results/light_directions/<scene>.npz, and how well each density fits in <scene>.json. thin: of the light from
+bright directions (ten times the mean and more), the share that comes from where light samples are rarer than BSDF samples can be
+(density below 1 / pi). The renderer reports the same from points all over the objects (--field-report).
 """
 import argparse
 import json
@@ -148,7 +149,8 @@ def main():
             full[name][inside] = np.minimum(v, 6e4)
         np.savez_compressed(out / f"{scene.stem}.npz", **full)
         fit = {"mean": average, "light": float(light.sum() * pixel), "samples_above": {n: float(maps[n].sum() * pixel) for n in ("power", "mixture", "weighed")},
-               "thin": {n: float(light[maps[n] < 1 / math.pi].sum() / light.sum()) for n in ("power", "mixture")}}
+               "bright": float(light[light > 9 * average].sum() / light.sum()),
+               "thin": {n: float(light[(light > 9 * average) & (maps[n] < 1 / math.pi)].sum() / light[light > 9 * average].sum()) for n in ("power", "mixture")}}
         (out / f"{scene.stem}.json").write_text(json.dumps(fit, indent=2) + "\n")
         print(scene.stem, json.dumps(fit), flush=True)
 

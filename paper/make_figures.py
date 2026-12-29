@@ -267,7 +267,7 @@ def fig_directions():
     scale = matplotlib.colors.LogNorm(0.03, 100)
     light = d["light"].astype(float)
     light /= light.sum() * 2 * np.pi / (r < 1).sum()  # as a density
-    shown = [(None, "The room, from the objects"), (light, "Light above the mean"), (d["power"], "Samples: lights by power"), (d["mixture"], "Samples: our mixture"), (d["weighed"], "for a point facing left")]
+    shown = [(None, "View from the objects"), (light, "Light above the mean"), (d["power"], "Samples: lights by power"), (d["mixture"], "Samples: our mixture"), (d["weighed"], "for a point facing left")]
     fig, axes = plt.subplots(1, 5, figsize=(7.1, 1.6))
     for ax, (v, title) in zip(axes, shown):
         rgb = srgb(np.clip(d["view"].astype(float), 0, 1)) if v is None else blues(scale(np.maximum(v.astype(float), 1e-6)))[..., :3]

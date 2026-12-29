@@ -1,11 +1,11 @@
 {
   "scenes": [
-    "/home/user/Project-CSI/captures/real_conference/trained/complete-hdr/real_conference_complete-hdr.xml"
+    "captures/real_conference/trained/complete-hdr/real_conference_complete-hdr.xml"
   ],
   "time": 10.0,
   "seeds": 10,
   "ref_time": 600.0,
-  "extra": "",
+  "extra": "--threads 4",
   "methods": {
     "bsdf": [
       "--integrator",
@@ -102,6 +102,14 @@
       "--field-sampler",
       "arrival"
     ],
+    "mixture_even": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture-weigh",
+      0
+    ],
     "mixture": [
       "--field-compensation",
       1,
@@ -152,5 +160,5 @@
     "logical_cores": 4,
     "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
   },
-  "renderer_commit": "c92c05d"
+  "renderer_commit": "b60df09"
 }

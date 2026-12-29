@@ -1,6 +1,6 @@
 {
   "scenes": [
-    "/home/user/Project-CSI/captures/real_lectureroom/trained/complete-hdr/real_lectureroom_complete-hdr.xml"
+    "captures/real_lectureroom/trained/complete-hdr/real_lectureroom_complete-hdr.xml"
   ],
   "time": 10.0,
   "seeds": 10,
