@@ -32,7 +32,7 @@ LightHarmony3D~\cite{LightHarmony3D2026} completes the light with a generative m
 the shading in their photos. AIR~\cite{AIR2026} takes the reflected light from the photos, assumes one paint per region, and treats clipped surfaces as lower bounds, to fit the lamps
 that an agent places. All of these return one set of lights, AIR with standard errors. We ask for \emph{all} light that explains the photos, which tells how wrong any one answer can be.
 \emph{Light probes.} Mirror balls measure the light at one point~\cite{Debevec1998}; flat probes~\cite{Alldrin2006} and shiny
-things that happen to be in the picture~\cite{Yu2023} replace them. We use the walls, which every capture of a room contains.
+things that happen to be in the picture~\cite{Yu2023} replace them, and so does a chrome ball that a diffusion model paints into a photo~\cite{DiffusionLight2024,DiffusionLightTurbo2025}. We use the walls, which every capture of a room contains.
 \emph{Ambiguity.} The images of an object under all possible lights form a convex cone~\cite{Belhumeur1998}, with guaranteed
 approximations~\cite{Zhang2013}; our set of consistent light is a polyhedron of the same family, for a whole room and unknown paint. Plausible
 lights can also be sampled from a learned prior~\cite{Lyu2023}, which shows variety but proves nothing.
