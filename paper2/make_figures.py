@@ -425,6 +425,44 @@ def trained_numbers(rows, info, prefix="Tr"):
         f.write("".join(f"\\newcommand{{\\{prefix + k[2:]}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
 
+def fig_real(rows):
+    """Every single case in the real rooms, with a sheet of paper: what the capture shows, the estimate, and the range."""
+    cases = {n: [[pick(rows, room=room, place=p, photos=n, paper=1) for p in dict.fromkeys(r["place"] for r in pick(rows, room=room, photos=n))] for room in REAL] for n in (4, 12)}
+    width = {n: sum(len(place) + 1.5 for room in v for place in room) + 6 for n, v in cases.items()}
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.5), sharey=True, gridspec_kw={"width_ratios": list(width.values())})
+    for ax, (n, rooms) in zip(axes, cases.items()):
+        x, ticks = 0.0, []
+        for label, places in zip(REAL.values(), rooms):
+            left = x
+            for q in places:
+                for kind, c in (("hdr", BLUE), ("clip", ORANGE)):
+                    for r in pick(q, kind=kind):
+                        ax.plot([x, x], [r["lo"], r["hi"]], color=c, lw=1.7, solid_capstyle="butt", zorder=2)
+                        ax.plot(x, r["known"], "_", color=INK, ms=3.6, mew=1.1, zorder=3)
+                        ax.plot(x, r["estimate"], "o", color=c, mec="white", mew=0.6, ms=3.6, zorder=4)
+                        x += 1
+                x += 1.5
+            if places:
+                ticks.append(((left + x - 2.5) / 2, label.replace(" ", "\n")))
+                x += 3
+        ax.axhline(1, color=INK, lw=0.7, zorder=1)
+        ax.set_yscale("log")
+        ax.set_ylim(top=36)
+        ax.set_yticks([0.25, 0.5, 1, 2, 4, 8, 16, 32], ["0.25", "0.5", "1", "2", "4", "8", "16", "32"])
+        ax.minorticks_off()
+        ax.set_xticks([v for v, _ in ticks], [v for _, v in ticks])
+        ax.set_xlim(-2, x - 2.5)
+        ax.grid(axis="y", color=GRID, lw=0.5)
+        ax.tick_params(length=0)
+        ax.set_title(f"{n} photos and a sheet of paper", fontsize=7.5, loc="left")
+    axes[0].set_ylabel("brightness of the cube (truth = 1)")
+    handles = [plt.Line2D([], [], color=BLUE, lw=2.5, label="possible, and estimate, full dynamic range"), plt.Line2D([], [], color=ORANGE, lw=2.5, label="the same, ordinary photos"),
+               plt.Line2D([], [], color=INK, marker="_", ls="", ms=6, mew=1.2, label="as captured")]
+    fig.legend(handles=handles, loc="upper center", ncols=3, frameon=False, fontsize=6.8, handlelength=1.4, columnspacing=1.8, borderpad=0, bbox_to_anchor=(0.5, 0.995))
+    fig.tight_layout(pad=0.4, w_pad=1.0, rect=(0, 0, 1, 0.93))
+    fig.savefig(FIG / "real.pdf", metadata={"CreationDate": None})
+
+
 def real_rooms(rows):
     """Table and macros for Sec. Real photographs, from the rows of real_light.py: a few real photos of a place, and the capture of all photos as the truth."""
     pct, out, body = lambda v: f"{100 * v:.0f}", {}, []
@@ -448,9 +486,9 @@ def real_rooms(rows):
                 "& \\multicolumn{2}{c}{error (\\%)} & \\multicolumn{2}{c}{range} & " * len(names) + r"\\" + "\n" + ("& capt. & est. & -- & paper & holds " * len(names)).rstrip(), body, "l" + "rrrrr" * len(names))
     out["RealHolds"], out["RealAll"] = coverage(rows)
     out |= {"RealPlaces": len({(r["room"], r["place"]) for r in rows}), "RealOwnLow": pct(min(col(rows, "accuracy"))), "RealOwnHigh": pct(max(col(rows, "accuracy")))}
-    # The truth: does it send the photos' light back to their cameras, does it agree with the trained captures, and does the object see holes in it?
-    sent = [json.loads(f.read_text())["light"] for f in sorted((RESULTS / "light_real").glob("*.json"))]
-    out |= {"RealSentLow": f"{min(sent):.2f}", "RealSentHigh": f"{max(sent):.2f}", "RealTrained": pct(off(rows, "trained")), "RealLost": f"{100 * max(col(rows, 'lost')):.1f}"}
+    # The truth: how much its lamps were scaled to send the photos' light back to their cameras, does it agree with the trained captures, and does the object see holes in it?
+    scaled = [json.loads(f.read_text())["lamps_scaled"] for f in sorted((RESULTS / "light_real").glob("*.json"))]
+    out |= {"RealLampsLow": f"{min(scaled):.2f}", "RealLampsHigh": f"{max(scaled):.2f}", "RealTrained": pct(off(rows, "trained")), "RealLost": f"{100 * max(col(rows, 'lost')):.1f}"}
     with open(HERE / "numbers.tex", "a") as f:
         f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
@@ -505,6 +543,7 @@ def main():
                        for n, k, p in (("Known", "known", 0), ("Est", "estimate", 1)) for tag, c in (("Hdr", "casual-hdr"), ("Depth", "casual"))}}.items()))
     if real := load("light_real"):
         real_rooms(real)
+        fig_real(real)
     try:
         print(draw_teaser())
     except FileNotFoundError:
