@@ -23,19 +23,3 @@ Our contributions:
 \item an evaluation on six rooms with path-traced truth, including rooms that break each of our
   assumptions (Sec.~\ref{sec:results}), and a tool that applies the method to a trained capture.
 \end{itemize}
-
-\paragraph*{Related work.}
-\emph{Light from surfaces.} Inverse global illumination~\cite{Yu1999} recovers the paint of a room whose lights are
-known; inverse lighting recovers lights for known or desired surfaces~\cite{Patow2003,Gkaravelis2015}. Joint recovery from photos relies
-on learned priors or fitted emitters~\cite{Li2022,IRIS2024,EAGPT2026,RoomLight2026}. Two recent works read the walls as we do.
-LightHarmony3D~\cite{LightHarmony3D2026} completes the light with a generative model and then fits a few lamps, some outside all photos, so that the captured surfaces show
-the shading in their photos. AIR~\cite{AIR2026} takes the reflected light from the photos, assumes one paint per region, and treats clipped surfaces as lower bounds, to fit the lamps
-that an agent places. All of these return one set of lights, AIR with standard errors. We ask for \emph{all} light that explains the photos, which tells how wrong any one answer can be.
-\emph{Light probes.} Mirror balls measure the light at one point~\cite{Debevec1998}; flat probes~\cite{Alldrin2006} and shiny
-things that happen to be in the picture~\cite{Yu2023} replace them, and so does a chrome ball that a diffusion model paints into a photo~\cite{DiffusionLight2024,DiffusionLightTurbo2025}. We use the walls, which every capture of a room contains.
-\emph{Ambiguity.} The images of an object under all possible lights form a convex cone~\cite{Belhumeur1998}, with guaranteed
-approximations~\cite{Zhang2013}; our set of consistent light is a polyhedron of the same family, for a whole room and unknown paint. Plausible
-lights can also be sampled from a learned prior~\cite{Lyu2023}, which shows variety but proves nothing.
-\emph{Which view next.} Active view selection for radiance fields asks which photo improves the image of the
-scene~\cite{FisherRF2024}, or which illumination improves a relightable one~\cite{Lyu2024}. We ask which photo improves the light arriving at
-a place. We know of no prior work that bounds the appearance of an inserted object or plans photos for its light.
