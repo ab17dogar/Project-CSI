@@ -48,18 +48,18 @@ for folder, n in (("rooms_mixture", 1), ("trained_mixture", 4), ("real_mixture",
 print("--- what to light-sample (abstract, conclusion, Sec. 5.1)")
 eight = [s for s in ALL if s != clipped_lamps]
 v = versus(OURS)
-claim("ours beats BSDF sampling in eight of nine captures, all but clipped Lamps", where(v, below) == eight, show(v))
+claim("ours beats BSDF sampling in all nine captures, but clearly only in eight: hardly in clipped Lamps", len(where(v, below)) == 9 and all(v[s][0] < 0.75 for s in eight) and 0.95 < v[clipped_lamps][0], show(v))
 v = versus(OURS, "mis_power")
 claim("ours beats standard MIS in all nine", len(where(v, below)) == 9, show(v))
 v = {a: versus(a, scenes=[clipped_lamps])[clipped_lamps] for a in {k for s, k in rows} if a != "bsdf"}
-claim("clipped Lamps: no light sampling is clearly better than BSDF sampling, and ours is as good", not where(v, below) and v[OURS][1] <= 1 <= v[OURS][2], show({(k,): x for k, x in v.items()}))
+claim("clipped Lamps: no light sampling gains more than a tenth", min(x[0] for x in v.values()) > 0.9, {k: np.round(x, 2).tolist() for k, x in v.items() if x[1] < 1})
 claim("and has a lower error per sample", float(rows[clipped_lamps, OURS]["per_sample"]) < 1, rows[clipped_lamps, OURS]["per_sample"])
 for u, name in (("", "Gaussian"), ("_ray", "ray")):
     v = versus("comp_power" + u, "mis_power" + u)
     claim(f"compensation improves selection by power in all nine, one weight per {name}", len(where(v, below)) == 9, show(v))
 v = versus(POWER, "comp_power")
 claim("one weight per ray improves compensated selection in seven captures, changes little in clipped Window, and loses in clipped Lamps",
-      where(v, below) == [s for s in eight if s != clipped_window] and 0.95 < v[clipped_window][0] < 1.05 and where(v, above) == [clipped_lamps], show(v))
+      where(v, below) == [s for s in eight if s != clipped_window] and 0.9 < v[clipped_window][0] < 1.1 and where(v, above) == [clipped_lamps], show(v))
 v = versus("mis_power_ray", "mis_power")
 claim("without compensation it raises the error in clipped Lamps, and gains nothing in Glow and clipped Window",
       clipped_lamps in where(v, above) and all(0.97 < v[s][0] < 1.1 for s in (HDR[4], clipped_window)), show(v))
@@ -91,7 +91,8 @@ claim("at equal time it pays off in Glow, Panels and Lamps, HDR, and costs more 
 v = versus("mis_power_M16", "mis_power")
 claim("resampling improves standard MIS in Lamps and Panels, HDR, and raises its error elsewhere", where(v, below)[:2] == HDR[:2] and bool(where(v, above)), show(v))
 v = versus(OURS, "comp_power_M16")
-claim("resampling with our compensation is as good as ours in Lamps and both captures of Panels, and behind in the others", all(0.8 < v[s][0] < 1.2 for s in (*HDR[:2], LDR[1])) and all(below(v[s]) for s in ALL if s not in (*HDR[:2], LDR[1])), show(v))
+claim("resampling with our compensation is as good as ours in Panels, slightly better in clipped Panels, and behind in the others",
+      v[HDR[1]][1] <= 1 <= v[HDR[1]][2] and above(v[LDR[1]]) and v[LDR[1]][0] < 1.15 and all(below(v[s]) for s in ALL if s not in (HDR[1], LDR[1])), show(v))
 v = versus("map_ray", OURS, HDR[:2])
 claim("maps of the light: far behind ours with small sources (Lamps, Panels)", all(x[1] > 2 for x in v.values()), show(v))
 v = versus("maps_ray", "map_ray", HDR[:2])

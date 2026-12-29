@@ -527,6 +527,7 @@ def study_numbers():
     out["GainGlow"] = times(1 / ratio(glow, ours))
     out |= {"OursClippedLamps" + n: two(v) for n, v in zip(("", "Low", "High"), compare(seeds, (ldr[0],), ours, "bsdf"))}
     out["OursClippedLampsSample"] = two(float(rows[ldr[0], ours]["per_sample"]))
+    out["ClippedLampsBest"] = f"{100 * (1 - min(ratio(ldr[0], a) for s, a in rows if s == ldr[0])):.0f}"
     # The exceptions are named in the text; check_claims.py tests that there are no others.
     eight = [s for s in (*hdr, *ldr) if s != ldr[0]]
     span("Ours", ours, "bsdf", eight)
@@ -543,11 +544,12 @@ def study_numbers():
     v = [float(rows[s, ours]["per_sample"]) / float(rows[s, POWER]["per_sample"]) for s in (*hdr, *ldr)]
     out |= {"ThirdSampleLow": two(min(v)), "ThirdSampleHigh": two(max(v))}
     if (lamps, "mis_power_M16") in seeds:
-        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (lamps, panels, ldr[1])])):
+        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (panels, ldr[1])])):
             span("Resampled" + name, "mis_power_M16", "mis_power", some)
             span("ResampledOurs" + name, ours, "mis_power_M16", some)
             span("ResampledComp" + name, ours, "comp_power_M16", some)
             span("ResampledEmitters" + name, ours, "emitters_M16", some)
+        out |= {"ResampledComp" + n: two(ratio(s, "comp_power_M16", ours)) for n, s in (("Panels", panels), ("ClippedPanels", ldr[1]))}
     out |= {"RayPlain" + n: two(ratio(s, "mis_power_ray", "mis_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]), ("Glow", glow))}
     out["TreeGlow"] = two(ratio(glow, "mis_tree"))
     out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
