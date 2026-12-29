@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_mixture,trained_mixture,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,real_places,reach} and writes
+Reads benchmarks/results/{rooms_mixture,trained_mixture,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -40,6 +40,8 @@ MAPS = {"map_ray": "one map per object", "maps_ray": "eight maps per object"}  #
 CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic bounce and shadow rays"}
 # The studies, and the ones from before there was a mixture, which stand in for a missing one.
 STUDIES = {"rooms_mixture": "rooms_arrival", "trained_mixture": "trained_rays", "overlap_mixture": "overlap_arrival", "kappa_mixture": "kappa_arrival", "bias_mixture": "bias", "real_mixture": "real_rays"}
+# The captures of the real rooms that were trained from ordinary photos were measured on another machine than those from HDR photos.
+ALSO = {"real_mixture": ["real_other"]}
 
 
 def finished(name):
@@ -56,6 +58,7 @@ def study(name):
 
 
 warned = set()
+WORDS = "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 # The study of the fused captures on another machine, with older methods only.
 OTHER_MACHINE = "rooms_rays" if finished("rooms_mixture") else "rooms_rays_intel"
 
@@ -91,6 +94,11 @@ def seed_errors(name="rooms_mixture"):
     for r in table(study(name), "runs.csv"):
         out[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
     return stand_in(out)
+
+
+def parts(folder, name):
+    """The files of this name in all parts of a study"""
+    return [f for d in (study(folder), *ALSO.get(folder, ())) for f in sorted((RESULTS / d).glob(f"*/{name}"))]
 
 
 def lights_of(name):
@@ -251,6 +259,40 @@ def fig_densities():
         ax.text(x, y, text, va="center", fontsize=6.8, color=INK, linespacing=1.05)
     fig.tight_layout(pad=0.3, h_pad=0.15)
     fig.savefig(FIG / "densities.pdf", metadata={"CreationDate": None})
+
+
+def fig_directions():
+    """Where the light of the lecture room comes from, seen from the objects, and where light samples go (light_directions.py)."""
+    f = RESULTS / "light_directions" / "real_lectureroom_complete-hdr.npz"
+    if not f.is_file():
+        return print("no maps of the directions; skipping their figure")
+    d = np.load(f)
+    size = d["light"].shape[0]
+    u = (np.arange(size) + 0.5) / size * 2 - 1
+    r = np.hypot(*np.meshgrid(u, u))
+    disc = np.clip((1 - r) * size / 2, 0, 1)
+    srgb = lambda v: np.where(v <= 0.0031308, 12.92 * v, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - 0.055)
+    blues = matplotlib.colors.LinearSegmentedColormap.from_list("blues", ["#ffffff", "#cfe0f6", "#7fb0ea", BLUE, "#174a8c", "#06182f"])
+    scale = matplotlib.colors.LogNorm(0.03, 100)
+    light = d["light"].astype(float)
+    light /= light.sum() * 2 * np.pi / (r < 1).sum()  # as a density
+    shown = [(None, "The room, from the objects"), (light, "Light above the mean"), (d["power"], "Samples: lights by power"), (d["mixture"], "Samples: our mixture"), (d["weighed"], "for a point facing left")]
+    fig, axes = plt.subplots(1, 5, figsize=(7.1, 1.6))
+    for ax, (v, title) in zip(axes, shown):
+        rgb = srgb(np.clip(d["view"].astype(float), 0, 1)) if v is None else blues(scale(np.maximum(v.astype(float), 1e-6)))[..., :3]
+        ax.imshow(np.dstack([rgb, disc]), interpolation="antialiased")
+        ax.set_axis_off()
+        ax.set_title(title, fontsize=7, pad=2)
+        if v is not None:
+            ax.add_patch(plt.Circle((size / 2 - 0.5, size / 2 - 0.5), size / 2, fill=False, ec=AXIS, lw=0.6, clip_on=False))
+    fig.subplots_adjust(left=0.002, right=0.925, bottom=0.01, top=0.9, wspace=0.04)
+    bar = fig.colorbar(matplotlib.cm.ScalarMappable(scale, blues), cax=fig.add_axes([0.938, 0.12, 0.011, 0.66]))
+    bar.set_ticks([0.1, 1, 10, 100], labels=["0.1", "1", "10", "100"])
+    bar.ax.minorticks_off()
+    bar.ax.tick_params(length=2, labelsize=6.5, pad=2)
+    bar.outline.set_linewidth(0.4)
+    bar.ax.set_title("1/sr", fontsize=6.5, pad=3)
+    fig.savefig(FIG / "directions.pdf", dpi=300, metadata={"CreationDate": None})
 
 
 def fig_noise():
@@ -421,7 +463,7 @@ def trained_rows(folder):
     """(room, capture, method): its row and its error for every seed, for the
     captures trained by 3DGS (trained_rooms.py --steps noise)."""
     rows, runs = {}, defaultdict(dict)
-    for f in sorted((RESULTS / study(folder)).glob("*/table.csv")):
+    for f in parts(folder, "table.csv"):
         for r in csv.DictReader(open(f)):
             rows[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
         for r in csv.DictReader(open(f.with_name("runs.csv"))):
@@ -448,7 +490,7 @@ def compare(runs, scene, a, b):
 
 def trained_lights(folder="trained_mixture"):
     """(room, capture): the report on its lights. per_ray is the number of light-sampled Gaussians on the ray of a light sample."""
-    return {(f.parent.name, c): v for f in (RESULTS / study(folder)).glob("*/lights.json") for c, v in json.loads(f.read_text()).items()}
+    return {(f.parent.name, c): v for f in parts(folder, "lights.json") for c, v in json.loads(f.read_text()).items()}
 
 
 def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
@@ -532,8 +574,8 @@ def study_numbers():
     span("Hybrid", f"{ours}_hybrid", ours)
     span("StochasticBsdf", "bsdf_sto", "bsdf")
     # Maps of the light at the objects, against ours
+    about = lambda v: two(v) if v < 1.5 else times(v)
     if (lamps, "map_ray") in seeds:
-        about = lambda v: two(v) if v < 1.5 else times(v)
         out |= {"Map" + ROOMS[s.split("/")[0]]: about(ratio(s, "map_ray", ours)) for s in hdr}
         span("MapClipped", "map_ray", ours, ldr)
         span("Maps", "maps_ray", "map_ray", [lamps, panels])
@@ -560,7 +602,7 @@ def study_numbers():
     out["DensityRatio"] = f"{round(density['all_over_bsdf_at_center'], -2):.0f}"
 
     bias = [json.loads(f.read_text()) for f in (RESULTS / study("bias_mixture")).glob("*.json")]
-    out |= {"BiasCaptures": ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(bias)],
+    out |= {"BiasCaptures": WORDS[len(bias)],
             "BiasLow": f"{min(b['light'] for b in bias):.3f}", "BiasHigh": f"{max(b['light'] for b in bias):.3f}"}
     narrow = min(bias, key=lambda b: b["hi"] - b["lo"])
     out |= {"BiasNarrowLow": f"{narrow['lo']:.4f}", "BiasNarrowHigh": f"{narrow['hi']:.4f}"}
@@ -588,7 +630,15 @@ def study_numbers():
     out |= {"TrLightsLow": f"{min(rest):.0f}", "TrLightsHigh": f"{max(rest):.0f}"}
     gains = [1 / compare(trained, s, ours, "bsdf")[0] for s in bright]
     out |= {"TrGainLow": times(min(gains)), "TrGainHigh": times(max(gains)), "TrStandardGainLamps": times(1 / compare(trained, ("room_lamps", "complete-hdr"), "mis_power", "bsdf")[0])}
-    won = [compare(seed_errors(), (s,), ours, "bsdf")[2] < 1 for s in hdr + ldr] + [compare(trained, s, ours, "bsdf")[2] < 1 for s in scenes]
+    # For every capture: is it from HDR photos, and is the whole interval of our error below that of BSDF sampling?
+    trained_scenes = scenes
+    won = [(s in hdr, compare(seed_errors(), (s,), ours, "bsdf")[2] < 1) for s in hdr + ldr] + [(s[1] == "complete-hdr", compare(trained, s, ours, "bsdf")[2] < 1) for s in scenes]
+    # Against the other approaches: one of 16 light samples (the best of its three versions), maps of the light at the objects
+    if (*bright[0], "comp_power_M16") in trained:
+        out["TrResampledBest"] = times(min(compare(trained, s, m, ours)[0] for s in bright for m in ("mis_power_M16", "emitters_M16", "comp_power_M16")))
+        out |= {name + ROOMS[s[0]]: about(compare(trained, s, m, ours)[0]) for s in scenes if s[1] == "complete-hdr" for name, m in (("TrMap", "map_ray"), ("TrEmitters", "emitters_ray"))}
+        v = [compare(trained, s, "map_ray", ours)[0] for s in ordinary]
+        out |= {"TrMapOrdinaryLow": two(min(v)), "TrMapOrdinaryHigh": two(max(v))}
 
     # Real rooms
     rows, real = trained_rows("real_mixture")
@@ -602,7 +652,7 @@ def study_numbers():
                         ("RealEmittersGain", gain("emitters_ray", "bsdf", bright)), ("RealMap", [1 / x for x in gain("map_ray", ours, bright)] if (*bright[0], "map_ray") in real else [0])):
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
-        for name, a, b, some in (("RealOrdinary", ours, "bsdf", ordinary), ("MixtureRealOrdinary", ours, POWER, ordinary), ("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
+        for name, a, b, some in (("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
                                  ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealEven", EVEN, ARRIVAL, bright), ("RealWeigh", ours, EVEN, bright), ("RealResampled", ours, "mis_power_M16", bright), ("RealResampledGain", "mis_power_M16", "bsdf", bright), ("RealResampledEmitters", ours, "emitters_M16", bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
                                  ("RealStochastic", ours + "_sto", ours, bright)):
             v = [compare(real, s, a, b)[0] for s in some if (*s, a) in real and (*s, b) in real]
@@ -612,11 +662,16 @@ def study_numbers():
             v = gain("mis_power_M16", "mis_power", bright)
             out |= {"RealResampledStandardLow": times(min(v)), "RealResampledStandardHigh": times(max(v)),
                     "RealResampledBest": times(min(gain(ours, m, bright)[i] for m in ("mis_power_M16", "emitters_M16", "comp_power_M16") for i in range(len(bright))))}
-        won += [compare(real, s, ours, "bsdf")[2] < 1 for s in scenes]
-        count = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][len(scenes)]
-        info = [json.loads(f.read_text()) for f in sorted((RESULTS / "real_mixture").glob("*/captures.json"))]
+        won += [(s in bright, compare(real, s, ours, "bsdf")[2] < 1) for s in scenes]
+        if ordinary:
+            for name, a in (("", ours), ("Standard", "mis_power"), ("Map", "map_ray")):
+                v = [compare(real, s, a, "bsdf")[0] for s in ordinary]
+                out |= {f"RealOrdinary{name}Low": two(min(v)), f"RealOrdinary{name}High": two(max(v))}
+            v = [float(rows[(*s, ours)]["per_sample"]) for s in ordinary]
+            out |= {"RealOrdinarySampleLow": two(min(v)), "RealOrdinarySampleHigh": two(max(v)), "RealOrdinaryCost": f"{100 * max(compare(real, s, ours, 'bsdf')[0] for s in ordinary) - 100:.0f}"}
+        info = [json.loads(f.read_text()) for f in parts("real_mixture", "captures.json")]
         used = [d[c] for d in info for c in TRAINED if c in d]
-        out["RealCaptures"] = count
+        out["RealCaptures"] = WORDS[len(scenes)]
         if info:
             out |= {"RealBrightest": f"{max(d['brightest'] for d in info):.0f}",
                     "RealGaussLow": round(min(d["gaussians"] for d in used) / 1000), "RealGaussHigh": round(max(d["gaussians"] for d in used) / 1000),
@@ -625,12 +680,14 @@ def study_numbers():
         lights = [v for (_, c), v in trained_lights("real_mixture").items() if c == "complete-hdr"]
         out |= {"HiddenPower": f"{100 * max(d['hidden'] for d in lights):.0f}", "HiddenPowerLow": f"{100 * min(d['hidden'] for d in lights):.0f}",
                 "ThinPower": f"{100 * max(d['thin'] for d in lights):.0f}", "ThinOurs": f"{100 * max(d['thin_ours'] for d in lights):.1f}",
-                "RealLightsLow": f"{min(d['per_ray'] for d in lights):.0f}", "RealLightsHigh": f"{max(d['per_ray'] for d in lights):.0f}"}
+                "RealTermsArrivalLow": f"{min(d['terms_arrival'] for d in lights):.0f}", "RealTermsArrivalHigh": f"{max(d['terms_arrival'] for d in lights):.0f}"}
         if all("terms_ours" in d for d in lights):
             out |= {"RealTermsLow": f"{min(d['terms_ours'] for d in lights):.0f}", "RealTermsHigh": f"{max(d['terms_ours'] for d in lights):.0f}"}
         if terms := [v["terms_ours"] for group in (lights, trained_lights().values(), lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
             out |= {"TermsLow": f"{min(terms):.0f}", "TermsHigh": f"{max(terms):.0f}"}
-    out |= {"CapturesWon": sum(won), "CapturesAll": len(won)}
+    out["CapturesGainHigh"] = times(max([1 / compare(seed_errors(), (s,), ours, "bsdf")[0] for s in hdr] + [1 / compare(trained, s, ours, "bsdf")[0] for s in trained_scenes] + [1 / compare(real, s, ours, "bsdf")[0] for s in dict.fromkeys(k[:2] for k in real)]))
+    out |= {"CapturesWon": sum(w for _, w in won), "CapturesAll": len(won), "CapturesHdr": WORDS[sum(h for h, _ in won)], "CapturesHdrWon": WORDS[sum(w for h, w in won if h)],
+            "CapturesOrdinary": WORDS[sum(not h for h, _ in won)], "CapturesOrdinaryWon": WORDS[sum(w for h, w in won if not h)]}
 
     # The objects at other places of the real rooms
     if places := errors_in_parts("real_places"):
@@ -653,7 +710,7 @@ def study_numbers():
             for (scene, m), e in mean.items():
                 if scene == s and m.startswith("aim_"):
                     beside[float(m.split("_")[1])].append((e / mean[s, OURS], e / mean[s, POWER]))
-        out |= {"ReachCaptures": len(power), "ReachPower": f"{100 * gmean(power) - 100:.0f}"}
+        out |= {"ReachCaptures": WORDS[len(power)], "ReachDistances": "0.25, 0.5, 1 and 1.5", "ReachPower": f"{100 * gmean(power) - 100:.0f}"}
         for d, name in ((0.25, "Quarter"), (0.5, "Half"), (1.0, "One"), (1.5, "More")):
             out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),
                     "Reach" + name + "Better": sum(b < 1 for _, b in beside[d]), "ReachCases": len(beside[d])}
@@ -716,7 +773,7 @@ def main():
     trained_table()
     trained_table("real_mixture", REAL, "real")
     poster_table(rows)
-    for draw in (fig_sampling, fig_planning, fig_densities, fig_places, fig_noise, fig_insertion, fig_real):
+    for draw in (fig_sampling, fig_planning, fig_densities, fig_directions, fig_places, fig_noise, fig_insertion, fig_real):
         draw()
     print("wrote", FIG, "and", TAB)
 

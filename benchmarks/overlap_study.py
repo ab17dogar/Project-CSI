@@ -33,8 +33,18 @@ LAMPS = [((-1.2, 1.7, -1.6), 0.09), ((1.7, 1.45, 1.3), 0.08)]  # as in capture_r
 COUNTS = (10, 100, 1000)
 
 
-def read_gaussians(scene):
-    """Means, principal axes (columns), sizes, opacities, luminances and projected areas times opacity of a scene's Gaussians."""
+def placement(scene):
+    """How a scene places its capture: a point p of the file is at position + scale * turn @ p."""
+    field = re.search(r"<GaussianField[^>]*[^/]>.*?</GaussianField>", Path(scene).read_text(), re.S)
+    get = lambda tag, names, default: ([float(re.search(rf'\b{n}="([^"]+)"', m[0])[1]) for n in names] if field and (m := re.search(rf"<{tag}\b[^>]*>", field[0])) else default)
+    x, y, z = np.radians(get("Rotation", "xyz", [0, 0, 0]))
+    assert x == z == 0, "only turns about the vertical"
+    return np.array(get("Position", "xyz", [0, 0, 0])), get("Scale", ["value"], [1])[0], np.array([[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]])
+
+
+def read_gaussians(scene, placed=True):
+    """Means, principal axes (columns), sizes, opacities, luminances and projected areas times opacity of a scene's Gaussians,
+    where the scene places them or as they are in the file."""
     field = re.search(r"<GaussianField([^>]*)>", Path(scene).read_text())[1]
     raw = (Path(scene).parent / re.search(r'file="([^"]+)"', field)[1]).read_bytes()
     start = raw.index(b"end_header\n") + 11
@@ -49,7 +59,11 @@ def read_gaussians(scene):
     w, x, y, z = (lambda q: q / np.linalg.norm(q, axis=1, keepdims=True))(get("rot_0", "rot_1", "rot_2", "rot_3")).T
     axes = np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
                      2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], 1).reshape(-1, 3, 3)
-    return get("x", "y", "z"), axes, size, opacity, radiance, opacity * size.prod(1) * np.sqrt((size ** -2.0).sum(1))
+    mean = get("x", "y", "z")
+    if placed:
+        at, scale, turn = placement(scene)
+        mean, axes, size = at + scale * mean @ turn.T, turn @ axes, scale * size
+    return mean, axes, size, opacity, radiance, opacity * size.prod(1) * np.sqrt((size ** -2.0).sum(1))
 
 
 def look_at_lights(scene, rays=1000, seed=0):

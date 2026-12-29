@@ -35,9 +35,9 @@ def digits(v, n=3):
 
 
 def rows_of(folder):
-    """scene: {method: row}, from folder/table.csv or the parts folder/*/table.csv"""
+    """scene: {method: row}, from folder/table.csv or the parts folder/*/table.csv, and from folders that belong to it"""
     out = {}
-    for f in [m.RESULTS / folder / "table.csv", *sorted((m.RESULTS / folder).glob("*/table.csv"))]:
+    for f in [f for d in (folder, *m.ALSO.get(folder, ())) for f in [m.RESULTS / d / "table.csv", *sorted((m.RESULTS / d).glob("*/table.csv"))]]:
         if f.is_file():
             for r in csv.DictReader(open(f)):
                 part = "" if f.parent.name == folder.split("/")[-1] else f.parent.name + "/"
@@ -87,7 +87,7 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
 def options():
     """What each method is, as options of the renderer."""
     found = {}
-    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "mixture_settings"):
+    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "mixture_settings", "resampling_settings"):
         for f in sorted((m.RESULTS / folder).rglob("run.json")):
             found |= json.loads(f.read_text())["methods"]
     lines.extend([r"\section{The methods as options of the renderer}", r"\noindent WHITE is 0.95 times the radiance at which ordinary photographs clip.", r"\begin{center}\footnotesize",
@@ -114,6 +114,22 @@ def bias():
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
 
 
+def reach():
+    """The mixture fitted to the light beside the objects, at four distances and in four directions each."""
+    runs = m.errors_in_parts("reach")
+    if not runs:
+        return missing.append("reach")
+    mean = {k: sum(v.values()) / len(v) for k, v in runs.items()}
+    far = sorted({float(k[1].split("_")[1]) for k in mean if k[1].startswith("aim_")})
+    lines.extend([r"\section{How far one mixture reaches}", rf"\noindent {setting('reach')}. relMSE at equal time relative to that with the mixture fitted at the objects: the mean of four directions, and the lowest and the highest of them.",
+                  r"\begin{center}\footnotesize", r"\begin{tabular}{@{}l" + "r" * (len(far) + 1) + "@{}}", r"\toprule",
+                  "Capture & " + " & ".join(rf"{d:g}\,m beside them" for d in far) + r" & selection by power \\", r"\midrule"])
+    for s in sorted({k[0] for k in mean}, key=by_room):
+        v = [[mean[s, a] / mean[s, m.OURS] for a in {k[1] for k in mean if k[0] == s and k[1].startswith(f"aim_{d:g}_")}] for d in far]
+        lines.append(capture(s) + " & " + " & ".join(f"{sum(x) / len(x):.2f} ({min(x):.2f}--{max(x):.2f})" for x in v) + rf" & {mean[s, m.POWER] / mean[s, m.OURS]:.2f} \\")
+    lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
+
+
 def capture(s):
     """A capture's name in words."""
     if n := re.search(r"lamps_(\d+)", s):
@@ -131,11 +147,13 @@ def by_room(s):
 def main():
     tables("Five rooms, idealized captures (Table 1)", "rooms_mixture", capture, by_room)
     tables("Captures trained from rendered photos", "trained_mixture", capture, by_room)
-    tables("Real rooms", "real_mixture", capture, by_room)
+    tables("Captures of real rooms", "real_mixture", capture, by_room)
     tables("Real rooms, the objects at other places", "real_places", lambda s: rf"{capture(s)}, place {s.split('_')[-1]}")
     tables("Lamps made of overlapping Gaussians", "overlap_mixture", capture, lambda s: ("lamps_" in s, len(s)))
     tables(r"Sensitivity to $\kappa$", "kappa_mixture", capture, by_room)
     tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
+    tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room)
+    reach()
     bias()
     options()
     (m.TAB / "supplement.tex").write_text("\n".join(lines) + "\n")

@@ -223,7 +223,7 @@ def find_places(room, capture, count=4, seed=0):
     (x, _, z), unit, _ = spot_of(room)
     s = 0.74 / unit
     P = s * np.load(OUT / f"real_{room}" / "trained" / "photos" / "points.npy").astype(float)
-    mean, axes, size, opacity, *_ = read_gaussians(capture)
+    mean, axes, size, opacity, *_ = read_gaussians(capture, placed=False)
     field = s * mean, np.swapaxes(axes, 1, 2) / (s * size)[:, :, None], opacity
     tree, field_tree, rng = cKDTree(P[:, [0, 2]]), cKDTree(field[0][:, [0, 2]]), np.random.default_rng(seed)
     floor = s * table_height(room) - 0.74

@@ -2,10 +2,9 @@
 \paragraph*{Limitations.}
 The captures with a ground truth come from rendered views of synthetic rooms with exact poses. In the real rooms we can measure the noise of a method, but not whether an inserted
 object looks as it would in that room. One mixture serves all points of the objects. That suits objects that are small against the room;
-larger ones would need several, each for a part of them. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
+larger ones would need several, each for a part of them. Its Gaussians are weighed by distance and angle, but not by what stands between them and a point. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
 a mean per region could adapt to captures that span bright and dark rooms. We take a light sample at every path vertex, also where it costs
-more than it gains. Efficiency-aware MIS~\cite{Grittmann2022}, which chooses sample counts by estimated cost and variance, could decide that for
-each capture. Our renderer
+more than it gains, as in captures of real rooms from ordinary photographs. A test render of a few seconds would show that, and efficiency-aware MIS~\cite{Grittmann2022}, which chooses sample counts by estimated cost and variance, could decide it. Our renderer
 runs on a CPU, and the relative cost of probabilities, sorting and shadow rays differs on a GPU.
 Emitter thresholding stands in for published systems that also reconstruct
 emitters, maps measured in advance for path guiding~\cite{Mueller2017}, which learns them while it renders, and resampling within a pixel for ReSTIR~\cite{Bitterli2020}, which also reuses samples of other pixels and
@@ -14,10 +13,10 @@ frames; we compare sampling strategies, not those systems.
 \paragraph*{Conclusion.}
 When everything emits, deciding what \emph{not} to sample as a light matters more than
 sampling the rest cleverly. Lights that overlap have to be weighed together, and light samples have to go where light comes from, which is not the same as where the lights are. Subtracting the mean radiance, giving all lights on
-a ray one weight, and drawing directions from a mixture fitted to the arriving light are enough to make next event estimation inside a capture pay off. Where lamps, panels or a window light the objects and the capture has the dynamic range to show them,
+a ray one weight, and drawing directions from a mixture that is fitted to the arriving light and weighed at every point are enough to make next event estimation inside a capture pay off. Where lamps, panels or a window light the objects and the capture has the dynamic range to show them,
 its error is \GainWindow{} to \GainLamps{} times lower than that of BSDF sampling in our fused captures, \TrGainLow{} to \TrGainHigh{} times in those trained from rendered photos, and
-\RealGainLow{} to \RealGainHigh{} times in real rooms. With clipped lamps less is left of this, and in one of our fused captures light sampling
-costs more than it gains.
+\RealGainLow{} to \RealGainHigh{} times in real rooms. Ordinary photographs clip the lamps and leave less of this: of \CapturesOrdinary{} such captures \CapturesOrdinaryWon{} still gain, but those of the real rooms do not.
+Light sampling and high dynamic range photographs belong together.
 The first idea applies to any representation that stores outgoing radiance on every surface, such as
 neural fields, surfels, or baked radiance caches, and the other two to any whose primitives overlap.
 

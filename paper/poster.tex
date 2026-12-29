@@ -90,13 +90,12 @@ HDR photos~\cite{FIPT2023,EAGPT2026}. All methods run in one renderer for the sa
 \emph{Real rooms.} Our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. With lights chosen by power it is only \RealPowerGainLow{} to \RealPowerGainHigh{} times lower.
 Standard light sampling gains little, and a light tree is worse than sampling no lights at all.
 
-\emph{Marked lamps.} A perfect lamp mask is as good where rendered lamps light the objects, but not in real rooms, and not where the objects see only a bright patch of ceiling (Uplighter), because the patch is not a lamp.
+\emph{Marked lamps.} A perfect lamp mask can compete in the idealized captures, but not where training has piled the Gaussians up, and not where the objects see only a bright patch of ceiling (Uplighter), because the patch is not a lamp.
 
-\emph{Clipped photos} lose most of the lamps' light and with it most of the benefit. In the one capture out of \CapturesAll{} in which our method loses, small lamps are clipped, and no light
-sampling pays off.
+\emph{Ordinary photos} clip the lamps, which takes most of their light and with it most of the benefit. In captures of the same three real rooms trained from ordinary photos, nothing is left to gain, and light sampling costs up to \RealOrdinaryCost\% more error.
 
 \section{Conclusion}
-When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly, and lights that overlap have to be weighted together, and light samples have to go where the light comes from. The first idea
+When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly, lights that overlap have to be weighed together, and light samples have to go where the light comes from. The first idea
 applies to any representation that stores outgoing radiance, the others to any whose primitives overlap.
 
 \bibliographystyle{eg-alpha-doi}
