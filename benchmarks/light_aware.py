@@ -23,7 +23,7 @@ import common
 from capture_planning import room as photo_room
 from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
                            write_room)
-from light_bounds import (BINARY, LUM, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
+from light_bounds import (BINARY, LUM, clusters, consistent_light, lamps, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
                           variation, with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.3
@@ -221,11 +221,11 @@ class study:
         refine = int(np.ceil(cell / FINE))
         unseen = unseen_cells([self.views[i] for i in photos], *hull, n * refine)
         T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile, most=tiles_at_most), self.paper * paper, PAPER_AT)
-        cl = clusters(g["p"], g["share"], 3.5 * VOXEL)
+        cl, clipped = lamps(g, 3.5 * VOXEL)
         work = self.dir / label
         work.mkdir(exist_ok=True)
         a, b = run_transport(self.dir / f"{label}.xml", work, hull, cell, T, self.dir / f"{label}_objects.xml", self.rows, cl,
-                             g["share"], unseen, refine, rays=rays, light_samples=64, spp=spp, threads=self.threads, seed=seed)
+                             clipped, unseen, refine, rays=rays, light_samples=64, spp=spp, threads=self.threads, seed=seed)
         return {"tiles": T, "a": a, "b": b, "hull": hull, "photos": list(photos), "g": g, "clusters": cl, "unseen": unseen,
                 "refine": refine, "short": list(short), "pixels": [int(self.views[i]["valid"].sum()) for i in photos]}
 

@@ -152,6 +152,18 @@ def clusters(p, share, reach):
     return label
 
 
+def lamps(g, reach):
+    """The clusters that may be lamps: per Gaussian, which one, and the part of its pixels that clipped. Those that
+    mostly face up, such as tables and floors, are left out: they reflect light but emit none. g["probe"], if it is
+    there, says which Gaussians have a normal."""
+    label = clusters(g["p"], g["share"], reach)
+    on = label >= 0
+    if on.any():
+        up = np.bincount(label[on], (g.get("probe", True) & (g["n"][:, 1] > 0.9))[on]) > 0.5 * np.bincount(label[on])
+        label[on] = np.where(up, -1, np.cumsum(~up) - 1)[label[on]]
+    return label, np.where(label >= 0, g["share"], 0)
+
+
 def unseen_cells(views, lo, hi, n):
     """Per cell of an n-grid over [lo, hi] (x fastest): could something hide
     there? Not where a camera ray passed, nor where it ended: the cell of a

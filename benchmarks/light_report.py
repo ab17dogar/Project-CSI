@@ -32,7 +32,7 @@ import numpy as np
 
 from capture_rooms import fuse, scene_xml, write_ply
 from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
-from light_bounds import (BINARY, LUM, clusters, consistent_light, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
+from light_bounds import (BINARY, LUM, clusters, consistent_light, lamps, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
                           variation, with_paper)
 
 WIDTH, HEIGHT = 160, 120
@@ -143,17 +143,6 @@ def settle(views):
         valid[white] = measured.query(v["p"][white], distance_upper_bound=3.5 * VOXEL)[0] == np.inf
         out.append({**v, "valid": valid})
     return out
-
-
-def lamps(g):
-    """The connected surfaces that clipped and may be lamps: per Gaussian, which one, and the part of its pixels that
-    clipped. Surfaces that mostly face up, such as tables and floors, are left out: they reflect light but emit none."""
-    label = clusters(g["p"], g["share"], 3.5 * VOXEL)
-    on = label >= 0
-    if on.any():
-        up = np.bincount(label[on], (g["probe"] & (g["n"][:, 1] > 0.9))[on]) > 0.5 * np.bincount(label[on])
-        label[on] = np.where(up, -1, np.cumsum(~up) - 1)[label[on]]
-    return label, np.where(label >= 0, g["share"], 0)
 
 
 def rebuild(views, clipping):
@@ -374,7 +363,7 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
                 raise SystemExit("no surface facing up at --paper; give its color with --paper-srgb")
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, albedo=albedo)
-    cl, clipped = lamps(g)
+    cl, clipped = lamps(g, 3.5 * VOXEL)
     options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
     a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
     (work / "cube").mkdir(exist_ok=True)

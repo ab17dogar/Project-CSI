@@ -9,7 +9,7 @@ patches ($0.6$\,m) of a box around the capture, each with an unknown radiance;
 \emph{unseen space}, where a lamp could hang that no photo shows: voxels ($0.6$\,m) with an unknown
 emission, counted only where a grid of $12$\,cm cells was crossed by no camera ray;
 and \emph{clipped surfaces}, whose place is known and whose radiance exceeds the recorded one by an
-unknown amount, one per connected cluster.
+unknown amount, one per connected cluster. Clusters that mostly face up, such as brightly lit tables, are left out: they reflect light but emit none.
 Let $x \ge 0$ collect all of them for one color channel; the channels are independent.
 
 Light transport is linear in $x$. The light at any point, and the appearance of any object,

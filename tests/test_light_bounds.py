@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
-from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, paint_segments, tile_accuracy, tiles, tolerance,  # noqa: E402
+from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, lamps, paint_segments, tile_accuracy, tiles, tolerance,  # noqa: E402
                           transport, unseen_cells)
-from light_report import lamps, rebuild, settle  # noqa: E402
+from light_report import rebuild, settle  # noqa: E402
 
 
 def random_room(r):
@@ -171,7 +171,7 @@ def test_tables_do_not_shine():
     p = np.concatenate([table, [[0.45, 0.78, 0.2]], window, [[1.5, 2.0, 1.5], [1.5, 2.05, 1.5], [1.5, 1.95, 1.5]]])
     n = np.concatenate([np.tile([0, 1.0, 0], (100, 1)), [[1.0, 0, 0]], np.tile([-1.0, 0, 0], (100, 1)), np.tile([0, 1.0, 0], (3, 1))])
     flat = np.concatenate([np.ones(100, bool), [False], np.ones(100, bool), np.zeros(3, bool)])
-    label, share = lamps({"p": p, "n": n, "probe": flat, "share": np.ones(len(p))})
+    label, share = lamps({"p": p, "n": n, "probe": flat, "share": np.ones(len(p))}, 0.14)
     assert (label[:101] == -1).all() and (share[:101] == 0).all(), "the table and its crumb are no lamp"
     assert sorted({*label[101:201]} | {*label[201:]}) == [0, 1] and (share[101:] == 1).all(), "the window and the lamp are"
 
