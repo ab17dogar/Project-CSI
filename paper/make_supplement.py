@@ -26,6 +26,7 @@ for k in (12, 14, 18):
 NAMES = {k: v for base, (group, name) in NAMES.items() for k, v in [(base, (group, name)), *((f"{base}_M{n}", (group, f"{name}, one of {n} samples")) for n in (4, 16, 64) if group in (GAUSSIAN, RAY))]}
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter", "room_glow": "Glow"}
 KINDS = {"complete-hdr": "HDR photos", "complete": "ordinary photos", "complete-plain": "ordinary photos, plain 3DGS"}
+MATERIALS = {"matte": "matte", "plastic_0.35": "plastic, roughness $0.35$", **{f"metal_{r}": f"metal, roughness ${r}$" for r in ("0.5", "0.25", "0.1")}}  # material_study.py
 lines, missing = [], []
 
 
@@ -55,7 +56,7 @@ def setting(folder):
     return ", ".join(rf"{seeds} paired seeds and {time:g}\,s per render{where[max(real)]}" for (seeds, time), real in sorted(kinds.items(), key=lambda x: max(x[1])))
 
 
-def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
+def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=None):
     """All methods of a study, two captures side by side."""
     data = rows_of(folder)
     if not data:
@@ -63,7 +64,7 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
         return
     lines.append(r"\Needspace{9cm}")  # no title alone at the end of a page
     lines.append(rf"\section{{{title}}}" + "\n")
-    lines.append(rf"\noindent {setting(folder)}." + "\n")
+    lines.append(rf"\noindent {setup or setting(folder)}." + "\n")
     scenes = sorted(data, key=order)
     for i in range(0, len(scenes), 2):
         two = scenes[i:i + 2]
@@ -77,6 +78,8 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
             if method in skip or not any(method in data[s] for s in two):
                 continue
             g, text = label[method]
+            if method == m.OURS and not any("mixture_even" in d for d in data.values()):
+                text = r"\textbf{ours}"  # there is no line above that it could be "the same" as
             if g != group and g:
                 lines.append(rf"\multicolumn{{{1 + 4 * len(two)}}}{{@{{}}l}}{{\emph{{{g}}}}} \\")
             group = g
@@ -159,6 +162,10 @@ def main():
     tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
     tables("How the mixture is weighed at a point: evenly, by the cosine, or by cosine and distance (ours)", "mixture_weights", capture, by_room)
     tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room)
+    material = lambda s: next(k for k in MATERIALS if s.endswith(k))
+    tables("Other materials: all three objects matte, of plastic, or of metal", "materials", lambda s: f"{capture(s)}, {MATERIALS[material(s)]}", lambda s: (by_room(s)[1], list(MATERIALS).index(material(s))))
+    seconds = lambda s: float(re.search(r"-([\d.]+)s/", s)[1])
+    tables("Shorter and longer renders", "convergence", lambda s: rf"{capture(s)}, {seconds(s):g}\,s", lambda s: (by_room(s)[1], seconds(s)), setup="6 paired seeds")
     reach()
     bias()
     options()
