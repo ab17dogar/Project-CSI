@@ -130,6 +130,11 @@ else()
     set(USE_OIDN FALSE)
 endif()
 
+# Its loop over the Gaussians of a mixture says that it may be vectorized ("omp simd"; this does not use OpenMP).
+if(NOT MSVC)
+  set_source_files_properties(src/engine/gaussian_field.cpp PROPERTIES COMPILE_OPTIONS "-fopenmp-simd")
+endif()
+
 add_library(raytracer_core
         ${RAYTRACER_CORE_HEADERS}
         ${RAYTRACER_CORE_SOURCES}

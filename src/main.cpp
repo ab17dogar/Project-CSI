@@ -148,6 +148,7 @@ int main(int argc, char **argv) {
   bool fieldReceivers = false, fieldReport = false;
   int fieldCandidates = 1;
   int fieldMixture = 0;
+  bool fieldMixtureWeigh = true;
   std::string fieldMixtureOut;
   double fovOverride = -1.0;
   const Raytracer::presets::RenderPresetDefinition *presetDefinition = nullptr;
@@ -248,6 +249,8 @@ int main(int argc, char **argv) {
       fieldCandidates = std::max(1, atoi(argv[++i]));
     } else if (a == "--field-mixture-out" && i + 1 < argc) {
       fieldMixtureOut = argv[++i];
+    } else if (a == "--field-mixture-weigh" && i + 1 < argc) {
+      fieldMixtureWeigh = atoi(argv[++i]) != 0;
     } else if (a == "--field-mixture" && i + 1 < argc) {
       fieldMixture = std::max(1, atoi(argv[++i]));
     } else if (a == "--field-report") {
@@ -356,7 +359,8 @@ int main(int argc, char **argv) {
           << "                     --field-aim-rays N rays from them, or from the\n"
           << "                     points --field-aim-at X,Y,Z), mixture (directions\n"
           << "                     from about --field-mixture N Gaussians fitted to\n"
-          << "                     where that light comes from; with\n"
+          << "                     where that light comes from, weighed at every point\n"
+          << "                     unless --field-mixture-weigh 0; with\n"
           << "                     --field-mixture-out F as a table), map (directions\n"
           << "                     from a map of that light per object, or per\n"
           << "                     1/C^3 of its box: --field-map-cells C, with\n"
@@ -478,6 +482,7 @@ int main(int argc, char **argv) {
     const bool mixture = f.selection_mode() == gaussian_field::selection::mixture;
     if (fieldMixture > 0)
       f.set_mixture_size(static_cast<size_t>(fieldMixture));
+    f.set_mixture_weighing(fieldMixtureWeigh);
     if (f.selection_mode() == gaussian_field::selection::arrival || mixture || fieldReport)
       f.set_targets(!fieldAimAt.empty() ? fieldAimAt : mixture ? pworld->objectPoints(64) : pworld->objectCenters(), static_cast<size_t>(std::max(1, fieldAimRays)));
     if (f.selection_mode() == gaussian_field::selection::map)

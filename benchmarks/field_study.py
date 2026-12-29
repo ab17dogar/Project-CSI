@@ -65,9 +65,10 @@ METHODS = {  # WHITE is replaced by the radiance that photographs clip at
 }
 # By the light that arrives at the objects instead of by emitted power
 METHODS |= {"comp_arrival": METHODS["comp_power"] + ["--field-sampler", "arrival"], "comp_arrival_ray": METHODS["comp_power_ray"] + ["--field-sampler", "arrival"]}
-# Ours: directions from a mixture fitted to where the light that arrives at the objects comes from. One weight per ray
+# Ours: directions from a mixture fitted to where the light that arrives at the objects comes from, its Gaussians weighed at every
+# point by distance and angle. One weight per ray. mixture_even: every one of them counts the same everywhere
 MIXTURE = ["--field-compensation", 1, "--field-sampler", "mixture"]
-METHODS |= {"mixture": MIXTURE, "mixture_sto": MIXTURE + STO, "mixture_hybrid": MIXTURE + ["--field-eval", "hybrid"]}
+METHODS |= {"mixture": MIXTURE, "mixture_even": MIXTURE + ["--field-mixture-weigh", 0], "mixture_sto": MIXTURE + STO, "mixture_hybrid": MIXTURE + ["--field-eval", "hybrid"]}
 for n in (64, 128, 256, 1024, 2048):  # Gaussians in the mixture (default 512)
     METHODS[f"mixture_{n}"] = MIXTURE + ["--field-mixture", n]
 for n in (12, 14, 18):  # rays that look for the light (default 2^16)
@@ -92,7 +93,7 @@ for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
 # One MIS weight per Gaussian and one per ray (_ray), for every way to select. BSDF sampling also
 # with stochastic transparency, which makes it 3 to 6% better in trained captures.
 MAIN = ["bsdf", "bsdf_sto", "mis_power", "mis_power_M16", "mis_tree", "emitters", "emitters_M16", "comp_power", "comp_power_M16", "comp_tree",
-        "mis_power_ray", "mis_tree_ray", "emitters_ray", "comp_power_ray", "comp_tree_ray", "comp_arrival_ray", "mixture", "mixture_sto", "mixture_hybrid", "map_ray", "maps_ray"]
+        "mis_power_ray", "mis_tree_ray", "emitters_ray", "comp_power_ray", "comp_tree_ray", "comp_arrival_ray", "mixture_even", "mixture", "mixture_sto", "mixture_hybrid", "map_ray", "maps_ray"]
 REFERENCE = METHODS["mixture"]
 
 

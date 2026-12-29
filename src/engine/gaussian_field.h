@@ -260,7 +260,9 @@ public:
    *                  Gaussians of a lamp pile up, it shines evenly out to about
    *                  three of their standard deviations, where samples drawn
    *                  from them hardly ever go, and the sum of their densities
-   *                  has hundreds of terms. The mixture has neither problem
+   *                  has hundreds of terms. The mixture has neither problem,
+   *                  and it is so small that all of its Gaussians are weighed
+   *                  anew at every point to be lit (set_mixture_weighing)
    *   map            a baseline that draws directions, not Gaussians: every
    *                  object has a map of the radiance that arrives there, less
    *                  the mean (set_guides), as if it came from infinity. A
@@ -291,6 +293,10 @@ public:
   // About how many Gaussians the mixture of selection::mixture gets.
   void set_mixture_size(size_t n);
   size_t mixture_size() const { return mixture_ ? mixture_->size() : 0; }
+  // Whether each of them is weighed anew at every point to be lit, by its
+  // distance from there and the cosine at the receiver (the default), or has
+  // the same share of the light samples everywhere.
+  void set_mixture_weighing(bool on);
   // Writes it as a table: share of the light samples, mean and covariance of each Gaussian in world space.
   bool write_mixture(const std::string &path) const;
   // The maps of selection::map, each for the part of an object that is in its
@@ -411,6 +417,18 @@ private:
   // puts a Gaussian in the place of each.
   void fit_mixture(std::vector<arrival_point> points);
   void add_white(const double mean[3], const double covariance[6]); // xx xy xz yy yz zz
+  // The weights of a mixture's Gaussians at a point (local frame): how much of the light of each arrives there, by its
+  // distance and the cosine at a receiver with normal n (or zero), both softened by its size. before: the sums of all
+  // blocks before each block. Kept until the next point: the light sample at a point and the BSDF ray from there need
+  // the same.
+  struct weights {
+    uint64_t id = 0;
+    double at[6] = {0, 0, 0, 0, 0, 0};
+    std::vector<float> weight;
+    std::vector<double> before;
+  };
+  static constexpr size_t kBlock = 16;
+  const weights &weigh(const point3 &x, const vec3 &n) const;
   // The guide of a point, and its density for the direction w (selection::map).
   const sampling::distribution1d *guide_of(const point3 &x) const;
   double guide_pdf(const point3 &x, const vec3 &w) const;
@@ -462,6 +480,14 @@ private:
   int guide_side_ = 0;
   std::shared_ptr<gaussian_field> mixture_; // selection::mixture: white Gaussians, picked with their share of the light
   size_t mixture_size_ = 512;
+  bool weigh_mixture_ = true;
+  // For weigh(), of each Gaussian of a mixture: its mean, the trace of its covariance (spread), how far it reaches below a
+  // horizon through its mean (margin), and its light at the targets over what a source of strength 1 would send there
+  // (strength). In arrays of their own, filled up to whole blocks. id: 0 if they are not weighed.
+  struct {
+    uint64_t id = 0;
+    std::vector<float> x, y, z, spread, margin, strength;
+  } scales_;
   std::vector<double> g_power_;    // per Gaussian, local units
   std::vector<double> node_power_; // per node: sum over its Gaussians
   std::vector<int> parent_;        // per node (-1 for the root)

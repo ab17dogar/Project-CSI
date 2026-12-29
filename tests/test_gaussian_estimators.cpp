@@ -229,8 +229,9 @@ TEST(field_direction_pdf_is_the_density_of_light_samples) {
   const vec3 n(0, 1, 0);
   const int nt = 45, np = 90, sub = 10, samples = 400000;
   f->set_targets({point3(0, 0.1, 0), point3(0.2, 0.3, 0)}); // for arrival and mixture only
-  for (sel s : {sel::power, sel::arrival, sel::mixture, sel::tree, sel::map})
+  for (const auto &[s, weighed] : {std::pair<sel, bool>{sel::power, false}, {sel::arrival, false}, {sel::mixture, false}, {sel::mixture, true}, {sel::tree, false}, {sel::map, false}})
     for (double kappa : {0.0, 1.0}) {
+      f->set_mixture_weighing(weighed);
       f->set_selection(s);
       f->set_light_coverage(kappa, 0);
       if (s == sel::map)
@@ -520,8 +521,10 @@ TEST(field_mixture_of_any_size_is_unbiased) {
   CHECK(f->mixture_size() == 0 && !f->own_directions(), "without targets it is power");
   f->set_targets(square);
   const point3 x(0, 0, 0);
-  for (double compensation : {0.0, 1.0}) {
+  const vec3 up(0, 1, 0);
+  for (const auto &[compensation, weighed] : {std::pair<double, bool>{0.0, false}, {1.0, false}, {1.0, true}}) {
     f->set_light_coverage(compensation, 0);
+    f->set_mixture_weighing(weighed);
     for (size_t size : {size_t(1), size_t(10), size_t(500)}) {
       f->set_mixture_size(size);
       CHECK(f->mixture_size() * 3 >= size * 2 && f->mixture_size() * 3 <= size * 4, "about " << size << " Gaussians: " << f->mixture_size());
@@ -529,7 +532,7 @@ TEST(field_mixture_of_any_size_is_unbiased) {
       double total = 0.0, before[20];
       const int n = 200000;
       for (int k = 0; k < n; ++k) {
-        const double z = random_double(-1, 1), a = random_double(0, 2 * PI), r = std::sqrt(1 - z * z), p = f->direction_pdf(x, vec3(r * std::cos(a), z, r * std::sin(a)));
+        const double z = random_double(-1, 1), a = random_double(0, 2 * PI), r = std::sqrt(1 - z * z), p = f->direction_pdf(x, vec3(r * std::cos(a), z, r * std::sin(a)), up);
         total += p * 4 * PI / n;
       }
       CHECK_NEAR(total, 0.99, 0.05, "the integral of the density of " << size);
@@ -545,11 +548,32 @@ TEST(field_mixture_of_any_size_is_unbiased) {
           const th::estimate m = th::estimate_radiance(*w, kDown, ps, 100000);
           for (int c = 0; c < 3; ++c)
             CHECK_NEAR(m.mean[c], bsdf.mean[c], 4.5 * std::hypot(m.std_error[c], bsdf.std_error[c]),
-                       size << " Gaussians, compensation " << compensation << " [" << th::strategy_name(st) << "]");
+                       size << " Gaussians, compensation " << compensation << (weighed ? ", weighed at every point" : "") << " [" << th::strategy_name(st) << "]");
         }
       f->set_evaluation(eval::exact);
     }
   }
+  // Weighed at every point, it follows the point and its normal: more samples to the lamp above it, more to the one that the
+  // surface faces, and none to those behind it.
+  const vec3 lamp_a(0.7, 1.2, 0), lamp_b(-0.7, 1.2, 0);
+  const auto share_of = [&](const point3 &from, const vec3 &n) { // of the samples toward the lamp on the right
+    int right = 0, all = 0;
+    for (int k = 0; k < 20000; ++k) {
+      light_sample ls;
+      const double u[4] = {random_double(), random_double(), random_double(), random_double()};
+      if (!f->sample_emission(from, n, random_double(), u, ls) || ls.wi.y() < 0.3)
+        continue;
+      ++all;
+      right += dot(ls.wi, unit_vector(lamp_a - from)) > dot(ls.wi, unit_vector(lamp_b - from));
+    }
+    return static_cast<double>(right) / std::max(all, 1);
+  };
+  const double middle = share_of(x, up), below = share_of(point3(0.7, 0, 0), up), turned = share_of(x, unit_vector(vec3(1, 0.3, 0)));
+  CHECK(below > middle + 0.15, "more to the lamp above: " << below << " against " << middle);
+  CHECK(turned > middle + 0.3, "more to the lamp that the surface faces: " << turned << " against " << middle);
+  CHECK(f->direction_pdf(x, unit_vector(lamp_a), up) > 0.0 && f->direction_pdf(x, unit_vector(lamp_a), -up) == 0.0, "none from behind the surface");
+  f->set_mixture_weighing(false);
+  CHECK_NEAR(share_of(point3(0.7, 0, 0), up), share_of(x, up), 0.03, "the same everywhere if not weighed");
   // Written out in world space, the mixture has the same density: that of a direction from x is the integral over the points
   // on its ray, here by quadrature.
   const std::string path = std::filesystem::temp_directory_path() / "mixture_test.csv";

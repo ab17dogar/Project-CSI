@@ -13,7 +13,7 @@ SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters 
           "comp_arrival": "compensated, by arriving light"}
 NAMES = {"bsdf": (None, "BSDF sampling"), "bsdf_sto": (None, "the same, stochastic rays"),
          **{k: (GAUSSIAN, v) for k, v in SELECT.items()}, **{k + "_ray": (RAY, v) for k, v in SELECT.items()},
-         "mixture": (RAY, r"\textbf{directions from a fitted mixture (ours)}"),
+         "mixture_even": (RAY, "directions from a fitted mixture"), "mixture": (RAY, r"\textbf{the same, weighed at every point (ours)}"),
          "mixture_hybrid": (RAY, "ours, stochastic bounce rays"), "mixture_sto": (RAY, "ours, stochastic bounce and shadow rays"),
          "map_ray": ("MIS, directions from maps of the light", "one map per object"), "maps_ray": ("MIS, directions from maps of the light", "eight maps per object")}
 for k in ("0.25", "0.5", "2", "4", "8"):

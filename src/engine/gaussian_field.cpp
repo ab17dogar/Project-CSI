@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -455,6 +456,12 @@ void gaussian_field::set_mixture_size(size_t n) {
     build_lights();
 }
 
+void gaussian_field::set_mixture_weighing(bool on) {
+  weigh_mixture_ = on;
+  if (selection_ == selection::mixture)
+    build_lights();
+}
+
 double gaussian_field::to_radiance(double v) const {
   if (transfer_ == transfer::srgb)
     v = v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
@@ -731,7 +738,7 @@ void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
   mixture->scale_ = scale_;
   std::copy(rot_, rot_ + 9, mixture->rot_);
   mixture->mis_unit_ = mis_unit::ray;
-  std::vector<double> share;
+  std::vector<double> share, spread;
   std::vector<std::pair<size_t, size_t>> groups = {{0, points.size()}};
   while (!groups.empty()) {
     const auto [first, last] = groups.back();
@@ -763,6 +770,7 @@ void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
         c[j] += 2.5e-5 * sight.length_squared();
       mixture->add_white(mean, c);
       share.push_back(light);
+      spread.push_back(c[0] + c[3] + c[5]);
       continue;
     }
     // Two halves with the same light, along the direction in which the group is widest as seen from the objects.
@@ -784,7 +792,73 @@ void gaussian_field::fit_mixture(std::vector<arrival_point> points) {
   }
   mixture->build();
   mixture->select_.build(share);
+  if (weigh_mixture_) {
+    static std::atomic<uint64_t> count{0};
+    auto &s = mixture->scales_;
+    s.id = ++count;
+    std::vector<point3> from;
+    for (const point3 &x : targets_)
+      from.push_back(point_to_local(x));
+    for (std::vector<float> *v : {&s.x, &s.y, &s.z, &s.spread, &s.margin, &s.strength})
+      v->assign((share.size() + kBlock - 1) / kBlock * kBlock, 0.0f);
+    for (size_t k = 0; k < share.size(); ++k) {
+      const gaussian &g = mixture->g_[k];
+      double near = 0.0; // what a source of strength 1 sends to the targets
+      for (const point3 &x : from)
+        near += 1.0 / ((point3(g.mean[0], g.mean[1], g.mean[2]) - x).length_squared() + spread[k]) / static_cast<double>(from.size());
+      s.x[k] = g.mean[0];
+      s.y[k] = g.mean[1];
+      s.z[k] = g.mean[2];
+      s.spread[k] = static_cast<float>(spread[k]);
+      s.margin[k] = static_cast<float>(std::sqrt(0.5 * spread[k])); // for one as flat as a disc, its standard deviation
+      s.strength[k] = static_cast<float>(share[k] / all / near);
+    }
+  }
   mixture_ = mixture;
+}
+
+namespace {
+
+// 1 / sqrt(x) within 0.2%. Without a root or a division, loops over it run several times as fast.
+inline float inverse_root(float x) {
+  const float y = std::bit_cast<float>(0x5f375a86u - (std::bit_cast<uint32_t>(x) >> 1));
+  return y * (1.5f - 0.5f * x * y * y);
+}
+
+} // namespace
+
+const gaussian_field::weights &gaussian_field::weigh(const point3 &x, const vec3 &n) const {
+  static thread_local weights t;
+  const double at[6] = {x.x(), x.y(), x.z(), n.x(), n.y(), n.z()};
+  if (t.id == scales_.id && std::equal(at, at + 6, t.at))
+    return t;
+  t.id = scales_.id;
+  std::copy(at, at + 6, t.at);
+  const size_t blocks = scales_.x.size() / kBlock;
+  t.weight.resize(blocks * kBlock);
+  t.before.resize(blocks + 1);
+  const float *X = scales_.x.data(), *Y = scales_.y.data(), *Z = scales_.z.data(), *S = scales_.spread.data(), *I = scales_.strength.data(), *M = scales_.margin.data();
+  float *W = t.weight.data();
+  const float px = static_cast<float>(at[0]), py = static_cast<float>(at[1]), pz = static_cast<float>(at[2]);
+  const float nx = static_cast<float>(at[3]), ny = static_cast<float>(at[4]), nz = static_cast<float>(at[5]);
+  const auto fill = [&](auto &&weight) {
+    for (size_t k = 0; k < blocks; ++k) {
+      float sum = 0.0f;
+#pragma omp simd reduction(+ : sum)
+      for (size_t i = k * kBlock; i < (k + 1) * kBlock; ++i) {
+        const float a = X[i] - px, b = Y[i] - py, c = Z[i] - pz;
+        const float w = I[i] * weight(i, a, b, c, inverse_root(a * a + b * b + c * c + S[i]));
+        W[i] = w;
+        sum += w;
+      }
+      t.before[k + 1] = t.before[k] + static_cast<double>(sum);
+    }
+  };
+  if (nx == 0.0f && ny == 0.0f && nz == 0.0f)
+    fill([](size_t, float, float, float, float r) { return r * r; });
+  else
+    fill([&](size_t i, float a, float b, float c, float r) { return std::max(0.0f, nx * a + ny * b + nz * c + M[i]) * r * r * r; });
+  return t;
 }
 
 bool gaussian_field::write_mixture(const std::string &path) const {
@@ -1205,6 +1279,22 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
   pmf = 0.0;
   if (light_order_.empty() || !(total_power_ > 0.0))
     return -1;
+  if (scales_.id) {
+    const weights &t = weigh(x, n);
+    const double total = t.before.back(), goal = u * total;
+    if (!(total > 0.0))
+      return -1;
+    const size_t b = std::min<size_t>(static_cast<size_t>(std::upper_bound(t.before.begin(), t.before.end(), goal) - t.before.begin()), t.before.size() - 1) - 1;
+    double sum = t.before[b];
+    size_t chosen = b * kBlock;
+    for (size_t i = chosen; i < (b + 1) * kBlock && !(goal < sum); ++i)
+      if (t.weight[i] > 0.0f) {
+        chosen = i;
+        sum += t.weight[i];
+      }
+    pmf = t.weight[chosen] / total;
+    return pmf > 0.0 ? static_cast<int>(chosen) : -1;
+  }
   if (same_everywhere()) {
     size_t i = select_.sample_discrete(u, pmf);
     return static_cast<int>(i);
@@ -1262,6 +1352,10 @@ int gaussian_field::select_local(const point3 &x, const vec3 &n, double u, doubl
 double gaussian_field::select_pmf_local(int i, const point3 &x, const vec3 &n, bool memo) const {
   if (i < 0 || static_cast<size_t>(i) >= g_.size() || !(total_power_ > 0.0))
     return 0.0;
+  if (scales_.id) {
+    const weights &t = weigh(x, n);
+    return t.before.back() > 0.0 ? t.weight[static_cast<size_t>(i)] / t.before.back() : 0.0;
+  }
   if (same_everywhere())
     return select_.discrete_pmf(static_cast<size_t>(i));
   int k = leaf_of_[static_cast<size_t>(i)];
@@ -1743,7 +1837,7 @@ void gaussian_field::trace(const ray &r, double t_min, double t_max, color &radi
       // Those behind the surface the ray ends on count too, and those it skipped.
       const auto add = [&](double, double, double, int i) { pdf += density(i); };
       if (own_directions())
-        pdf = direction_pdf(mis->origin, r.direction());
+        pdf = direction_pdf(mis->origin, r.direction(), mis->normal);
       if (t_max < INF && !own_directions())
         visit(light_nodes_, light_leaves_, o, d, t_max, INF, add);
       if (mis->near_lights && !own_directions())
