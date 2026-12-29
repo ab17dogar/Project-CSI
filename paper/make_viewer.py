@@ -56,7 +56,7 @@ h2 { font-size: 1rem; margin: 0 0 .5rem; }
 <body>
 <main>
 <h1>Everything Emits: pictures after the same time</h1>
-<p>The objects of the paper in six captures, path traced for the same time with each method. Drag across the picture to compare two methods. The numbers are the relMSE on the objects, against the reference.
+<p>The objects of the paper in /*COUNT*/ captures, path traced for the same time with each method. Drag across the picture to compare two methods. The numbers are the relMSE on the objects, against the reference.
 Keys: 1 to 9 choose the method on the right, with Shift the one on the left, C the next capture.</p>
 <div class="captures" role="group" aria-label="Capture" id="captures"></div>
 <div class="stage" id="stage"><img alt="" id="left"><img alt="" id="right" class="right"><div class="line" id="line"></div><span class="left-name" id="left-name"></span><span class="right-name" id="right-name"></span></div>
@@ -128,7 +128,7 @@ def main():
         data[folder] = {"name": name, "errors": {m: errors[m] for m in METHODS if m in errors},
                         "pictures": {m: "data:image/png;base64," + base64.b64encode((d / f"{m}.png").read_bytes()).decode() for m in METHODS}}
     out = HERE / "supplement_images.html"
-    out.write_text(PAGE.replace("/*DATA*/", json.dumps(data)).replace("/*METHODS*/", json.dumps(METHODS)))
+    out.write_text(PAGE.replace("/*COUNT*/", str(len(data))).replace("/*DATA*/", json.dumps(data)).replace("/*METHODS*/", json.dumps(METHODS)))
     print(f"wrote {out}: {len(data)} captures, {out.stat().st_size / 1e6:.1f} MB")
 
 
