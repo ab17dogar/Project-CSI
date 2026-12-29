@@ -42,10 +42,9 @@ Our contributions are:
 \item light sampling for radiance fields in which every primitive emits: compensated selection,
   forward next event estimation, with one MIS weight per ray from a closed-form density, and, in place of the lights, a small mixture that is fitted to the light which arrives at the
   objects and weighed anew at every point (Sec.~\ref{sec:method});
-\item an equal-time study on nine captures of five rooms, HDR and clipped, that compares it with
-  BSDF sampling, power selection, a light hierarchy, emitter thresholding, resampling, maps of the incident light and stochastic
-  transparency, a test of what happens when Gaussians overlap, and the same comparison in twelve captures trained by 3DGS from rendered photos and
-  \RealCaptures{} from photographs of three real rooms (Sec.~\ref{sec:results});
+\item an equal-time study against BSDF sampling, power selection, a light hierarchy, emitter thresholding, resampling, maps of the incident light and stochastic
+  transparency, in nine idealized captures of five rooms, twelve trained by 3DGS from rendered photos, and
+  \RealCaptures{} trained from photographs of three real rooms (Sec.~\ref{sec:results});
 \item an attribution of insertion error to its sources (clipped input, lighting
   model, missing shadows) with every method implemented in one renderer and compared
   with path-traced ground truth.

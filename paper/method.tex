@@ -30,8 +30,7 @@ draw, and what one light sample stands for.
 \section{Light Sampling Where Everything Emits}\label{sec:method}
 
 \subsection{Which Gaussians to sample}\label{sec:coverage}
-In a synthetic scene, a few surfaces emit. In a capture \emph{every} surface does:
-its radiance has already been bounced and is stored in the Gaussians. In our rooms with
+In a capture \emph{every} surface emits. In our rooms with
 lamps, panels or a window, the actual emitters are $0.1$--$2\%$ of the Gaussians and hold
 $38$--$46\%$ of the power. Selecting by power therefore spends more than half of all
 shadow rays on walls, floor and furniture. These are large and dim, and BSDF sampling already finds
@@ -89,7 +88,7 @@ estimation~\cite{Simon2017}, which was introduced for smoke and fire. There the 
 grid~\cite{Simon2017,Huang2021}. Gaussians need none, because Appendix~\ref{sec:appendix} gives each integral in closed form.
 
 The price is a second traversal that sums the density, but in a bounding volume hierarchy of $\mathcal C$ only. A BSDF ray needs it only when it has
-met a light, and only for the lights behind the surface it ends on, because it has met the others already. The two ideas thus
+met a light. The two ideas thus
 depend on each other: if every Gaussian were a light, the density would run over the whole capture.
 
 \subsection{Directions from where the light comes from}\label{sec:arrival}
@@ -142,7 +141,7 @@ power, which leaves parts of the lamps to chance; that of our mixture; and the m
 \end{figure*}
 
 In effect we build the sampling table of an environment map, but in the space of the room (Fig.~\ref{fig:directions}). The map would move all light to infinity. The mixture stays where the lights are, so near lights keep their parallax, and one mixture
-serves every point of the objects. Path guiding learns its mixtures for many regions of a scene while it renders~\cite{Vorba2014,Ruppert2020,Dodik2022}. Ours is fitted once and in advance, and only to light that BSDF sampling finds badly.
+serves every point of the objects.
 
 \begin{figure}[t]\centering\footnotesize
 \begin{tabular}{@{}r@{\hspace{0.7em}}>{\raggedright\arraybackslash}p{0.91\columnwidth}@{}}
@@ -168,11 +167,9 @@ serves every point of the objects. Path guiding learns its mixtures for many reg
 \end{figure}
 Figure~\ref{fig:algorithm} sums the method up. We look for the light with $2^{16}$ rays. Half of them are light samples and half go in any direction, weighted by the density of
 both together. After a first part that finds $\bar L$, three rounds follow, each twice as large as the one before, which draw their light samples from the mixture found so far, and the first of them by power. This takes \AimLow{} to \AimHigh{}\,s on four cores, once for each placement of the objects.
-To estimate the importance of lights with a few paths before sampling
-them is an old idea for buildings with many lamps behind walls~\cite{Wald2003,Georgiev2012}. Here the lights themselves are the walls.
 
-\subsection{A light hierarchy}
-Lights can also be chosen by their estimated contribution at each point $x$, with a hierarchy over $\mathcal C$. We build it with binned splits that
+\subsection{Alternatives}\label{sec:evaluation}
+\emph{A light hierarchy} over $\mathcal C$ chooses lights by their estimated contribution at each point $x$. We build it with binned splits that
 minimize power times surface area~\cite{ContyEstevez2018} and descend it with a
 node importance made of three factors: squared distance, clamped by the node's size;
 a Cauchy--Schwarz bound on the projected area of the node's Gaussians toward $x$,
@@ -180,9 +177,8 @@ times its power-weighted spherical harmonics evaluated toward $x$; and a conserv
 bound on the receiver cosine that is zero exactly when the node's box lies below the
 horizon. MIS weights recompute $P_i$ by walking from the leaf to the root.
 
-\subsection{Cheaper evaluation}\label{sec:evaluation}
-Compositing collects and sorts all Gaussians on a ray. Stochastic transparency~\cite{Sun2025} instead stops at Gaussian
-$i$ with probability $\alpha_i$, which is unbiased and needs neither. We test it for bounce and shadow rays
+\emph{Stochastic transparency}~\cite{Sun2025} makes rays cheaper. Instead of collecting and sorting all Gaussians on a ray, it stops at Gaussian
+$i$ with probability $\alpha_i$, which is unbiased. We test it for bounce and shadow rays
 (\emph{stochastic}), and for bounce rays with exact shadow rays (\emph{hybrid}).
 
 \section{Relighting the Capture}\label{sec:insertion}
@@ -195,6 +191,5 @@ which the light changes. A trained surface is several layers thick, and one by o
 therefore the shortest axis of all Gaussians within $10$\,cm taken together, and the capture does not block its light within that distance; the objects block it at any distance. A captured pixel becomes
 $L_\text{capture}\,E_1/E_0$. Both use the same random numbers, so paths that never
 meet the object cancel, and each is the median over five independent renders, which
-suppresses outliers at the price of a small bias. For diffuse receivers the ratio needs no albedo. It includes
-shadows and light reflected by the object, and because $E_0$ and $E_1$ are gathered
-from the field itself it uses the capture's own near-field lighting.
+suppresses outliers at the price of a small bias. For diffuse receivers the ratio needs no albedo, and it includes
+shadows and light reflected by the object.
