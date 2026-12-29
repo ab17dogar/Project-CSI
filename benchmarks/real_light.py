@@ -40,27 +40,13 @@ def cameras_of(folder, photos):
     return [(n, e, r, u, f + (tx - k["cx"] / k["fl_x"]) * r - (ty - k["cy"] / k["fl_y"]) * u, tx, ty) for n, e, r, u, f, tx, ty in load_cameras(folder / "cameras.json")]
 
 
-def look(ply, cameras, photos, work, shrink, clip, threads):
-    """The photos at a fraction of their size, as ordinary ones if they are to clip, with the distances of the capture."""
-    from PIL import Image
-    h, w = np.load(photos / f"{cameras[0][0]}.npy", mmap_mode="r").shape[:2]
-    views = photograph(work, ply, "linear", cameras, threads, (w // shrink, h // shrink))
-    for v, c in zip(views, cameras):
-        im = np.load(photos / f"{c[0]}.npy").astype(np.float32)
-        im = np.minimum(im, 1) if clip else im
-        v["rgb"] = np.stack([np.asarray(Image.fromarray(im[..., k]).resize((w // shrink, h // shrink), Image.BOX), float) for k in range(3)], -1)
-    return views
-
-
-def showing(field, cameras, p, metre, reach=5.0, margin=0.85):
-    """The cameras that show the point p: in the picture, at most `reach` metres away, and not hidden."""
-    out = []
-    for k, (_, e, r, u, f, tx, ty) in enumerate(cameras):
-        axis, v = f - (f @ r) * r - (f @ u) * u, p - e
-        z = v @ axis
-        if z > 0.3 * metre and np.linalg.norm(v) < reach * metre and max(abs(v @ r / z - f @ r) / tx, abs(v @ u / z - f @ u) / ty) < margin and seen_through(field, e, p[None])[0] > 0.9:
-            out.append(k)
-    return out
+def in_picture(camera, P):
+    """Where the points P are in the picture (-1 to 1 to the right and up), and how far in front of the camera."""
+    _, e, r, u, f, tx, ty = camera
+    axis, v = f - (f @ r) * r - (f @ u) * u, np.asarray(P, float) - e
+    z = v @ axis
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return (v @ r / z - f @ r) / tx, (v @ u / z - f @ u) / ty, z
 
 
 def light_on(points, normals, xml, work, hull, threads):
@@ -71,72 +57,109 @@ def light_on(points, normals, xml, work, hull, threads):
     return a.known[0], float(a.response[0].sum())
 
 
-def study(room, args):
-    folder, photos = (OUT / f"real_{room}" / "trained" / d for d in ("complete-hdr", "photos"))
-    ply, work = folder / "point_cloud.ply", OUT / f"real_{room}" / "planning"
-    (work / "all").mkdir(parents=True, exist_ok=True)
-    trained = work / "trained.xml"
-    trained.write_text(scene_xml("", f'<GaussianField file="{ply}" transfer="linear"/>'))
-    (x, _, z), unit, _ = spot_of(room)
-    metre = unit / 0.74  # in the units of the photos' poses
-    others = json.loads((common.RESULTS_DIR / "real_places" / room / "places.json").read_text())
-    places = {"table": (x, table_height(room), z), **{f"place{k + 1}": q["place"][0] for k, q in enumerate(others)}}
-    mean, axes, size, opacity, *_ = read_gaussians(trained, placed=False)
-    field, hull = (mean, np.swapaxes(axes, 1, 2) / size[:, :, None], opacity), (mean.min(0) - metre, mean.max(0) + metre)
-    cameras, rows = cameras_of(folder, photos), []
-    views = look(ply, cameras, photos, work, 4, False, args.threads)
-    g, turned, whole = assemble(views, cameras, [c[3] for c in cameras], work / "all", False, 1 / metre, args.threads)
-    box = g["p"].min(0) - 1, g["p"].max(0) + 1
-    # Does the truth send the light of the photos back to their cameras?
-    seen = photograph(work / "all", work / "all" / "state.ply", "linear", turned, args.threads, views[0]["valid"].shape[::-1])
-    a, b = (np.concatenate([v["rgb"][w["valid"]] for v, w in zip(x, views)]).mean(1) for x in (seen, views))
-    dim = b < 0.9
-    info = {"photos": len(cameras), "gaussians": len(g["p"]), "size_m": np.round(box[1] - box[0] - 2, 1).tolist(), "light": float(a.sum() / b.sum()),
-            "light_of_lamps": float(a[~dim].sum() / b[~dim].sum()), "error": float(np.abs(a - b)[dim].sum() / b[dim].sum())}
+class real_room:
+    """The photos of a room, their cameras, places in it, and all photos together as the truth."""
+
+    def __init__(self, name, threads):
+        folder, self.photos = (OUT / f"real_{name}" / "trained" / d for d in ("complete-hdr", "photos"))
+        self.name, self.threads, self.ply, self.work = name, threads, folder / "point_cloud.ply", OUT / f"real_{name}" / "planning"
+        (self.work / "all").mkdir(parents=True, exist_ok=True)
+        self.trained = self.work / "trained.xml"
+        self.trained.write_text(scene_xml("", f'<GaussianField file="{self.ply}" transfer="linear"/>'))
+        (x, _, z), unit, _ = spot_of(name)
+        self.metre = unit / 0.74  # in the units of the photos' poses
+        others = json.loads((common.RESULTS_DIR / "real_places" / name / "places.json").read_text())
+        self.places = {"table": (x, table_height(name), z), **{f"place{k + 1}": q["place"][0] for k, q in enumerate(others)}}
+        self.places = {k: np.array(p, float) for k, p in self.places.items()}
+        mean, axes, size, opacity, *_ = read_gaussians(self.trained, placed=False)
+        self.field, self.hull = (mean, np.swapaxes(axes, 1, 2) / size[:, :, None], opacity), (mean.min(0) - self.metre, mean.max(0) + self.metre)
+        self.cameras = cameras_of(folder, self.photos)
+        # All photos, smaller, in the room's frame from here on
+        self.views = self.look(range(len(self.cameras)), 4, False)
+        g, self.turned, self.frame = assemble(self.views, self.cameras, [c[3] for c in self.cameras], self.work / "all", False, 1 / self.metre, threads)
+        self.box = g["p"].min(0) - 1, g["p"].max(0) + 1
+        # Does the truth send the light of the photos back to their cameras?
+        seen = photograph(self.work / "all", self.work / "all" / "state.ply", "linear", self.turned, threads, self.views[0]["valid"].shape[::-1])
+        a, b = (np.concatenate([v["rgb"][w["valid"]] for v, w in zip(x, self.views)]).mean(1) for x in (seen, self.views))
+        dim = b < 0.9
+        self.info = {"photos": len(self.cameras), "gaussians": len(g["p"]), "size_m": np.round(self.box[1] - self.box[0] - 2, 1).tolist(), "light": float(a.sum() / b.sum()),
+                     "light_of_lamps": float(a[~dim].sum() / b[~dim].sum()), "error": float(np.abs(a - b)[dim].sum() / b[dim].sum())}
+
+    def look(self, chosen, shrink, clip):
+        """Some photos at a fraction of their size, as ordinary ones if they are to clip, with the distances of the trained capture."""
+        from PIL import Image
+        cameras = [self.cameras[k] for k in chosen]
+        h, w = np.load(self.photos / f"{cameras[0][0]}.npy", mmap_mode="r").shape[:2]
+        views = photograph(self.work, self.ply, "linear", cameras, self.threads, (w // shrink, h // shrink))
+        for v, c in zip(views, cameras):
+            im = np.load(self.photos / f"{c[0]}.npy").astype(np.float32)
+            im = np.minimum(im, 1) if clip else im
+            v["rgb"] = np.stack([np.asarray(Image.fromarray(im[..., k]).resize((w // shrink, h // shrink), Image.BOX), float) for k in range(3)], -1)
+        return views
+
+    def light(self, points, normals):
+        """The truth: the light on points in the coordinates of the poses."""
+        return light_on(self.frame.move(points), normals @ self.frame.axes.T, self.work / "all" / "state.xml", self.work / "all", self.box, self.threads)
+
+    def showing(self, p, reach=5.0, margin=0.85):
+        """The photos that show the point p: in the picture, at most `reach` metres away, and not hidden."""
+        out = []
+        for k, c in enumerate(self.cameras):
+            x, y, z = in_picture(c, p)
+            if z > 0.3 * self.metre and np.linalg.norm(p - c[1]) < reach * self.metre and max(abs(x), abs(y)) < margin and seen_through(self.field, c[1], p[None])[0] > 0.9:
+                out.append(k)
+        return out
+
+    def middle(self, place):
+        """Of a cube that stands there."""
+        return self.places[place] + (0.5 * SIZE + GAP) * self.metre * UP
+
+    def paper(self, place):
+        """The color of a white sheet that lies there, from the light 5 cm above it: the captured surface is a few centimetres thick."""
+        return ALBEDO * self.light(self.places[place] + self.metre * np.array([(i, 0.05, j) for i in (-0.05, 0.05) for j in (-0.07, 0.07)]), UP)[0]
+
+
+def study(name, args):
+    room, rows = real_room(name, args.threads), []
     out = common.RESULTS_DIR / args.name
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{room}.json").write_text(json.dumps(info, indent=2) + "\n")
-    print(room, info, flush=True)
-    truth = lambda points, normals: light_on(whole.move(points), normals @ whole.axes.T, work / "all" / "state.xml", work / "all", box, args.threads)
-    for number, (place, p) in enumerate(places.items()):
+    (out / f"{name}.json").write_text(json.dumps(room.info, indent=2) + "\n")
+    print(name, room.info, flush=True)
+    for number, (place, p) in enumerate(room.places.items()):
         if args.places and place not in args.places:
             continue
-        p, rng = np.array(p, float), np.random.default_rng(number)
-        middle = p + (0.5 * SIZE + GAP) * metre * UP
-        near = showing(field, cameras, middle, metre)
-        sheet = p + metre * np.array([(i, 0.05, j) for i in (-0.05, 0.05) for j in (-0.07, 0.07)])
-        paper = ALBEDO * truth(sheet, UP)[0]
-        print(f"{room} {place}: {len(near)} photos show it, white paper there would be {paper[1]:.2f}", flush=True)
+        rng, near, paper = np.random.default_rng(number), room.showing(room.middle(place)), room.paper(place)
+        print(f"{name} {place}: {len(near)} photos show it, white paper there would be {paper[1]:.2f}", flush=True)
         for n, s in [(n, s) for n in args.photos for s in range(args.sets) if len(near) >= n]:
-            some, light = [cameras[k] for k in sorted(rng.choice(near, n, replace=False))], None
+            chosen, light = sorted(rng.choice(near, n, replace=False)), None
             for kind, with_paper in [(k, w) for k in ("hdr", "clip") for w in (0, 1)]:
                 start = time.time()
                 if not with_paper:
-                    views = look(ply, some, photos, work, 2, kind == "clip", args.threads)
+                    views = room.look(chosen, 2, kind == "clip")
                 try:
-                    r = analyse(ply, some, p, work / "report", "linear", p if with_paper else None, paper if with_paper else None, ALBEDO, 1 / metre, SIZE, args.threads,
-                                standing=True, views=views, clipping=kind == "clip")
+                    r = analyse(room.ply, [room.cameras[k] for k in chosen], p, room.work / "report", "linear", p if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
+                                args.threads, standing=True, views=views, clipping=kind == "clip")
                 except no_surfaces as e:
-                    print(f"{room} {place} {n} {s} {kind}: {e}", flush=True)
+                    print(f"{name} {place} {n} {s} {kind}: {e}", flush=True)
                     continue
                 if light is None:  # on a cube that is turned like the one in the report
-                    R, cube = np.array(r["axes"]), white_cube(np.zeros(3), 0.5 * SIZE * metre).receivers.astype(float)
-                    faces = middle + cube[:, :3] @ R, cube[:, 3:] @ R
-                    light, lost = truth(*faces)
-                    check = light_on(*faces, trained, work, hull, args.threads)[0]
-                q = {"room": room, "place": place, "photos": n, "set": s, "kind": kind, "paper": with_paper, "truth": light[1], "trained": check[1] / light[1], "lost": lost,
-                     **{k: r[name][1] / light[1] for k, name in (("known", "as_captured"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
+                    R, cube = np.array(r["axes"]), white_cube(np.zeros(3), 0.5 * SIZE * room.metre).receivers.astype(float)
+                    faces = room.middle(place) + cube[:, :3] @ R, cube[:, 3:] @ R
+                    light, lost = room.light(*faces)
+                    check = light_on(*faces, room.trained, room.work, room.hull, args.threads)[0]
+                q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": with_paper, "truth": light[1], "trained": check[1] / light[1], "lost": lost,
+                     **{k: r[v][1] / light[1] for k, v in (("known", "as_captured"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
                      "accuracy": r["accuracy"], "tiles": r["tiles"]}
                 q["holds"] = int(q["lo"] <= 1 <= q["hi"])
                 rows.append(q)
-                print(f"{room} {place} {n} photos, set {s}, {kind:4s}{' paper' if with_paper else '      '} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} [{q['lo']:.2f}, {q['hi']:.2f}]"
+                print(f"{name} {place} {n} photos, set {s}, {kind:4s}{' paper' if with_paper else '      '} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} [{q['lo']:.2f}, {q['hi']:.2f}]"
                       f"{'' if q['holds'] else ' MISSES'}  (trained {q['trained']:.2f}, {r['tiles']} tiles, {time.time() - start:.0f} s)", flush=True)
-            write(room, rows, args)
+            write(out / f"{name}.csv", FIELDS, rows)
 
 
-def write(room, rows, args):
-    with open(common.RESULTS_DIR / args.name / f"{room}.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+def write(path, fields, rows):
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows({k: f"{v:.5g}" if isinstance(v, float) else v for k, v in q.items()} for q in rows)
 

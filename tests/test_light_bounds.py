@@ -11,6 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
 from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, paint_segments, tile_accuracy, tiles, tolerance,  # noqa: E402
                           transport, unseen_cells)
+from light_report import rebuild  # noqa: E402
 
 
 def random_room(r):
@@ -146,6 +147,20 @@ def test_unseen_cells():
     assert not hidden[5, 5, 5] and not hidden[9, 2:8, 2:8].any(), "up to the wall"
     assert hidden[12:].all(), "behind it"
     assert hidden[1, 0, 0], "beside the field of view"
+
+
+def test_a_short_exposure_settles_what_clipped():
+    """Two photos of a wall with a lamp in the middle, five times as bright as white: one clips there, one was taken with a short exposure."""
+    y, x = np.meshgrid(np.arange(0, 1, 0.02), np.arange(0, 1, 0.02), indexing="ij")
+    lamp = (np.abs(x - 0.5) < 0.2) & (np.abs(y - 0.5) < 0.2)
+    view = {"p": np.stack([x, y, np.zeros_like(x)], -1), "n": np.broadcast_to([0.0, 0.0, 1.0], (*x.shape, 3)), "valid": np.ones(x.shape, bool), "flat": np.ones(x.shape, bool)}
+    normal, short = ({**view, "rgb": np.repeat(np.where(lamp, v, 0.5)[..., None], 3, -1), "short": v > 1} for v in (1.0, 5.0))
+    middle = lambda g: (np.abs(g["p"][:, :2] - 0.5) < 0.15).all(1)
+    alone, both, full = rebuild([normal], True), rebuild([normal, short], True), rebuild([normal, short], False)
+    assert (alone["share"][middle(alone)] == 1).all() and np.allclose(alone["c"][middle(alone)], 1), "unknown how bright"
+    assert (both["share"] == 0).all() and np.allclose(both["c"][middle(both)], 5), "the short exposure alone counts"
+    assert np.allclose(both["c"][~(np.abs(both["p"][:, :2] - 0.5) < 0.25).all(1)], 0.5), "the wall is the same in both"
+    assert (full["share"] == 0).all(), "with full range nothing clips"
 
 
 if __name__ == "__main__":

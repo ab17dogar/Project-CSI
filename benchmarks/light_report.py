@@ -135,7 +135,8 @@ def rebuild(views, clipping):
     balls elsewhere (clutter, round lamps). A rough spot close to a flat
     surface belongs to it and is pressed onto it, or it would stick out and
     cast shadows. Also the part of each one's pixels that clipped, and which
-    may serve as probes: only flat surfaces."""
+    may serve as probes: only flat surfaces. A view may be marked as short:
+    nothing clips in it, and it settles what clipped in others."""
     from scipy.spatial import cKDTree
     parts = []
     for flat in (True, False):
@@ -144,8 +145,13 @@ def rebuild(views, clipping):
             continue
         g = fuse(some, VOXEL if flat else 0.5 * VOXEL)
         rgb = np.concatenate([v["rgb"][v["valid"]] for v in some])
-        clipped = (rgb >= CLIPPED).any(1) if clipping else np.zeros(len(rgb), bool)
-        share = np.bincount(g["inv"], clipped, len(g["p"])) / g["count"]
+        short = np.concatenate([np.full(v["valid"].sum(), not clipping or v.get("short", False)) for v in some])
+        clipped, inv, size = (rgb >= CLIPPED).any(1) & ~short, g["inv"], len(g["p"])
+        if clipping and short.any():
+            use = ~(clipped & (np.bincount(inv, short, size) > 0)[inv])
+            g["c"] = np.stack([np.bincount(inv[use], rgb[use][:, k], size) for k in range(3)], 1) / np.bincount(inv[use], minlength=size)[:, None]
+            clipped &= use
+        share = np.bincount(inv, clipped, size) / g["count"]
         g.update(share=np.where(share < 0.5, 0, share), ball=np.full(len(share), not flat), probe=np.full(len(share), flat))
         keep = np.ones(len(share), bool)
         if parts:
@@ -170,12 +176,14 @@ def same_light(g, views, cameras, work, threads):
     if source.max(initial=-1) < 0:
         return g
     write_ply(work / "state.ply", g, VOXEL)
-    tree, sent = cKDTree(g["p"]), []
+    tree, sent, mixed = cKDTree(g["p"]), [], any(v.get("short") for v in views)
     for group in (views, photograph(work, work / "state.ply", "linear", cameras, threads, views[0]["valid"].shape[::-1])):
         flux = np.zeros(source.max() + 1)
-        for v in group:
-            k = source[tree.query(v["p"][v["valid"]])[1]]
-            flux += np.bincount(k[k >= 0], (v["rgb"][v["valid"]] @ LUM)[k >= 0], len(flux))
+        for v, own in zip(group, views):
+            k, rgb = source[tree.query(v["p"][v["valid"]])[1]], v["rgb"][v["valid"]]
+            if mixed and not own.get("short"):
+                rgb = np.minimum(rgb, 1)  # as this photo saw it
+            flux += np.bincount(k[k >= 0], (rgb @ LUM)[k >= 0], len(flux))
         sent.append(flux)
     scale = np.clip(sent[0] / np.maximum(sent[1], 1e-9), 0.2, 2.0)
     g["c"] = g["c"] * np.where(source >= 0, scale[source], 1.0)[:, None]
@@ -218,11 +226,22 @@ class frame:
     def back(self, x):
         return (np.asarray(x) / self.unit + self.corner) @ self.axes
 
+    def carry(self, v):
+        """A view with normals, moved."""
+        v.update(p=self.move(v["p"]), eye=self.move(v["eye"]), n=v["n"] @ self.axes.T)
+
+
+def fused(views, cameras, work, clipping, threads=4):
+    """The views as one set of Gaussians, also in work/state.xml."""
+    g = same_light(rebuild(views, clipping), views, cameras, work, threads)
+    write_ply(work / "state.ply", g, VOXEL)
+    (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
+    return g
+
 
 def assemble(views, cameras, ups, work, clipping, unit=None, threads=4):
-    """The views, which move along, as one set of Gaussians in the room's frame, also in
-    work/state.xml, with the cameras there and the frame. Unless told the
-    metres per unit, take the room for 2.6 m high."""
+    """The views, which move along, as one set of Gaussians in the room's frame, with the cameras there and the
+    frame. Unless told the metres per unit, take the room for 2.6 m high."""
     for v in views:
         add_normals(v)
     R = room_frame(views, ups)
@@ -231,11 +250,8 @@ def assemble(views, cameras, ups, work, clipping, unit=None, threads=4):
     room = frame(R, lo, 2.6 / (hi[1] - lo[1]) if unit is None else unit)
     turned = [(n, room.move(e), R @ r, R @ u, R @ f, tx, ty) for n, e, r, u, f, tx, ty in cameras]
     for v in views:
-        v.update(p=room.move(v["p"]), eye=room.move(v["eye"]), n=v["n"] @ R.T)
-    g = same_light(rebuild(views, clipping), views, turned, work, threads)
-    write_ply(work / "state.ply", g, VOXEL)
-    (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
-    return g, turned, room
+        room.carry(v)
+    return fused(views, turned, work, clipping, threads), turned, room
 
 
 def white_cube(p, half):
@@ -313,26 +329,17 @@ def draw_map(path, g, cameras, at, places, height):
     plt.close(fig)
 
 
-def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=512, standing=False, views=None, clipping=None):
-    """The whole pipeline. Returns the report as a dictionary. standing: `at`
-    is on the surface that carries the object, not its center. views: what
-    photograph gives, for all cameras, but with pixels of your own; clipping:
-    whether these are white at 1."""
-    work.mkdir(parents=True, exist_ok=True)
-    chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
-    views = [dict(v) for v in views or photograph(work, ply, transfer, chosen, threads)]
-    g, turned, room = assemble(views, chosen, [c[3] for c in cameras], work, transfer == "srgb" if clipping is None else clipping, unit, threads)
-    n, share = len(g["p"]), g["share"]
-
-    eyes = np.array([v["eye"] for v in views])
+def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85, size=0.2, rays=512, threads=4, most=900):
+    """The light on tiles of the walls (at most `most`), on a white cube at `here` and on a sheet of paper, all in the
+    room's frame: what is known of it, and the response to everything unseen or clipped."""
+    share, eyes = g["share"], np.array([v["eye"] for v in views])
     hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
     refine = int(np.ceil(CELL / FINE))
     unseen = unseen_cells(views, *hull, np.maximum(1, np.round((hull[1] - hull[0]) / CELL)).astype(int) * refine)
     probe = g["probe"]
-    T = make_tiles({k: g[k][probe] for k in ("p", "n", "c")}, share[probe], VOXEL, size=TILE)
+    T = make_tiles({k: g[k][probe] for k in ("p", "n", "c")}, share[probe], VOXEL, size=TILE, most=most)
     if paper is not None:
-        q = room.move(paper)
+        q = np.array(paper, float)
         # Captured surfaces are off by a centimetre or two. The sheet lies on the captured table, not in it.
         on = (np.abs(g["p"] - q)[:, [0, 2]].max(1) < 0.1) & (np.abs(g["p"][:, 1] - q[1]) < 0.12) & (g["n"][:, 1] > 0.9)
         if on.sum() >= 3:
@@ -344,14 +351,28 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, albedo=albedo)
     cl = clusters(g["p"], share, 3.5 * VOXEL)
-    here = room.move(at) + (0, (0.5 * size + 0.02) * standing, 0)
     options = dict(cluster=cl, share=share, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
     a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
     (work / "cube").mkdir(exist_ok=True)
     b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2), **options)
-
-    K, G = b.known.mean(0), b.response.mean(0)
     limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)
+    return {"tiles": T, "a": a, "b": b, "hull": hull, "refine": refine, "unseen": unseen, "clusters": cl, "g": g, "limit": limit}
+
+
+def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
+            photos=60, rays=512, standing=False, views=None, clipping=None):
+    """The whole pipeline. Returns the report as a dictionary. standing: `at`
+    is on the surface that carries the object, not its center. views: what
+    photograph gives, for all cameras, but with pixels of your own; clipping:
+    whether these are white at 1."""
+    work.mkdir(parents=True, exist_ok=True)
+    chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
+    views = [dict(v) for v in views or photograph(work, ply, transfer, chosen, threads)]
+    g, turned, room = assemble(views, chosen, [c[3] for c in cameras], work, transfer == "srgb" if clipping is None else clipping, unit, threads)
+    here = room.move(at) + (0, (0.5 * size + 0.02) * standing, 0)
+    st = simulate(g, views, here, work, None if paper is None else room.move(paper), paper_radiance, albedo, size, rays, threads)
+    T, a, b, hull, limit = (st[k] for k in ("tiles", "a", "b", "hull", "limit"))
+    K, G = b.known.mean(0), b.response.mean(0)
     tol = tile_accuracy(T, a, hull, g, limit)
     accuracy = tol.mean
     known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
@@ -364,7 +385,6 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
         if c == 1:
             model, doubt = m, G * np.abs(x1 - x0)
     # The places that matter, and what settling them would leave.
-    st = {"a": a, "hull": hull, "refine": refine, "unseen": unseen, "clusters": cl, "g": g}
     P, owner = unknown_points(st)
     height = hull[1][1]
     solid = solid_cells(st)
@@ -378,8 +398,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
                                  f"({', '.join(f'{v:.2f}' for v in room.back(q))}): {aim(q, turned, *solid)}"})
     after = model.extremes(G, order) if order else (0.0, 0.0)
     draw_map(work / "map.png", g, turned, here, places, height)
-    return {"gaussians_fused": n, "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": room.unit,
-            "scale_guessed": unit is None, "axes": room.axes.round(6).tolist(), "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(cl.max(initial=-1) + 1),
+    return {"gaussians_fused": len(g["p"]), "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": room.unit,
+            "scale_guessed": unit is None, "axes": room.axes.round(6).tolist(), "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(st["clusters"].max(initial=-1) + 1),
             "paper": paper is not None, "as_captured": known.tolist(), "estimate": best.tolist(), "darkest": low.tolist(),
             "brightest": high.tolist(), "places": [{k: v for k, v in q.items() if k != "p"} for q in places],
             "range_after": [(K[1] + after[0]) * (1 - accuracy), (K[1] + after[1]) * (1 + accuracy)]}
