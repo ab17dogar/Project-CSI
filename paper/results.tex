@@ -97,8 +97,8 @@ BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfte
 adds noise. With it, our error is $\StochasticLow$--$\StochasticHigh\times$ as high, and $\HybridLow$--$\HybridHigh\times$ with stochastic bounce rays alone.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
 
-The value of $\kappa$ is not critical (supplement): from $1$ to $4$ the error changes by at most a quarter, for the better in \emph{Lamps}, and at $8$ it
-is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes. Neither is the size of the mixture ($\SettingsSizeLow$--$\SettingsSizeHigh\times$ with $256$ or $1024$ Gaussians), nor
+The value of $\kappa$ is not critical, as long as it is not below $1$ (supplement): from $1$ to $4$ the error changes by at most $6\%$, and at $8$ it
+is a third higher in \emph{Uplighter}. At $0.5$ it is $1.1$ to $1.8$ times as high. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes. Neither is the size of the mixture ($\SettingsSizeLow$--$\SettingsSizeHigh\times$ with $256$ or $1024$ Gaussians), nor
 the number of rays that look for the light ($\SettingsRaysLow$--$\SettingsRaysHigh\times$ with $2^{14}$ or $2^{18}$).
 
 \begin{table}[t]\centering\footnotesize

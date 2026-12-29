@@ -102,9 +102,9 @@ claim("close to ours with large sources", all(0.9 < x[0] < 1.4 for x in v.values
 v = versus(OURS + "_sto", OURS)
 claim("the error of ours is higher with stochastic transparency in all nine", all(x[0] > 1 for x in v.values()), show(v))
 k = {(s.split("/")[0], a): float(r["ratio"]) for (s, a), r in m.sampling_rows("kappa_mixture").items()}
-change = {room[5:]: [round(k[room, f"kappa_{n}_mixture"] / k[room, OURS], 2) for n in (2, 4, 8)] for room in dict.fromkeys(x[0] for x in k)}
-claim("kappa from 1 to 4 changes the error by at most a quarter, for the better in Lamps, and 8 raises it by a third in Uplighter",
-      all(0.75 <= x <= 1.25 for c in change.values() for x in c[:2]) and max(change["lamps"][:2]) < 0.9 and 1.28 < change["uplight"][2] < 1.39, change)
+change = {room[5:]: {n: round(k[room, f"kappa_{n}_mixture"] / k[room, OURS], 3) for n in ("0.25", "0.5", "2", "4", "8")} for room in dict.fromkeys(x[0] for x in k)}
+claim("kappa from 1 to 4 changes the error by at most 6%, and 8 raises it by a third in Uplighter", all(abs(c[n] - 1) < 0.06 for c in change.values() for n in ("2", "4")) and 1.28 < change["uplight"]["8"] < 1.39, change)
+claim("at 0.5 it is 1.1 to 1.8 times as high", near(min(c["0.5"] for c in change.values()), 1.1, 1) and near(max(c["0.5"] for c in change.values()), 1.8, 1))
 
 print("--- overlapping Gaussians (Fig. 2, Sec. 6.2)")
 density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
