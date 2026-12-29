@@ -6,7 +6,7 @@
 
 Reads benchmarks/results/light_{subject,plan_hdr,plan_clipped,elsewhere,stress,ablation,materials}/<room>.csv
 (and plan_hdr_b, plan_clipped_b: a second set of starting photos),
-written by benchmarks/light_aware.py, light_trained and light_trained_test (trained_rooms.py) and light_real (real_light.py), and writes paper2/figures/, paper2/tables/ and paper2/numbers.tex.
+written by benchmarks/light_aware.py, light_trained and light_trained_test (trained_rooms.py), light_real (real_light.py) and light_real_plan_{hdr,clipped} (real_plan.py), and writes paper2/figures/, paper2/tables/ and paper2/numbers.tex.
 Brightness is always relative to what a perfect capture would give, green channel.
 """
 import csv
@@ -111,7 +111,7 @@ def fig_subject(rows):
     fig.savefig(FIG / "subject.pdf")
 
 
-def fig_plan(hdr, clipped):
+def fig_plan(hdr, clipped, name="plan", worst=0.19, start="4 photos of the subject and a sheet of paper"):
     style = {"subject": ("more photos of the subject", MUTED, (0, (1, 1.2))), "random": ("random", MUTED, "-"),
              "surface": ("most new surface (oracle)", ORANGE, "-"), "bracket": ("the same, every photo bracketed", ORANGE, (0, (3, 1.2))),
              "response": ("where light would matter", GREEN, "-"), "look ahead": ("where the worst case hides (ours)", BLUE, "-")}
@@ -125,19 +125,19 @@ def fig_plan(hdr, clipped):
                 axes[i, j].plot(steps, y, color=c, ls=ls, lw=2 if s == "look ahead" else 1.4, marker="o", ms=3.5, mec="white", mew=0.6,
                                 label=label, zorder=5 if s == "look ahead" else 3)
         axes[0, j].set_title(title, fontsize=7.5, loc="left")
-        axes[1, j].set_xlabel("shots added to 4 photos of the subject and a sheet of paper")
+        axes[1, j].set_xlabel(f"shots added to {start}")
         axes[1, j].legend(frameon=False, fontsize=6.6, loc="upper right", ncols=1, labelspacing=0.35)
     axes[0, 0].set_ylabel("possible range,\nbrightest / darkest")
     axes[1, 0].set_ylabel("error of the estimate")
     axes[1, 0].yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f}%")
     axes[0, 0].set_ylim(bottom=1)
-    axes[1, 0].set_ylim(0, 0.19)
-    axes[1, 0].set_yticks([0, 0.05, 0.10, 0.15])
+    axes[1, 0].set_ylim(0, worst)
+    axes[1, 0].set_yticks(np.arange(0, worst, 0.05 if worst < 0.3 else 0.1))
     for ax in axes.ravel():
         ax.grid(axis="y", color=GRID, lw=0.5)
         ax.tick_params(length=0)
     fig.tight_layout(pad=0.4, w_pad=1.2)
-    fig.savefig(FIG / "plan.pdf")
+    fig.savefig(FIG / f"{name}.pdf")
 
 
 CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off",
@@ -493,6 +493,24 @@ def real_rooms(rows):
         f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
 
+def real_plan(hdr, clipped):
+    """Figure and macros for the planner on real photographs, from the rows of real_plan.py: its range and error after each shot, and those of the other ways to choose."""
+    out, few = {}, "Zero One Two Three Four Five Six".split()
+    for kind, rows in (("Hdr", hdr), ("Clip", clipped)):
+        for s in dict.fromkeys(r["strategy"] for r in rows):
+            for n, count in enumerate(few):
+                q = pick(rows, strategy=s, added=n)
+                name = f"{kind}{s.title().replace(' ', '')}{count}"
+                out |= {f"RealPlan{name}": f"{by_room(q, ratio):.1f}", f"RealPlanErr{name}": f"{100 * by_room(q, lambda g: off(g, 'estimate')):.0f}", f"RealPlanKnown{name}": f"{100 * by_room(q, lambda g: off(g, 'known')):.0f}"}
+        out[f"RealPlanShort{kind}"] = sum(r["action"] == "short" for r in pick(rows, strategy="look ahead"))
+        out |= dict(zip((f"RealPlanHolds{kind}", f"RealPlanAll{kind}"), coverage(rows)))
+    out["RealPlanCases"] = len({(r["room"], r["place"]) for r in hdr + clipped})
+    worst = max(by_room(pick(rows, strategy=s, added=n), lambda g: off(g, "estimate")) for rows in (hdr, clipped) for s in {r["strategy"] for r in rows} for n in range(len(few)))
+    fig_plan(hdr, clipped, "real_plan", 1.12 * worst, "4 photos of the place and a sheet of paper")
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+
+
 def main():
     FIG.mkdir(exist_ok=True)
     if "teaser" in sys.argv[1:]:
@@ -544,6 +562,8 @@ def main():
     if real := load("light_real"):
         real_rooms(real)
         fig_real(real)
+    if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
+        real_plan(hdr, clipped)
     try:
         print(draw_teaser())
     except FileNotFoundError:

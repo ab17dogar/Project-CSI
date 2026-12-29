@@ -158,7 +158,7 @@ def fig_overview():
     kinds = [("idealized", BLUE, "o", {s: {m: r for (x, m), r in fused.items() if x == s} for s in dict.fromkeys(k[0] for k in fused)}, lambda s: s.endswith("/hdr")),
              *((name, color, marker, {s: {m: r for (*x, m), r in rows.items() if tuple(x) == s} for s in dict.fromkeys(k[:2] for k in rows)}, lambda s: s[1] == "complete-hdr")
                for name, color, marker, rows in (("trained", ORANGE, "s", trained), ("real rooms", GREEN, "^", real)))]
-    shown = {"mis_power": "power,\nstandard MIS", "mis_power_M16": "power,\nresampled", "mis_tree": "light tree", "emitters_ray": "emitters by\nthreshold", "map_ray": "maps at\nthe objects", POWER: "compensated,\none weight\nper ray", OURS: "ours"}
+    shown = {"mis_power": "power,\nstandard MIS", "mis_power_M16": "power,\nresampled", "mis_tree": "light tree", "emitters_ray": "emitters by\nthreshold", "map_ray": "maps at\nthe objects", POWER: "compensated,\nper ray", OURS: "ours"}
     fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.7), sharey=True)
     for ax, hdr in zip(axes, (True, False)):
         some = [(color, marker, rows[s]) for _, color, marker, rows, is_hdr in kinds for s in rows if is_hdr(s) == hdr]
@@ -633,7 +633,7 @@ def study_numbers():
     if (thousand, "comp_power_M16") in seeds:
         out |= {"OverlapResampled" + n: two(ratio(s, "comp_power_M16")) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
     if ("lamps_1000/hdr", "map_ray") in seeds:
-        out |= {"OverlapMap" + n: two(ratio(s, "map_ray", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
+        out |= {"OverlapMap" + n: times(ratio(s, "map_ray", ours)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
         out |= {"OverlapMapRay" + n: two(ratio(s, "map_ray", POWER)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
         out["OverlapSpeed"] = f"{float(sampling_rows('overlap_mixture')[thousand, 'bsdf']['spp']) / float(sampling_rows('overlap_mixture')[thousand, POWER]['spp']):.0f}"
     out["OverlapSample"] = two(float(sampling_rows("overlap_mixture")[thousand, "comp_power"]["per_sample"]))
