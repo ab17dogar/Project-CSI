@@ -557,7 +557,7 @@ def study_numbers():
     """The numbers of Sec. 6.1 to 6.4, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
     old = "ours is still the version before, whose mixture is weighed once for all points. The final one is yet to be measured."
     notes = {"DraftTrained": draft_note("trained_mixture", f"in this table, {old}"), "DraftReal": draft_note("real_other", f"in the columns of ordinary photos, {old}"),
-             "DraftPoster": draft_note("trained_mixture", "older version of ours in the four trained from rendered photos.")}
+             "DraftPoster": draft_note("trained_mixture", "older version of ours with rendered and with ordinary photos.")}
     two, times = lambda v: f"{v:.2f}", lambda v: f"{v:.0f}" if v >= 9.95 else f"{v:.1f}"
     gmean = lambda v: float(np.exp(np.mean(np.log(v))))
     hdr, ldr = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in list(ROOMS)[:4]]
@@ -772,7 +772,7 @@ def study_numbers():
             out |= {f"Settings{name}Low": two(min(v)), f"Settings{name}High": two(max(v))}
     if weights := errors_in_parts("mixture_weights"):
         cases = list(dict.fromkeys(k[0] for k in weights))
-        for name, some in (("Real", [s for s in cases if s.split("/")[0] in REAL]), *((n, [f"near/{s}/near"]) for n, s in (("NearLamp", "room_lamps"), ("NearWindow", "room_window")) if f"near/{s}/near" in cases)):
+        for name, some in (("Fused", [s for s in cases if s.startswith("fused/")]), ("Real", [s for s in cases if s.split("/")[0] in REAL]), *((n, [f"near/{s}/near"]) for n, s in (("NearLamp", "room_lamps"), ("NearWindow", "room_window")) if f"near/{s}/near" in cases)):
             for kind, a, b in (("Cosine", "mixture_cosine", EVEN), ("Distance", ours, "mixture_cosine")):
                 v = [compare(weights, (s,), a, b)[0] for s in some]
                 out |= {f"{name}{kind}Low": two(min(v)), f"{name}{kind}High": two(max(v))}

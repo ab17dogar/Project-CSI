@@ -160,7 +160,7 @@ def main():
     tables("Five rooms, idealized captures (Table 1)", "rooms_mixture", capture, by_room)
     tables("Captures trained from rendered photos", "trained_mixture", capture, by_room)
     tables("Captures of real rooms", "real_mixture", capture, by_room)
-    tables("Real rooms, the objects at other places", "real_places", lambda s: rf"{capture(s)}, place {s.split('_')[-1]}")
+    tables("Real rooms, the objects at other places", "real_places", lambda s: rf"{capture(s)}, place {s.split('_place')[-1]}")
     tables("Lamps made of overlapping Gaussians", "overlap_mixture", capture, lambda s: ("lamps_" in s, len(s)))
     tables(r"Sensitivity to $\kappa$", "kappa_mixture", capture, by_room)
     tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
