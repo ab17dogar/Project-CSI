@@ -257,6 +257,19 @@ def places(room, args):
                     "--ref-time", str(args.ref_time / 2), "--name", f"{args.places_name}/{room}", "--methods", "bsdf", "mis_power", "mis_power_M16", "emitters_ray", "comp_power_ray", "comp_arrival_ray", "map_ray", "mixture"], check=True)
 
 
+def show(room, args):
+    """The room's photo that is shown next to the pictures, cut to their shape."""
+    im = np.load(OUT / f"real_{room}" / args.folder / "photos" / f"p{PHOTO[room]:03d}.npy").astype(float)
+    h, w = im.shape[:2]
+    high, wide = min(h, w * 3 // 4), min(w, h * 4 // 3)
+    return im[h - high:, (w - wide) // 2:(w + wide) // 2]  # of upright photos the lower part
+
+
+def save_picture(x, path):
+    from PIL import Image
+    Image.fromarray((255 * srgb(np.clip(x, 0, 1)) + 0.5).astype(np.uint8)).resize((400, 300), Image.LANCZOS).save(path, optimize=True)
+
+
 def pictures(room, args):
     """Pictures to look at: nobody knows what these rooms look like with the objects."""
     from capture_rooms import read_pfm
@@ -280,14 +293,9 @@ def pictures(room, args):
     floor = max(0.02 * float(np.median(e0)), 1e-6)
     relit = np.where(objects[..., None], image, image * ((e1 + floor) / (e0 + floor))[..., None])
     exposure = 0.24 / float(np.median(image @ LUM))
-    from PIL import Image
-    if room in PHOTO:
-        im = Image.open(OUT / f"real_{room}" / args.folder / "photos" / f"p{PHOTO[room]:03d}.png")
-        w, h = min(im.width, im.height * 4 // 3), min(im.height, im.width * 3 // 4)
-        left, top = (im.width - w) // 2, im.height - h                      # of upright photos the lower part
-        im.crop((left, top, left + w, top + h)).resize((400, 300), Image.LANCZOS).save(out / "photo.png", optimize=True)
-    for label, x in (("objects", image), ("relit", relit)):
-        Image.fromarray((255 * srgb(np.clip(x * exposure, 0, 1)) + 0.5).astype(np.uint8)).save(out / f"{label}.png", optimize=True)
+    photo = {"photo": show(room, args)} if room in PHOTO else {}
+    for label, x in {**photo, "objects": image, "relit": relit}.items():
+        save_picture(x * exposure, out / f"{label}.png")
     subprocess.run([sys.executable, str(Path(__file__).with_name("noise_images.py")), str(scene), "--white", "1", "--time", str(args.time), "--ref-time", "600"], check=True)
 
 
