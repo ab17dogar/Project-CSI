@@ -449,8 +449,8 @@ def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, **k
             if m.simplest(V, passes=1 if k else 3, budget=budget) is None:
                 break
             held.setdefault(budget, []).append(m.held_out(T, a, channel, (fold == f) & ~T.known))
-    pooled = {k: np.concatenate(v) for k, v in held.items() if len(v) == folds}
-    if not pooled:  # nothing explains this capture
+    pooled = {k: np.concatenate(v) for k, v in held.items() if len(v) == folds and sum(map(len, v))}
+    if not pooled:  # nothing explains this capture, or no two tiles of one paint are left to test it on
         return tolerance(1.0, 1.0, 1.0, 2.0)
     best = min(pooled, key=lambda k: pooled[k].mean())
     e = pooled[best]

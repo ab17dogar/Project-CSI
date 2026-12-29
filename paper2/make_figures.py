@@ -6,7 +6,7 @@
 
 Reads benchmarks/results/light_{subject,plan_hdr,plan_clipped,elsewhere,stress,ablation,materials}/<room>.csv
 (and plan_hdr_b, plan_clipped_b: a second set of starting photos),
-written by benchmarks/light_aware.py, and writes paper2/figures/, paper2/tables/ and paper2/numbers.tex.
+written by benchmarks/light_aware.py, light_trained and light_trained_test (trained_rooms.py) and light_real (real_light.py), and writes paper2/figures/, paper2/tables/ and paper2/numbers.tex.
 Brightness is always relative to what a perfect capture would give, green channel.
 """
 import csv
@@ -31,6 +31,7 @@ FIG, TAB = HERE / "figures", HERE / "tables"
 BLUE, PALE, ORANGE, GREEN = "#2a78d6", "#a9cbf2", "#eb6834", "#1baf7a"
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
          "room_partition": "Partition", "room_glow": "Glowing ceiling"}
+REAL = {"classroom": "Classroom", "conference": "Conference room", "lectureroom": "Lecture room"}
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
                      "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
                      "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
@@ -424,6 +425,36 @@ def trained_numbers(rows, info, prefix="Tr"):
         f.write("".join(f"\\newcommand{{\\{prefix + k[2:]}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
 
+def real_rooms(rows):
+    """Table and macros for Sec. Real photographs, from the rows of real_light.py: a few real photos of a place, and the capture of all photos as the truth."""
+    few, everything = [r for r in rows if r["photos"] != "all"], pick(rows, photos="all")
+    pct, out, body = lambda v: f"{100 * v:.0f}", {}, []
+    for n, count in ((4, "Four"), (12, "Twelve")):
+        for kind, label in (("hdr", "full range"), ("clip", "ordinary")):
+            cells = [rf"${n}$ photos, {label}"]
+            for room in (*REAL, None):
+                q = [r for r in pick(few, photos=n, kind=kind) if room in (None, r["room"])]
+                a, b = pick(q, paper=0), pick(q, paper=1)
+                if not q:
+                    cells += [""] * 5
+                    continue
+                values = {"Known": pct(by_room(a, lambda g: off(g, "known"))), "Est": pct(by_room(b, lambda g: off(g, "estimate"))), "Range": f"{by_room(a, ratio):.1f}", "RangePaper": f"{by_room(b, ratio):.1f}"}
+                cells += [*values.values(), "%d/%d" % coverage(q)]
+                if room is None:
+                    values |= {"EstBare": pct(by_room(a, lambda g: off(g, "estimate"))), "Loss": pct(1 - by_room(a, lambda g: col(g, "known").mean()))}
+                    out |= {f"Real{k}{count}{kind.capitalize()}": v for k, v in values.items()}
+            body.append(" & ".join(cells))
+    names = [*REAL.values(), "Mean"]
+    write_table("real", "".join(rf"& \multicolumn{{5}}{{c}}{{{x}}} " for x in names) + r"\\ " + "".join(rf"\cmidrule(lr){{{2 + 5 * k}-{6 + 5 * k}}}" for k in range(len(names))) + "\n" +
+                "& \\multicolumn{2}{c}{error (\\%)} & \\multicolumn{2}{c}{range} & " * len(names) + r"\\" + "\n" + ("& capt. & est. & -- & paper & holds " * len(names)).rstrip(), body, "l" + "rrrrr" * len(names))
+    out["RealHolds"], out["RealAll"] = coverage(few)
+    out |= {"RealPlaces": len({(r["room"], r["place"]) for r in few}), "RealOwnLow": pct(min(col(few, "accuracy"))), "RealOwnHigh": pct(max(col(few, "accuracy")))}
+    if everything:
+        out |= {"RealWhole": pct(off(everything, "known")), "RealWholeWorst": pct(np.abs(col(everything, "known") - 1).max()), "RealLost": f"{100 * max(col(rows, 'lost')):.1f}"}
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+
+
 def main():
     FIG.mkdir(exist_ok=True)
     if "teaser" in sys.argv[1:]:
@@ -472,6 +503,8 @@ def main():
                     "TeEstCompleteClipping": f"{100 * by_room(pick(clips, capture='complete', paper=1), lambda g: off(g, 'estimate')):.0f}",
                     **{f"Te{n}{tag}Ceiling": f"{100 * by_room(pick(ceiling, capture=c, paper=p), lambda g: off(g, k)):.0f}"
                        for n, k, p in (("Known", "known", 0), ("Est", "estimate", 1)) for tag, c in (("Hdr", "casual-hdr"), ("Depth", "casual"))}}.items()))
+    if real := load("light_real"):
+        real_rooms(real)
     try:
         print(draw_teaser())
     except FileNotFoundError:

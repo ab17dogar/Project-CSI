@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
-from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, paint_segments, tiles, tolerance, transport,  # noqa: E402
-                          unseen_cells)
+from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, paint_segments, tile_accuracy, tiles, tolerance,  # noqa: E402
+                          transport, unseen_cells)
 
 
 def random_room(r):
@@ -105,6 +105,15 @@ def test_no_light_fits_a_contradiction():
     edges = csr_matrix(np.eye(1)), np.zeros(1), np.ones(1)
     assert m.simplest(edges, budget=0.05) is None
     assert m.simplest(edges, budget=0.6) is not None
+
+
+def test_a_capture_without_walls_knows_nothing():
+    """Every tile has a paint of its own, so no tile can test what the others say."""
+    n, at = 6, np.zeros((6, 3))
+    T = tiles(np.zeros((4 * n, 6), np.float32), 4, np.full((n, 3), 0.2), np.arange(n), np.zeros(n, bool), at, at)
+    a = transport(np.full((n, 3), 0.4), np.full((n, 6), 0.1), 6, 0, 0, (1, 1, 1))  # one patch per side of a box, no surface next to them
+    tol = tile_accuracy(T, a, (np.zeros(3), np.ones(3)), {"p": np.full((1, 3), 0.5), "c": np.ones((1, 3))}, np.full(6, 50.0))
+    assert tol.mean == 1, "an error of 100% on its own walls"
 
 
 def wall(color_of, spacing=0.04):

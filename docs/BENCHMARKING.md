@@ -44,6 +44,7 @@ Studies on capture-like rooms (not committed; `capture_rooms.py` regenerates the
 | `benchmarks/material_study.py` | the same with all objects matte, of plastic, or of metal from rough to nearly a mirror | 30 min per scene |
 | `benchmarks/insertion_study.py` | how much of an insertion's error comes from clipping, the lighting model and missing shadows | 5 min per room |
 | `benchmarks/capture_planning.py` | what light a capture is missing, and which photo or exposure to take next | 6 min per room |
+| `benchmarks/real_light.py` | what the walls in a few real photos of a table say about the light that only the other photos of the room show, in the three public rooms of `real_rooms.py` | minutes per place |
 | `benchmarks/learned_light.py` | how well the objects are lit by a chrome ball that a diffusion model paints into a photo, and by a real mirror ball | 1 min per room, and a GPU for the diffusion model |
 
 ## Metrics

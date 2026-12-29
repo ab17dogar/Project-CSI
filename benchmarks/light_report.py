@@ -25,6 +25,7 @@ not yet with a real camera.
 import argparse
 import json
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -63,16 +64,17 @@ def load_cameras(path):
     return out
 
 
-def photograph(work, ply, transfer, cameras, threads):
-    """The capture seen from its own cameras: radiance, points, validity."""
+def photograph(work, ply, transfer, cameras, threads, size=(WIDTH, HEIGHT)):
+    """The capture seen from its own cameras: radiance, points, validity. size: width and height in pixels."""
+    W, H = size
     (work / "field.xml").write_text(scene_xml("", f'<GaussianField file="{Path(ply).resolve()}" transfer="{transfer}"/>'))
     cams = np.array([np.concatenate([e, f, r * tx, u * ty]) for _, e, r, u, f, tx, ty in cameras], np.float32)
     cams.astype("<f4").tofile(work / "cams.f32")
-    subprocess.run([BINARY, "--photos", str(work / "cams.f32"), "--field", str(work / "field.xml"), "--width", str(WIDTH), "--height",
-                    str(HEIGHT), "--threads", str(threads), "--out", str(work / "view")], check=True)
-    d = np.fromfile(work / "view_photos.f32", "<f4").reshape(len(cams), HEIGHT, WIDTH, 5).astype(float)
-    x = 2 * (np.arange(WIDTH) + 0.5) / WIDTH - 1
-    y = 1 - 2 * (np.arange(HEIGHT) + 0.5) / HEIGHT
+    subprocess.run([BINARY, "--photos", str(work / "cams.f32"), "--field", str(work / "field.xml"), "--width", str(W), "--height",
+                    str(H), "--threads", str(threads), "--out", str(work / "view")], check=True)
+    d = np.fromfile(work / "view_photos.f32", "<f4").reshape(len(cams), H, W, 5).astype(float)
+    x = 2 * (np.arange(W) + 0.5) / W - 1
+    y = 1 - 2 * (np.arange(H) + 0.5) / H
     views = []
     for c, v in zip(cams.astype(float), d):
         ray = c[3:6] + x[None, :, None] * c[6:9] + y[:, None, None] * c[9:12]
@@ -106,10 +108,12 @@ def add_normals(v, windows=(2, 4, 7)):
     captures are uneven by centimetres, which only larger neighbourhoods
     average out. Pixels without a flat one (edges, clutter, round lamps) are
     no use as probes, but they send light like all others. Their normal is
-    a guess: the plane through what is next to them, or toward the camera."""
+    a guess: the plane through what is next to them, or toward the camera.
+    The windows are for photos of WIDTH x HEIGHT, and grow with them."""
     from scipy.ndimage import uniform_filter
     p = np.where(v["valid"][..., None], v["p"] - v["eye"], 0)
     n, moved, flat = -np.asarray(v["ray"], float), v["p"].astype(float), np.zeros(p.shape[:2], bool)
+    windows = [round(w * max(1, (v["valid"].size / (WIDTH * HEIGHT)) ** 0.5)) for w in windows]
     for window in windows:
         size = 2 * window + 1
         ok = uniform_filter(v["valid"].astype(float), size) > 0.999
@@ -167,7 +171,7 @@ def same_light(g, views, cameras, work, threads):
         return g
     write_ply(work / "state.ply", g, VOXEL)
     tree, sent = cKDTree(g["p"]), []
-    for group in (views, photograph(work, work / "state.ply", "linear", cameras, threads)):
+    for group in (views, photograph(work, work / "state.ply", "linear", cameras, threads, views[0]["valid"].shape[::-1])):
         flux = np.zeros(source.max() + 1)
         for v in group:
             k = source[tree.query(v["p"][v["valid"]])[1]]
@@ -199,6 +203,39 @@ def room_frame(views, ups):
     phi = np.angle(np.exp(4j * np.arctan2(side @ b, side @ a)).sum()) / 4 if len(side) else 0.0
     x = np.cos(phi) * a + np.sin(phi) * b
     return np.stack([x, up, np.cross(x, up)])
+
+
+@dataclass
+class frame:
+    """The capture in metres from a corner of the room, y up, x and z along the walls."""
+    axes: np.ndarray    # rows, in the capture's own coordinates
+    corner: np.ndarray
+    unit: float         # metres per unit of the capture
+
+    def move(self, x):
+        return (np.asarray(x, float) @ self.axes.T - self.corner) * self.unit
+
+    def back(self, x):
+        return (np.asarray(x) / self.unit + self.corner) @ self.axes
+
+
+def assemble(views, cameras, ups, work, clipping, unit=None, threads=4):
+    """The views, which move along, as one set of Gaussians in the room's frame, also in
+    work/state.xml, with the cameras there and the frame. Unless told the
+    metres per unit, take the room for 2.6 m high."""
+    for v in views:
+        add_normals(v)
+    R = room_frame(views, ups)
+    p = np.concatenate([v["p"][v["valid"]] for v in views]) @ R.T
+    lo, hi = np.percentile(p, 0.5, 0), np.percentile(p, 99.5, 0)
+    room = frame(R, lo, 2.6 / (hi[1] - lo[1]) if unit is None else unit)
+    turned = [(n, room.move(e), R @ r, R @ u, R @ f, tx, ty) for n, e, r, u, f, tx, ty in cameras]
+    for v in views:
+        v.update(p=room.move(v["p"]), eye=room.move(v["eye"]), n=v["n"] @ R.T)
+    g = same_light(rebuild(views, clipping), views, turned, work, threads)
+    write_ply(work / "state.ply", g, VOXEL)
+    (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
+    return g, turned, room
 
 
 def white_cube(p, half):
@@ -277,29 +314,16 @@ def draw_map(path, g, cameras, at, places, height):
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=512, standing=False):
+            photos=60, rays=512, standing=False, views=None, clipping=None):
     """The whole pipeline. Returns the report as a dictionary. standing: `at`
-    is on the surface that carries the object, not its center."""
+    is on the surface that carries the object, not its center. views: what
+    photograph gives, for all cameras, but with pixels of your own; clipping:
+    whether these are white at 1."""
     work.mkdir(parents=True, exist_ok=True)
     chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
-    views = photograph(work, ply, transfer, chosen, threads)
-    for v in views:
-        add_normals(v)
-    R = room_frame(views, [c[3] for c in cameras])
-    # Metres from one corner of the room. Unless told, take the room for 2.6 m high.
-    p = np.concatenate([v["p"][v["valid"]] for v in views]) @ R.T
-    lo, hi = np.percentile(p, 0.5, 0), np.percentile(p, 99.5, 0)
-    guessed = unit is None
-    unit = 2.6 / (hi[1] - lo[1]) if guessed else unit
-    move = lambda x: (np.asarray(x, float) @ R.T - lo) * unit
-    back = lambda x: (np.asarray(x) / unit + lo) @ R
-    turned = [(n, move(e), R @ r, R @ u, R @ f, tx, ty) for n, e, r, u, f, tx, ty in chosen]
-    for v in views:
-        v.update(p=move(v["p"]), eye=move(v["eye"]), n=v["n"] @ R.T)
-    g = same_light(rebuild(views, transfer == "srgb"), views, turned, work, threads)
+    views = [dict(v) for v in views or photograph(work, ply, transfer, chosen, threads)]
+    g, turned, room = assemble(views, chosen, [c[3] for c in cameras], work, transfer == "srgb" if clipping is None else clipping, unit, threads)
     n, share = len(g["p"]), g["share"]
-    write_ply(work / "state.ply", g, VOXEL)
-    (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
 
     eyes = np.array([v["eye"] for v in views])
     hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
@@ -308,7 +332,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     probe = g["probe"]
     T = make_tiles({k: g[k][probe] for k in ("p", "n", "c")}, share[probe], VOXEL, size=TILE)
     if paper is not None:
-        q = move(paper)
+        q = room.move(paper)
         # Captured surfaces are off by a centimetre or two. The sheet lies on the captured table, not in it.
         on = (np.abs(g["p"] - q)[:, [0, 2]].max(1) < 0.1) & (np.abs(g["p"][:, 1] - q[1]) < 0.12) & (g["n"][:, 1] > 0.9)
         if on.sum() >= 3:
@@ -320,7 +344,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, albedo=albedo)
     cl = clusters(g["p"], share, 3.5 * VOXEL)
-    here = move(at) + (0, (0.5 * size + 0.02) * standing, 0)
+    here = room.move(at) + (0, (0.5 * size + 0.02) * standing, 0)
     options = dict(cluster=cl, share=share, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
     a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
     (work / "cube").mkdir(exist_ok=True)
@@ -349,13 +373,13 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     for j in order:
         kind = "surface" if j < a.patches else "space" if j < a.patches + a.voxels else "lamp"
         q = P[owner == j].mean(0)
-        places.append({"kind": kind, "p": q, "share": float(doubt[j] / doubt.sum()), "capture_position": back(q).tolist(),
+        places.append({"kind": kind, "p": q, "share": float(doubt[j] / doubt.sum()), "capture_position": room.back(q).tolist(),
                        "advice": f"{'take a short exposure of' if kind == 'lamp' else 'photograph'} {describe(kind, q, height)} at "
-                                 f"({', '.join(f'{v:.2f}' for v in back(q))}): {aim(q, turned, *solid)}"})
+                                 f"({', '.join(f'{v:.2f}' for v in room.back(q))}): {aim(q, turned, *solid)}"})
     after = model.extremes(G, order) if order else (0.0, 0.0)
     draw_map(work / "map.png", g, turned, here, places, height)
-    return {"gaussians_fused": n, "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": unit,
-            "scale_guessed": guessed, "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(cl.max(initial=-1) + 1),
+    return {"gaussians_fused": n, "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": room.unit,
+            "scale_guessed": unit is None, "axes": room.axes.round(6).tolist(), "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(cl.max(initial=-1) + 1),
             "paper": paper is not None, "as_captured": known.tolist(), "estimate": best.tolist(), "darkest": low.tolist(),
             "brightest": high.tolist(), "places": [{k: v for k, v in q.items() if k != "p"} for q in places],
             "range_after": [(K[1] + after[0]) * (1 - accuracy), (K[1] + after[1]) * (1 + accuracy)]}
