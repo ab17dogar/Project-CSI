@@ -498,6 +498,7 @@ def study_numbers():
     ours = OURS
     out |= {"Gain" + n: times(1 / ratio(s, ours)) for n, s in (("Lamps", lamps), ("Panels", panels), ("Window", window), ("Uplighter", uplight))}
     out["OursGlow"] = two(ratio(glow, ours))
+    out["GainGlow"] = times(1 / ratio(glow, ours))
     out |= {"OursClippedLamps" + n: two(v) for n, v in zip(("", "Low", "High"), compare(seeds, (ldr[0],), ours, "bsdf"))}
     out["OursClippedLampsSample"] = two(float(rows[ldr[0], ours]["per_sample"]))
     # The exceptions are named in the text; check_claims.py tests that there are no others.
@@ -513,7 +514,7 @@ def study_numbers():
     span("Weigh", ours, EVEN)
     span("Mixture", ours, POWER)
     if (lamps, "mis_power_M16") in seeds:
-        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels))):
+        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (lamps, panels)])):
             span("Resampled" + name, "mis_power_M16", "mis_power", some)
             span("ResampledOurs" + name, ours, "mis_power_M16", some)
             span("ResampledComp" + name, ours, "comp_power_M16", some)

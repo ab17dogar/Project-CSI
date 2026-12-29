@@ -32,7 +32,7 @@
 \begin{abstract}
 A radiance field captured from photographs can light synthetic objects, but a path tracer first has to find that light, and in a
 capture every surface emits. We sample the Gaussians of a 3D Gaussian splatting capture as lights. Three decisions make this work: dim Gaussians are left to BSDF sampling, all
-lights on a ray share one weight, and lights are chosen by what arrives at the objects, not by the power they emit. In captures of three real rooms, this lowers the error at equal time by
+lights on a ray share one weight, and light samples are drawn from a small mixture that is fitted to where the light at the objects comes from. In captures of three real rooms, this lowers the error at equal time by
 \RealGainLow{} to \RealGainHigh{} times, where standard light sampling gains at most \RealStandardGainHigh{} times.
 \begin{CCSXML}
 <ccs2012>
@@ -72,13 +72,14 @@ $p_L(\omega)=\sum_i P_i\,p_i(\omega)$ over all lights on the ray, a sample colle
 This is forward next event estimation, known from smoke and fire~\cite{Simon2017}, where the density has to be integrated through a voxel grid. If many Gaussians
 replace one, $p_L$ does not change.
 
-\paragraph*{How are lights chosen?} Power counts every layer of a lamp, also those that others hide. Where a real lamp is built from many layers, it gets many light samples, and equally bright parts built from
-few get hardly any. We measure instead what arrives at the objects: $2^{16}$ rays from their middles give the solid angle $a_i$ of each Gaussian, less what others hide of it, and the mean radiance $\bar L$ there. Then
-$P_i\propto a_i\tilde L_i$. This is the sampling table of an environment map, but stored on the Gaussians, so that near lights keep their parallax. The estimator is unbiased for any $P_i$.
+\paragraph*{Where do light samples go?} Power counts every layer of a lamp, also those that others hide, and points drawn from many overlapping Gaussians hardly ever reach its rim. But a light sample is only a direction, so it need not come from
+a light. Before we render, $2^{16}$ rays from the objects find out where the light comes from, and we fit a mixture of about $512$ Gaussians to the points that they find. Light samples are drawn from this mixture, and $p_L$ becomes its density, a sum of a few dozen
+terms however many Gaussians a lamp consists of. The light itself is still collected from the capture, so the estimator is unbiased. The mixture is small enough to weigh all of its Gaussians anew at every point, by the cosine over the squared distance. It is
+like the sampling table of an environment map, but in the space of the room, so that near lights keep their parallax.
 
 \begin{figure}[t]\centering
 \includegraphics[width=\columnwidth]{densities}
-\caption{A lamp made of 1000 overlapping Gaussians: the density of its light samples is far above that of BSDF sampling, but that of nearly every single Gaussian is below it.}
+\caption{A lamp made of 1000 overlapping Gaussians. The density of its light samples is far above that of BSDF sampling, but that of nearly every single Gaussian is below it, and all together they hardly reach the rim. Our mixture covers the lamp evenly.}
 \label{fig:densities}
 \end{figure}
 
@@ -95,7 +96,7 @@ Standard light sampling gains little, and a light tree is worse than sampling no
 sampling pays off.
 
 \section{Conclusion}
-When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly, and lights that overlap have to be weighted together and chosen by the light that gets out. The first idea
+When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly, and lights that overlap have to be weighted together, and light samples have to go where the light comes from. The first idea
 applies to any representation that stores outgoing radiance, the others to any whose primitives overlap.
 
 \bibliographystyle{eg-alpha-doi}

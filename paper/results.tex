@@ -40,11 +40,9 @@ Left of the line at $1$, a method beats BSDF sampling. With one weight per Gauss
 
 \subsection{What to light-sample}\label{sec:sampling}
 Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} (circles) give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
-objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method, compensated selection by arriving light with one weight per
-ray, divides its error by \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window} and
-\GainUplighter{} in \emph{Uplighter}, and is ahead even in \emph{Glow} ($\OursGlow\times$). It loses only in clipped \emph{Lamps}
-($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$), where no light sampling beats BSDF sampling:
-the light samples still lower the error per sample ($\OursClippedLampsSample\times$), but by less than they cost.
+objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method divides its error by
+\GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window}, \GainUplighter{} in \emph{Uplighter} and \GainGlow{} even in \emph{Glow}. In clipped \emph{Lamps}, where no light sampling is clearly better than BSDF sampling,
+it is as good ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$): the light samples lower the error per sample ($\OursClippedLampsSample\times$), but by no more than they cost.
 
 \emph{Compensation} improves on selection by power in all nine captures, with one weight per Gaussian
 ($\CompLow$--$\CompHigh\times$) as well as with one per ray ($\CompRayLow$--$\CompRayHigh\times$), each interval below $1$.
@@ -61,10 +59,15 @@ number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} (
 clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
 $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. With one weight per Gaussian it then beats
 selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
-distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). We therefore select from one table for all points, which is also simpler.
+distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). To choose lights anew at every point is worth something, but not this price.
 
-\emph{Selection by arriving light} instead of emitted power hardly matters here ($\ArrivalLow$--$\ArrivalHigh\times$). Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that
-light samples go to the right places anyway. Training does not (Sec.~\ref{sec:real}).
+\emph{Where light samples go} hardly matters here, as long as they go to the same places from everywhere. Selection by arriving light instead of emitted power changes the error by $\ArrivalLow$--$\ArrivalHigh\times$, and directions from the mixture
+by $\EvenLow$--$\EvenHigh\times$. Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that light samples find it anyway. Training does not (Sec.~\ref{sec:real}).
+To weigh the mixture at every point pays off here, too ($\WeighLow$--$\WeighHigh\times$), most of all where light comes from several lamps or from all sides.
+
+\emph{Resampling}~\cite{Talbot2005}, the basis of ReSTIR~\cite{Bitterli2020}, is another way to adapt to the point. Of $16$ light samples it traces one, picked in proportion to what each would bring if nothing stood in the way. With one weight
+per Gaussian a candidate is cheap, because its density has a closed form. This lowers the error of standard MIS to $\ResampledSmallLow$--$\ResampledSmallHigh\times$ in \emph{Lamps} and \emph{Panels}, where the nearest of several small
+lamps matters most, but raises it to up to $\ResampledHigh\times$ elsewhere. Combined with our compensation, it is as good as our method in these two captures, and our error is $\ResampledCompOtherLow$--$\ResampledCompOtherHigh$ times its error in the others.
 
 \emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This
 stands for methods that segment lamps, with a perfect mask, and we give it one weight per ray as well. Where lamps or a
@@ -137,11 +140,11 @@ of the two lamps by $N$ Gaussians of its radiance and about its size, on top of 
 With one weight per Gaussian the benefit fades as $N$ grows. At $N=1000$ a sample is hardly better than one of BSDF sampling
 ($\OverlapSample\times$), and it has to weigh about a thousand lights, so that the error at equal time is \OverlapGaussian{} times as high. Power
 selection and thresholded emitters fail alike ($\OverlapPower\times$, $\OverlapEmitters\times$): the weights are at fault, not the
-selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=100$ and by \OverlapGainThousand{} at $N=1000$, where our
-method, which also selects by arriving light, has $\OverlapOurs\times$ the error of BSDF sampling.
+selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=100$ and by \OverlapGainThousand{} at $N=1000$, but there it still is $\OverlapRay\times$ that of BSDF sampling. The densities of about a
+thousand lights have to be added up for each ray, and hardly any light sample reaches the rims of the lamps (Fig.~\ref{fig:densities}). Resampling helps at $N=100$ ($\OverlapResampledHundred\times$), but not at $N=1000$ ($\OverlapResampledThousand\times$).
 
-What remains is the price of the sum. At $N=1000$ our method takes \OverlapSpeed{} times fewer samples than BSDF sampling in the same time, because it adds up the densities of about a thousand lights
-for each ray. A map of the light gets the density of a direction from one of its pixels. Its error is \OverlapMapHundred{} times ours at $N=100$, but \OverlapMapThousand{} times at $N=1000$.
+With our mixture the number of Gaussians no longer matters. The error is $\OverlapOursDiscs\times$ that of BSDF sampling with discs, $\OverlapOursTen\times$ at $N=10$, $\OverlapOursHundred\times$ at $N=100$ and $\OverlapOursThousand\times$ at $N=1000$. A map of the light at the
+objects does not depend on it either, but has \OverlapMapHundred{} and \OverlapMapThousand{} times our error in the last two cases.
 
 \subsection{Trained captures}\label{sec:trained}
 The captures above were fused, not trained. We therefore train captures of \emph{Lamps}, \emph{Panels}, \emph{Window} and \emph{Glow} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
