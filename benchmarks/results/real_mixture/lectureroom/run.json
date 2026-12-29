@@ -5,7 +5,7 @@
   "time": 10.0,
   "seeds": 10,
   "ref_time": 600.0,
-  "extra": "",
+  "extra": "--threads 4",
   "methods": {
     "bsdf": [
       "--integrator",
@@ -102,6 +102,14 @@
       "--field-sampler",
       "arrival"
     ],
+    "mixture_even": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture-weigh",
+      0
+    ],
     "mixture": [
       "--field-compensation",
       1,
@@ -152,5 +160,5 @@
     "logical_cores": 4,
     "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
   },
-  "renderer_commit": "3e6daab"
+  "renderer_commit": "19fe2d8"
 }
