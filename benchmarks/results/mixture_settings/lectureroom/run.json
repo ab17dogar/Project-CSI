@@ -1,0 +1,89 @@
+{
+  "scenes": [
+    "captures/real_lectureroom/trained/complete-hdr/real_lectureroom_complete-hdr.xml"
+  ],
+  "time": 10.0,
+  "seeds": 8,
+  "ref_time": 600.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "mixture_64": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture",
+      64
+    ],
+    "mixture_256": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture",
+      256
+    ],
+    "mixture": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture"
+    ],
+    "mixture_1024": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture",
+      1024
+    ],
+    "mixture_2^14": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-rays",
+      16384
+    ],
+    "mixture_2^18": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-aim-rays",
+      262144
+    ],
+    "comp_arrival_ray": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-sampler",
+      "arrival"
+    ],
+    "comp_arrival_ray_M4": [
+      "--field-compensation",
+      1,
+      "--field-tree",
+      "cost",
+      "--field-mis",
+      "ray",
+      "--field-sampler",
+      "arrival",
+      "--field-candidates",
+      4
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "2e30294"
+}
