@@ -747,7 +747,7 @@ def study_numbers():
             for (scene, m), e in mean.items():
                 if scene == s and m.startswith("aim_"):
                     beside[float(m.split("_")[1])].append((e / mean[s, OURS], e / mean[s, POWER]))
-        out |= {"ReachCaptures": WORDS[len(power)], "ReachDistances": "0.25, 0.5, 1 and 1.5", "ReachPower": f"{100 * gmean(power) - 100:.0f}"}
+        out |= {"ReachCaptures": WORDS[len(power)], "ReachDistances": "0.25, 0.5, 1 and 1.5", "ReachPower": times(gmean(power))}
         for d, name in ((0.25, "Quarter"), (0.5, "Half"), (1.0, "One"), (1.5, "More")):
             out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),
                     "Reach" + name + "Better": sum(b < 1 for _, b in beside[d]), "ReachCases": len(beside[d])}

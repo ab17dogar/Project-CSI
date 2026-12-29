@@ -206,7 +206,7 @@ in these lamps the lights themselves do. Even with compensation or a perfect mas
 BSDF sampling there, \PlacesGainMean{} times on (geometric) average, and no other method has a lower one at any of them. On average, selection by power with compensation and one weight per ray has \PlacesPowerMean{} times our error, thresholded emitters \PlacesEmittersMean{} times, and maps of the light \PlacesMapMean{} times.
 
 \emph{How far one mixture reaches.} The mixture is fitted to the light at the objects. If we fit it to the light at a point \ReachDistances\,m beside them instead, in four directions and in \ReachCaptures{} captures, our error rises by \ReachQuarter\%, \ReachHalf\%, \ReachOne\% and \ReachMore\% on average (at worst by a factor of \ReachMoreWorst). Selection by power has
-an error \ReachPower\% higher. An object that moves by some decimetres needs no new mixture, and a larger one could share a few.
+\ReachPower{} times our error. An object that moves by some decimetres needs no new mixture, and a larger one could share a few.
 
 \emph{Stochastic transparency} does not pay off in these rooms ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos,
 because the Gaussians on one ray differ more in brightness. Picking one of them raises the error per sample of BSDF sampling by \RealStochasticNoiseLow--\RealStochasticNoiseHigh\%, against \TrStochasticNoiseLow--\TrStochasticNoiseHigh\% there.
