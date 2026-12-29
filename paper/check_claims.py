@@ -12,7 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_figures as m  # noqa: E402
 from field_study import MAIN  # noqa: E402
-from overlap_study import look_at_lights, read_gaussians  # noqa: E402
+from overlap_study import read_gaussians  # noqa: E402
 
 ROOMS = ["room_lamps", "room_panels", "room_window", "room_uplight", "room_glow"]
 HDR, LDR = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in ROOMS[:4]]
@@ -169,7 +169,7 @@ nine = list(dict.fromkeys(x[:2] for x in real))
 rooms, clipped = [s for s in nine if s[1] == "complete-hdr"], [s for s in nine if s[1] != "complete-hdr"]
 claim("three rooms with three captures each, 10 seeds each", len(rooms) == 3 and len(clipped) == 6 and {len(real[k]) for k in real} == {10}, [s[0] for s in rooms])
 show = lambda v: {s[0] + {"complete": " ord.", "complete-plain": " plain"}.get(s[1], ""): "{:.2f} [{:.2f}, {:.2f}]".format(*x) for s, x in v.items()}
-v = {a: versus(OURS, a, rooms, real) for a in {k[2] for k in real} - {OURS}}
+v = {a: versus(OURS, a, rooms, real) for a in {k[2] for k in real if k[:2] == rooms[0]} - {OURS}}
 claim("HDR photos: ours beats every other method in all three", all(below(x) for w in v.values() for x in w.values()), {a: round(max(x[2] for x in w.values()), 2) for a, w in v.items()})
 v = versus("mis_power", "bsdf", rooms, real)
 claim("standard MIS gains nothing in the lecture room", v["lectureroom", "complete-hdr"][2] >= 1, show(v))
@@ -217,11 +217,7 @@ if all(s.is_file() for s in scenes):
     count, power = np.transpose(shares)
     claim("Lamps, Panels, Window: the emitters are 0.1% to 2% of the Gaussians and hold 38% to 46% of the power", near(count.min(), 0.1, 1) and near(count.max(), 2, 0)
           and near(power.min(), 38, 0) and near(power.max(), 46, 0), np.round(shares, 2).tolist())
-    lit = [look_at_lights(s, rays=1) for s in scenes]
-    share = [x["lit"] / x["gaussians"] for x in lit]
-    share += [x["lit"] / x["gaussians"] for f in ("trained_mixture", "real_mixture") for (_, c), x in m.trained_lights(f).items() if c == "complete-hdr"]
-    claim("light-sampled in the HDR captures: 4% to 37% of the Gaussians; fused 6k to 37k of about 139k", near(min(share), 0.04) and near(max(share), 0.37)
-          and [round(f(x["lit"] for x in lit) / 1000) for f in (min, max)] == [6, 37] and all(abs(x["gaussians"] - 139000) < 1000 for x in lit), [(x["lit"], x["gaussians"]) for x in lit])
+    claim("the idealized captures have about 139k Gaussians each", all(abs(x["gaussians"] - 139000) < 1000 for x in m.lights_of("rooms_mixture").values()), [x["gaussians"] for x in m.lights_of("rooms_mixture").values()])
 else:
     print("skipped: needs captures/ (benchmarks/capture_rooms.py)")
 

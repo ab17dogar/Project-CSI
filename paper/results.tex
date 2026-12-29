@@ -66,9 +66,9 @@ $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need e
 selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
 distances. With one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$). To choose lights anew at every point is worth something, but not this price.
 
-\emph{Where light samples go} hardly matters here, as long as they go to the same places from everywhere. Selection by arriving light instead of emitted power changes the error by $\ArrivalLow$--$\ArrivalHigh\times$, and directions from the mixture
-by $\EvenLow$--$\EvenHigh\times$. Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that light samples find it anyway. Training does not (Sec.~\ref{sec:real}).
-To weigh the mixture at every point pays off here, too ($\WeighLow$--$\WeighHigh\times$), most of all where light comes from several lamps or from all sides.
+\emph{Where light samples go} matters less here than in trained captures. Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that light samples find it anyway. Training does not (Sec.~\ref{sec:real}).
+Selection by arriving light instead of emitted power changes the error by $\ArrivalLow$--$\ArrivalHigh\times$. Our mixture, weighed at every point, lowers the error per sample in all nine captures ($\ThirdSampleLow$--$\ThirdSampleHigh\times$), but it takes more time.
+At equal time it pays off where light comes from all sides or from several lamps ($\ThirdGlow\times$ in \emph{Glow}, $\ThirdPanels\times$ in \emph{Panels}, $\ThirdLamps\times$ in \emph{Lamps}), and costs more than it brings in \emph{Window} ($\ThirdWindow\times$) and clipped \emph{Panels} ($\ThirdClippedPanels\times$).
 
 \emph{Resampling}~\cite{Talbot2005}, the basis of ReSTIR~\cite{Bitterli2020}, is another way to adapt to the point. Of $16$ light samples it traces one, picked in proportion to what each would bring if nothing stood in the way. With one weight
 per Gaussian a candidate is cheap, because its density has a closed form. This lowers the error of standard MIS to $\ResampledSmallLow$--$\ResampledSmallHigh\times$ in \emph{Lamps} and \emph{Panels}, where the nearest of several small
@@ -99,7 +99,8 @@ captures ($\StochasticLow$--$\StochasticHigh\times$). With stochastic bounce ray
 We expect the trade-off to differ on GPUs, where sorting is relatively more expensive.
 
 The value of $\kappa$ is not critical (supplement): from $1$ to $4$ the error changes by at most a quarter, for the better in \emph{Lamps}, and at $8$ it
-is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes.
+is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes. Neither is the size of the mixture ($\SettingsSizeLow$--$\SettingsSizeHigh\times$ with $256$ or $1024$ Gaussians), nor
+the number of rays that look for the light ($\SettingsRaysLow$--$\SettingsRaysHigh\times$ with $2^{14}$ or $2^{18}$).
 
 \begin{table}[t]\centering\footnotesize
 \caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
@@ -189,7 +190,7 @@ $\RealRayLow$--$\RealRayHigh\times$, and drawing directions from the mixture $\R
 and our mixture \ThinOurs\%. Without the third step our method would be only \RealPowerGainLow{} to \RealPowerGainHigh{} times better than BSDF sampling. To choose the same Gaussians by the light that arrives from them, measured with as many rays, goes part of the way: the error falls to
 $\RealArrivalLow$--$\RealArrivalHigh$ times that of selection by power. Drawing directions from the mixture lowers it to $\RealEvenLow$--$\RealEvenHigh$ times that again, because light samples then reach the rims of the lamps, too, and a ray adds up
 \RealTermsLow{} to \RealTermsHigh{} densities instead of \RealTermsArrivalLow{} to \RealTermsArrivalHigh{}. And weighing the mixture at every point lowers it once more, to $\RealWeighLow$--$\RealWeighHigh$ times, because light samples prefer the lamps
-that matter most there and hardly ever go below the horizon of a surface. Thresholded emitters are selected by
+that matter most there and hardly ever go below the horizon of a surface. The cosine alone~\cite{Lelyakin2025} brings $\RealCosineLow$--$\RealCosineHigh\times$, and the distance $\RealDistanceLow$--$\RealDistanceHigh\times$ on top of it. Thresholded emitters are selected by
 power as well, so a perfect mask of the lamps does not help: our error is $\RealEmittersLow$--$\RealEmittersHigh$ times theirs. Maps of the light at the objects have \RealMapLow{} to \RealMapHigh{} times our error.
 
 \emph{Resampling} divides the error of standard MIS by \RealResampledStandardLow{} to \RealResampledStandardHigh{} here, because with $16$ candidates light samples get more of the weight. But the candidates are judged by what they would bring if nothing stood in the way, and

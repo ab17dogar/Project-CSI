@@ -461,7 +461,7 @@ def errors_in_parts(folder):
     for f in sorted((RESULTS / folder).glob("*/runs.csv")):
         if f.with_name("table.csv").is_file():
             for r in csv.DictReader(open(f)):
-                out[f"{f.parent.name}/{r['scene'].split('/')[-1]}", r["method"]][int(r["seed"])] = float(r["relmse"])
+                out[f"{f.parent.name}/{r['scene']}", r["method"]][int(r["seed"])] = float(r["relmse"])
     return out
 
 
@@ -539,6 +539,9 @@ def study_numbers():
     span("Even", EVEN, POWER)
     span("Weigh", ours, EVEN)
     span("Mixture", ours, POWER)
+    out |= {"Third" + ("" if s in hdr else "Clipped") + ROOMS[s.split("/")[0]]: two(ratio(s, ours, POWER)) for s in (*hdr, *ldr)}
+    v = [float(rows[s, ours]["per_sample"]) / float(rows[s, POWER]["per_sample"]) for s in (*hdr, *ldr)]
+    out |= {"ThirdSampleLow": two(min(v)), "ThirdSampleHigh": two(max(v))}
     if (lamps, "mis_power_M16") in seeds:
         for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (lamps, panels)])):
             span("Resampled" + name, "mis_power_M16", "mis_power", some)
@@ -667,6 +670,8 @@ def study_numbers():
                 "RealTermsArrivalLow": f"{min(d['terms_arrival'] for d in lights):.0f}", "RealTermsArrivalHigh": f"{max(d['terms_arrival'] for d in lights):.0f}"}
         if all("terms_ours" in d for d in lights):
             out |= {"RealTermsLow": f"{min(d['terms_ours'] for d in lights):.0f}", "RealTermsHigh": f"{max(d['terms_ours'] for d in lights):.0f}"}
+        some = [v for s, v in lights_of("rooms_mixture").items() if s.endswith("/hdr")] + [v for (_, c), v in trained_lights().items() if c == "complete-hdr"] + lights
+        out |= {"LitLow": f"{100 * min(v['lit'] / v['gaussians'] for v in some):.0f}", "LitHigh": f"{100 * max(v['lit'] / v['gaussians'] for v in some):.0f}"}
         if terms := [v["terms_ours"] for group in (lights, [v for (_, c), v in trained_lights().items() if c == "complete-hdr"], [v for s, v in lights_of("rooms_mixture").items() if s.endswith("/hdr")], lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
             out |= {"TermsLow": f"{min(terms):.0f}", "TermsHigh": f"{max(terms):.0f}"}
     out["CapturesGainHigh"] = times(max([1 / compare(seed_errors(), (s,), ours, "bsdf")[0] for s in hdr] + [1 / compare(trained, s, ours, "bsdf")[0] for s in trained_scenes] + [1 / compare(real, s, ours, "bsdf")[0] for s in dict.fromkeys(k[:2] for k in real)]))
@@ -698,6 +703,20 @@ def study_numbers():
         for d, name in ((0.25, "Quarter"), (0.5, "Half"), (1.0, "One"), (1.5, "More")):
             out |= {"Reach" + name: f"{100 * gmean([a for a, _ in beside[d]]) - 100:.0f}", "Reach" + name + "Worst": times(max(a for a, _ in beside[d])),
                     "Reach" + name + "Better": sum(b < 1 for _, b in beside[d]), "ReachCases": len(beside[d])}
+
+    # How much the size of the mixture and the number of rays that look for the light matter, and what the distance adds to the cosine
+    if settings := errors_in_parts("mixture_settings"):
+        cases = list(dict.fromkeys(k[0] for k in settings))
+        out["SettingsCaptures"] = WORDS[len(cases)]
+        for name, some in (("Size", ("mixture_256", "mixture_1024")), ("Rays", ("mixture_2^14", "mixture_2^18"))):
+            v = [compare(settings, (s,), m, ours)[0] for s in cases for m in some]
+            out |= {f"Settings{name}Low": two(min(v)), f"Settings{name}High": two(max(v))}
+    if weights := errors_in_parts("mixture_weights"):
+        cases = list(dict.fromkeys(k[0] for k in weights))
+        for name, some in (("", cases), ("Real", [s for s in cases if s.split("/")[0] in REAL])):
+            for kind, a, b in (("Cosine", "mixture_cosine", EVEN), ("Distance", ours, "mixture_cosine")):
+                v = [compare(weights, (s,), a, b)[0] for s in some]
+                out |= {f"{name}{kind}Low": two(min(v)), f"{name}{kind}High": two(max(v))}
 
     if "hidden" in (look := lights_of("rooms_mixture").get(lamps, {})):
         out["HiddenFused"] = f"{100 * look['hidden']:.0f}"

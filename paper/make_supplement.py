@@ -57,6 +57,7 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES):
     if not data:
         missing.append(folder)
         return
+    lines.append(r"\Needspace{9cm}")  # no title alone at the end of a page
     lines.append(rf"\section{{{title}}}" + "\n")
     lines.append(rf"\noindent {setting(folder)}." + "\n")
     scenes = sorted(data, key=order)
@@ -140,8 +141,8 @@ def capture(s):
 
 
 def by_room(s):
-    rooms = [*ROOMS, *m.REAL]
-    return (s.endswith("/ldr"), next((i for i, r in enumerate(rooms) if r in s), 99), [k in s for k in ("complete-hdr", "complete-plain")] if "complete" in s else [], s)
+    rooms, kind = [*ROOMS, *m.REAL], max((k for k in KINDS if k in s), key=len, default="complete-hdr")
+    return (s.endswith("/ldr"), next((i for i, r in enumerate(rooms) if r in s), 99), list(KINDS).index(kind), s)
 
 
 def main():
