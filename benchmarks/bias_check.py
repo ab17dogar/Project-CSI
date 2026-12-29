@@ -18,6 +18,10 @@ compares the inserted objects:
 The interval depends on the noise of both. Where ours has a hundredth of the
 error, a tenth of the time (--ours) hardly widens it.
 
+One in twenty 95% intervals misses 1 even without a bias. The rule here: a scene
+whose interval does is repeated with new random numbers (--first 16 after a run
+with 16 parts) and twice the time, under another name, and both runs are reported.
+
 Results: benchmarks/results/<name>/<scene>.json
 """
 import argparse
@@ -41,6 +45,8 @@ def main():
     ap.add_argument("--time", type=float, default=90.0, help="seconds per method, over all parts")
     ap.add_argument("--ours", type=float, help="seconds for our method (default: the same)")
     ap.add_argument("--parts", type=int, default=16)
+    ap.add_argument("--first", type=int, default=0, help="number of the first part; parts with other numbers have other random numbers")
+    ap.add_argument("--keep", type=Path, help="folder for the light of every part and block, to look at more closely")
     ap.add_argument("--name", default="bias")
     ap.add_argument("--bin")
     args = ap.parse_args()
@@ -67,18 +73,21 @@ def main():
 
             # The parts of both take turns, so that a change of speed meets both. No two share a seed.
             parts = {"bsdf": [], OURS: []}
-            for k in range(args.parts):
+            for k in range(args.first, args.first + args.parts):
                 for j, m in enumerate(parts):
                     parts[m].append(render(m, 5_000_000 + 2 * k + j))
         a, b = (np.array(parts[m]) for m in parts)
+        name = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}"
+        if args.keep:
+            args.keep.mkdir(parents=True, exist_ok=True)
+            np.savez(args.keep / f"{name}_{args.first}.npz", bsdf=a, ours=b, blocks=blocks[whole])
         light = [(v / b.mean(0)).mean(1) for v in (a, b)]  # one number per part
         error = np.sqrt(sum(v.var(ddof=1) / len(v) for v in light))
         ratio = light[0].mean() / light[1].mean()
         z = (a.mean(0) - b.mean(0)) / np.sqrt((a.var(0, ddof=1) + b.var(0, ddof=1)) / args.parts)
         result = {"light": ratio, "lo": ratio - 1.96 * error, "hi": ratio + 1.96 * error, "outside": float((np.abs(z) > 2).mean()), "blocks": int(whole.sum()),
-                  "block_error": float(np.sqrt((a.var(0, ddof=1) / args.parts / b.mean(0) ** 2).mean())), "seconds": args.time, "seconds_ours": seconds[OURS], "parts": args.parts,
+                  "block_error": float(np.sqrt((a.var(0, ddof=1) / args.parts / b.mean(0) ** 2).mean())), "seconds": args.time, "seconds_ours": seconds[OURS], "parts": args.parts, "first": args.first,
                   "renderer_commit": common.git_commit()}
-        name = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}"
         (out / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n")
         print(f"{name}: BSDF sampling / ours {ratio:.4f} [{result['lo']:.4f}, {result['hi']:.4f}], {100 * result['outside']:.0f}% of {result['blocks']} blocks "
               f"differ by more than two standard errors, one of which is {100 * result['block_error']:.1f}% of a block's light", flush=True)
