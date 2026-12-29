@@ -61,9 +61,9 @@ def light_on(points, normals, xml, work, hull, threads):
 class real_room:
     """The photos of a room, their cameras, places in it, and all photos together as the truth."""
 
-    def __init__(self, name, threads):
+    def __init__(self, name, threads, work="planning"):
         folder, self.photos = (OUT / f"real_{name}" / "trained" / d for d in ("complete-hdr", "photos"))
-        self.name, self.threads, self.ply, self.work = name, threads, folder / "point_cloud.ply", OUT / f"real_{name}" / "planning"
+        self.name, self.threads, self.ply, self.work = name, threads, folder / "point_cloud.ply", OUT / f"real_{name}" / work
         (self.work / "all").mkdir(parents=True, exist_ok=True)
         self.trained = self.work / "trained.xml"
         self.trained.write_text(scene_xml("", f'<GaussianField file="{self.ply}" transfer="linear"/>'))
@@ -132,7 +132,7 @@ class real_room:
 
 
 def study(name, args):
-    room, rows = real_room(name, args.threads), []
+    room, rows = real_room(name, args.threads, args.work), []
     out = common.RESULTS_DIR / args.name
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{name}.json").write_text(json.dumps(room.info, indent=2) + "\n")
@@ -183,6 +183,7 @@ def main():
     ap.add_argument("--sets", type=int, default=3, help="random sets of photos for each number of them and each place")
     ap.add_argument("--places", nargs="+", help="some of table, place1, ..., place4 (default: all)")
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--work", default="planning", help="folder in captures/real_<room> for intermediate files; two runs in one room at the same time need two")
     ap.add_argument("--name", default="light_real")
     args = ap.parse_args()
     for room in args.rooms:

@@ -76,7 +76,7 @@ class shots:
 
 
 def plan(name, args):
-    room, rows = real_room(name, args.threads), []
+    room, rows = real_room(name, args.threads, args.work), []
     out = common.RESULTS_DIR / f"{args.name}_{'clipped' if args.clipped else 'hdr'}"
     out.mkdir(parents=True, exist_ok=True)
     for number, place in enumerate(room.places):
@@ -111,6 +111,7 @@ def main():
     ap.add_argument("--strategies", nargs="+", choices=["look ahead", "surface", "bracket", "random", "response", "worst case"])
     ap.add_argument("--places", nargs="+", help="some of table, place1, ..., place4 (default: all)")
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--work", default="planning", help="as in real_light.py")
     ap.add_argument("--name", default="light_real_plan")
     args = ap.parse_args()
     for room in args.rooms:
