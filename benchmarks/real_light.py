@@ -13,7 +13,7 @@ such sheet lay in the rooms: its color is computed from the truth.
 
 Results: benchmarks/results/light_real/<room>.csv. known (as captured), estimate, lo and hi are relative to the truth;
 so is trained, the light in the trained capture itself, a check of the truth. lost is the part of the cube's view in
-which no photo shows anything. <room>.json: does the truth send the light of the photos back to their cameras?
+which no photo shows anything. <room>.json: how much light the truth sends back to the cameras, relative to the photos.
 """
 import argparse
 import csv
@@ -23,8 +23,9 @@ import time
 import numpy as np
 
 import common
-from capture_rooms import OUT, scene_xml
-from light_bounds import no_surfaces, run_transport, tiles
+from capture_rooms import OUT, scene_xml, write_ply
+from light_aware import VOXEL
+from light_bounds import LUM, no_surfaces, run_transport, tiles
 from light_report import ROUGH, analyse, assemble, load_cameras, photograph, white_cube
 from overlap_study import read_gaussians
 from real_rooms import ROOMS, seen_through, spot_of, table_height
@@ -78,12 +79,23 @@ class real_room:
         self.views = self.look(range(len(self.cameras)), 4, False)
         g, self.turned, self.frame = assemble(self.views, self.cameras, [c[3] for c in self.cameras], self.work / "all", False, 1 / self.metre, threads, ROUGH)
         self.box = g["p"].min(0) - 1, g["p"].max(0) + 1
-        # Does the truth send the light of the photos back to their cameras?
-        seen = photograph(self.work / "all", self.work / "all" / "state.ply", "linear", self.turned, threads, self.views[0]["valid"].shape[::-1])
-        a, b = (np.concatenate([v["rgb"][w["valid"]] for v, w in zip(x, self.views)]).mean(1) for x in (seen, self.views))
-        dim = b < 0.9
-        self.info = {"photos": len(self.cameras), "gaussians": len(g["p"]), "size_m": np.round(self.box[1] - self.box[0] - 2, 1).tolist(), "light": float(a.sum() / b.sum()),
-                     "light_of_lamps": float(a[~dim].sum() / b[~dim].sum()), "error": float(np.abs(a - b)[dim].sum() / b[dim].sum())}
+        # The truth has to send the light of the photos back to their cameras. Lamps narrower than its discs send too much: scale them.
+        state, bright = self.work / "all" / "state.ply", g["c"] @ LUM > 3 * np.median(g["c"] @ LUM)
+        photos = np.concatenate([v["rgb"][v["valid"]] for v in self.views]).mean(1)
+        write_ply(state, {**g, "c": g["c"] * bright[:, None]}, VOXEL)
+        lamps = self.seen(state)
+        write_ply(state, g, VOXEL)
+        factor = 1 + (photos.sum() - self.seen(state).sum()) / lamps.sum()
+        g["c"][bright] *= factor
+        write_ply(state, g, VOXEL)
+        a, dim = self.seen(state), photos < 0.9
+        self.info = {"photos": len(self.cameras), "gaussians": len(g["p"]), "size_m": np.round(self.box[1] - self.box[0] - 2, 1).tolist(), "lamps_scaled": float(factor), "light": float(a.sum() / photos.sum()),
+                     "light_of_dim_pixels": float(a[dim].sum() / photos[dim].sum())}
+
+    def seen(self, ply):
+        """What the cameras of all photos see of a capture in the room's frame, where the photos show something."""
+        views = photograph(self.work / "all", ply, "linear", self.turned, self.threads, self.views[0]["valid"].shape[::-1])
+        return np.concatenate([v["rgb"][w["valid"]] for v, w in zip(views, self.views)]).mean(1)
 
     def look(self, chosen, shrink, clip):
         """Some photos at a fraction of their size, as ordinary ones if they are to clip, with the distances of the trained capture."""
