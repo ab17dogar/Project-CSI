@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_mixture,trained_mixture,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach} and writes
+Reads benchmarks/results/{rooms_mixture,trained_mixture,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -389,6 +389,43 @@ def fig_places():
     fig.legend(handles=handles, loc="upper center", ncols=len(handles), frameon=False, fontsize=6.8, handletextpad=0.2, columnspacing=1.4, borderpad=0, bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout(pad=0.3, rect=(0, 0, 1, 0.93))
     fig.savefig(FIG / "places.pdf", metadata={"CreationDate": None})
+
+
+def fig_convergence():
+    """The error over the time of a render, in one idealized capture and one real room (field_study.py with several --time)."""
+    runs = errors_in_parts("convergence")
+    if not runs:
+        return print("no results over time; skipping their figure")
+    at = lambda scene: float(scene.split("/")[0].split("-")[1][:-1])
+    shown = {"bsdf": ("BSDF sampling", ORANGE, "-"), "mis_power": ("power, standard MIS", MUTED, "-"), "mis_power_M16": ("power, resampled", MUTED, (0, (3, 1.5))),
+             "map_ray": ("maps at the objects", BLUE, "-"), OURS: ("ours", GREEN, "-")}
+    rooms = {"lamps": "Lamps, idealized", "lectureroom": "Lecture room"}
+    fig, axes = plt.subplots(1, 2, figsize=(3.4, 1.6), sharey=True)
+    for ax, (room, title) in zip(axes, rooms.items()):
+        ends = {}
+        for m, (label, color, dash) in shown.items():
+            x, y = np.array(sorted((at(k[0]), np.mean(list(v.values()))) for k, v in runs.items() if k[0].startswith(room + "-") and k[1] == m)).T
+            ax.plot(x, y, color=color, ls=dash, lw=1.8 if m == OURS else 1.3, marker="o", ms=3, mec="white", mew=0.4, zorder={OURS: 4, "bsdf": 3}.get(m, 2))
+            ends[label] = x[-1], y[-1]
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xticks(x, [f"{t:g}" for t in x])
+        ax.minorticks_off()
+        ax.tick_params(length=0)
+        ax.grid(axis="y", color=GRID, lw=0.5)
+        ax.set_title(title, fontsize=7, loc="left", pad=3)
+    axes[0].set_ylabel("relMSE")
+    # The lines are named at their ends on the right, spread out where they are close
+    low, high = np.log10(axes[1].get_ylim())
+    spots = sorted(ends.items(), key=lambda e: e[1][1])
+    y = [np.log10(v[1]) for _, v in spots]
+    for i in range(1, len(y)):
+        y[i] = max(y[i], y[i - 1] + 0.085 * (high - low))
+    for (label, (x_end, _)), v in zip(spots, y):
+        axes[1].annotate(label, (x_end, 10 ** v), xytext=(5, 0), textcoords="offset points", va="center", fontsize=6.5, color=INK, annotation_clip=False)
+    fig.supxlabel("seconds per render", fontsize=7, color=INK_2, x=0.42, y=0.012)
+    fig.tight_layout(pad=0.3, w_pad=1.2, rect=(0, 0, 0.99, 1))
+    fig.savefig(FIG / "convergence.pdf", metadata={"CreationDate": None})
 
 
 def insertion_rows():
@@ -783,7 +820,7 @@ def main():
     trained_table()
     trained_table("real_mixture", REAL, "real")
     poster_table(rows)
-    for draw in (fig_overview, fig_planning, fig_densities, fig_directions, fig_places, fig_noise, fig_insertion, fig_real):
+    for draw in (fig_overview, fig_planning, fig_densities, fig_directions, fig_places, fig_convergence, fig_noise, fig_insertion, fig_real):
         draw()
     print("wrote", FIG, "and", TAB)
 
