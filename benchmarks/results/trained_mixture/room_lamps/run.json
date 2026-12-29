@@ -1,8 +1,8 @@
 {
   "scenes": [
-    "/trinity/home/po2498/abubakar/Project-CSI/captures/room_lamps/trained/complete-hdr/room_lamps_complete-hdr.xml",
-    "/trinity/home/po2498/abubakar/Project-CSI/captures/room_lamps/trained/complete/room_lamps_complete.xml",
-    "/trinity/home/po2498/abubakar/Project-CSI/captures/room_lamps/trained/complete-plain/room_lamps_complete-plain.xml"
+    "captures/room_lamps/trained/complete-hdr/room_lamps_complete-hdr.xml",
+    "captures/room_lamps/trained/complete/room_lamps_complete.xml",
+    "captures/room_lamps/trained/complete-plain/room_lamps_complete-plain.xml"
   ],
   "time": 10.0,
   "seeds": 10,
@@ -104,27 +104,33 @@
       "--field-sampler",
       "arrival"
     ],
-    "mixture": [
+    "mixture_even": [
       "--field-compensation",
       1,
       "--field-sampler",
-      "mixture"
+      "mixture",
+      "--field-mixture-weigh",
+      0
     ],
-    "mixture_sto": [
+    "mixture_even_sto": [
       "--field-compensation",
       1,
       "--field-sampler",
       "mixture",
       "--field-eval",
-      "stochastic"
+      "stochastic",
+      "--field-mixture-weigh",
+      0
     ],
-    "mixture_hybrid": [
+    "mixture_even_hybrid": [
       "--field-compensation",
       1,
       "--field-sampler",
       "mixture",
       "--field-eval",
-      "hybrid"
+      "hybrid",
+      "--field-mixture-weigh",
+      0
     ],
     "map_ray": [
       "--field-compensation",

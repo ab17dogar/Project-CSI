@@ -7,7 +7,7 @@
 - Start 2026-12-29T00:39:51, end 2026-12-29T03:05:20, local time.
 - Other people's jobs on the node: none. CPU time of other users' programs and the system, measured once a minute: 0.02 cores on average, at most 0.04 (145 samples).
 - What else runs on the same physical machine cannot be seen from the node. It took 0.001 cores' worth of time away on average, at most 0.004.
-- Commit ceb1d29.
+- Commit ceb1d29. The mixture still counted the same at every point then, so its rows are called `mixture_even`, the name of that version since commit 2e30294.
 - The captures were trained for this on NVIDIA H200 NVL MIG 1g.35gb, 15,000 steps each; `captures.json` says what they are like. On photos held out, those of the synthetic rooms that were studied are within 0.1 dB of the ones in `../light_trained` and `../light_trained_test`.
 
 | Study | Captures | CPUs | Start | End | Result |

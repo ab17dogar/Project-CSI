@@ -179,7 +179,7 @@ def main():
                       f"{t['ratio']:.3f} [{lo:.3f}, {hi:.3f}]  per sample {t['per_sample']:.3f}", flush=True)
         save("table.csv", table)
     (out / "run.json").write_text(json.dumps({
-        "scenes": [str(s) for s in args.scenes], "time": args.time, "seeds": args.seeds, "ref_time": args.ref_time,
+        "scenes": [common.path_for_results(s) for s in args.scenes], "time": args.time, "seeds": args.seeds, "ref_time": args.ref_time,
         "extra": args.extra, "methods": {m: METHODS[m] for m in args.methods}, "machine": common.machine_info(),
         "renderer_commit": common.git_commit()}, indent=2))
 

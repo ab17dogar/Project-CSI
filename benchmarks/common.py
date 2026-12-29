@@ -55,6 +55,12 @@ def machine_info():
     return {"cpu": cpu, "logical_cores": os.cpu_count(), "system": platform.platform()}
 
 
+def path_for_results(path):
+    """How a result file names a scene: relative to the repository, so that no account name of a machine ends up in it."""
+    path = Path(path).resolve()
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(Path(*path.parts[-2:]))
+
+
 def scene_name(arg):
     """A suite scene's name, or the file stem of a scene given as a path."""
     return Path(arg).stem if str(arg).endswith(".xml") else arg
