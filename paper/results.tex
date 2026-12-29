@@ -93,10 +93,9 @@ parallax~\cite{Ruppert2020}, by distances that have to be estimated. In a mixtur
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
 BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfter$ over the four rooms that we clip.
 
-\emph{Stochastic transparency} does not pay here. It renders only \StochasticSamples\% more samples in the same time, and it replaces the
-blended light of a ray by that of one Gaussian, which adds noise. The error of our method is higher with it in all nine
-captures ($\StochasticLow$--$\StochasticHigh\times$). With stochastic bounce rays alone the factor is $\HybridLow$--$\HybridHigh$, and for BSDF sampling $\StochasticBsdfLow$--$\StochasticBsdfHigh$.
-We expect the trade-off to differ on GPUs, where sorting is relatively more expensive.
+\emph{Stochastic transparency} does not pay here. It renders only \StochasticSamples\% more samples in the same time, and picking one Gaussian of a ray instead of blending all of them
+adds noise. With it, our error is $\StochasticLow$--$\StochasticHigh\times$ as high, and $\HybridLow$--$\HybridHigh\times$ with stochastic bounce rays alone.
+We expect this to differ on GPUs, where sorting is relatively more expensive.
 
 The value of $\kappa$ is not critical (supplement): from $1$ to $4$ the error changes by at most a quarter, for the better in \emph{Lamps}, and at $8$ it
 is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes. Neither is the size of the mixture ($\SettingsSizeLow$--$\SettingsSizeHigh\times$ with $256$ or $1024$ Gaussians), nor
@@ -209,8 +208,8 @@ BSDF sampling there, \PlacesGainMean{} times on (geometric) average, and no othe
 \emph{How far one mixture reaches.} The mixture is fitted to the light at the objects. If we fit it to the light at a point \ReachDistances\,m beside them instead, in four directions and in \ReachCaptures{} captures, our error rises by \ReachQuarter\%, \ReachHalf\%, \ReachOne\% and \ReachMore\% on average (at worst by a factor of \ReachMoreWorst). Selection by power has
 an error \ReachPower\% higher. An object that moves by some decimetres needs no new mixture, and a larger one could share a few.
 
-\emph{Stochastic transparency} does not pay off in these rooms ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos.
-It saves about as much time, but the Gaussians on one ray differ more in brightness. Picking a single one of them raises the error per sample of BSDF sampling by \RealStochasticNoiseLow--\RealStochasticNoiseHigh\%, against \TrStochasticNoiseLow--\TrStochasticNoiseHigh\% there.
+\emph{Stochastic transparency} does not pay off in these rooms ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos,
+because the Gaussians on one ray differ more in brightness. Picking one of them raises the error per sample of BSDF sampling by \RealStochasticNoiseLow--\RealStochasticNoiseHigh\%, against \TrStochasticNoiseLow--\TrStochasticNoiseHigh\% there.
 
 \emph{Ordinary photographs} of these rooms leave nothing to find. Every panel is clipped at white, and light comes from everywhere. Light samples still lower the error per sample ($\RealOrdinarySampleLow$--$\RealOrdinarySampleHigh\times$), but by less than they cost. At equal time our error is
 $\RealOrdinaryLow$--$\RealOrdinaryHigh$ times that of BSDF sampling, that of standard MIS $\RealOrdinaryStandardLow$--$\RealOrdinaryStandardHigh$ times, and even maps gain at most a tenth ($\RealOrdinaryMapLow$--$\RealOrdinaryMapHigh\times$). In such captures a path tracer may as well leave light sampling away. What they lack is the light itself:
