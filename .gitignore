@@ -66,6 +66,7 @@ benchmarks/results/*/*/*.pfm
 benchmarks/results/*/*/*.png
 !benchmarks/results/*/plots/*.png
 !benchmarks/results/noise_images/*/*.png
+!benchmarks/results/real_mixture/*/*.png
 
 # Multi-view datasets (benchmarks/make_dataset.py) are large and regenerable.
 /datasets/
