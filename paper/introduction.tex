@@ -33,14 +33,14 @@ estimation does this for the voxels of smoke and fire~\cite{Simon2017}; for Gaus
 
 The third question is where light samples should go. The Gaussians of a trained lamp hide each other, so the power they emit says little about the light that
 gets out, and in captures of real rooms the piles are uneven. Where hundreds overlap, a lamp also shines evenly out to where points drawn from them hardly ever get. But
-once a light sample is only a direction, it need not be drawn from a light. We send $2^{16}$ rays from the objects before the rendering starts, fit a mixture of about $512$ Gaussians
-to the points that the light comes from, and draw directions from that. How many Gaussians a lamp consists of then no longer matters, and the mixture is small enough to weigh all of its Gaussians anew at every point, by distance and angle. In captures of real rooms this step alone divides the
+once a light sample is only a direction, it need not be drawn from a light. Path guiding draws directions from Gaussians in space that are fitted to where light has been found~\cite{Lelyakin2025}, and such a mixture can take the place of the lights. We send $2^{16}$ rays from the objects before the rendering starts and fit
+one of about $512$ Gaussians to the points that the light comes from. How many Gaussians a lamp consists of then no longer matters, and the mixture is small enough to weigh all of its Gaussians anew at every point, by distance and angle. In captures of real rooms this step alone divides the
 error by \MixtureRealGainLow{} to \MixtureRealGainHigh{} (Fig.~\ref{fig:real}).
 
 Our contributions are:
 \begin{itemize}\itemsep0pt
 \item light sampling for radiance fields in which every primitive emits: compensated selection,
-  forward next event estimation, with one MIS weight per ray from a closed-form density, and directions drawn from a mixture that is fitted to the light which arrives at the
+  forward next event estimation, with one MIS weight per ray from a closed-form density, and, in place of the lights, a small mixture that is fitted to the light which arrives at the
   objects and weighed anew at every point (Sec.~\ref{sec:method});
 \item an equal-time study on nine captures of five rooms, HDR and clipped, that compares it with
   BSDF sampling, power selection, a light hierarchy, emitter thresholding, resampling, maps of the incident light and stochastic
@@ -60,7 +60,8 @@ the direction becomes an integral along the ray, evaluated on a coarse voxel gri
 of a capture, where the integral has a closed form, and show what is at stake: with one weight per Gaussian, light sampling can be worse than none.
 Where most lights are hidden, their importance has been estimated with a few paths beforehand~\cite{Wald2003}, cached at points of the scene with
 their visibility~\cite{Georgiev2012}, or learned while rendering, for clusters of lights and regions of the scene~\cite{Vevoda2018}. Path guiding learns from which directions light comes, as maps for regions of the scene~\cite{Mueller2017} or as mixtures~\cite{Vorba2014} that follow the
-parallax~\cite{Ruppert2020} or extend over space and direction~\cite{Dodik2022}; we fit one mixture in space, in advance, and compare with maps in Sec.~\ref{sec:results}. Resampling~\cite{Talbot2005}, the basis of
+parallax~\cite{Ruppert2020} or extend over space and direction~\cite{Dodik2022}. It can also learn the places that light comes from: with voxels, which are chosen for each point as if they were lights~\cite{Lu2024}, or with 3D Gaussians~\cite{Schuessler2022,PhotonGuiding2024}. Lelyakin et al.~\cite{Lelyakin2025} draw directions
+from such Gaussians, weigh them by the cosine, and derive the density that we use as well. We bring this to light sampling, where a mixture replaces lights that are too many, hidden and uneven. We fit it in advance, only to the light that MIS compensation leaves to light samples, and compare it with maps of directions in Sec.~\ref{sec:results}. Resampling~\cite{Talbot2005}, the basis of
 ReSTIR~\cite{Bitterli2020}, picks one of several light samples by what it would bring if nothing stood in the way. In a pile of lights, something does. LiveRelight~\cite{LiveRelight2026} also draws light samples from Gaussians, by power, but only from marked lamps, for diffuse surfaces and without MIS. MIS compensation~\cite{Karlik2019} sharpens one technique to
 account for the others, in its simplest form by subtracting a constant from a tabulated
 density, and was applied to environment maps and path guiding. We transfer it to a field of

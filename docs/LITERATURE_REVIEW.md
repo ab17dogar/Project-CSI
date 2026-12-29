@@ -167,8 +167,26 @@ headline.
 - Karlík et al., MIS compensation (SIGGRAPH Asia 2019): reshape a light
   pdf for the case where it is combined with BSDF sampling.
 
+- Vévoda, Kondapaneni, Křivánek, [Bayesian online regression for adaptive direct illumination sampling](https://cgg.mff.cuni.cz/~jaroslav/papers/2018-bayesianlighting)
+  (SIGGRAPH 2018): learns while rendering which light clusters matter in which region.
+
 No work found builds a light hierarchy over volumetric, view-dependent
 (spherical-harmonic) emitters.
+
+### Guiding by the place that light comes from (29 December 2026)
+
+Found after the third step of paper 1 was built, and closer to it than anything else. **The mixture in space, the density of its directions and weights by the cosine are known.**
+New in paper 1 is that such a mixture takes the place of the lights in a capture where everything emits, fitted in advance and only to the light that MIS compensation leaves to light samples.
+
+- Lelyakin, Schüßler, Dachsbacher, [Sampling of anisotropic spatial Gaussians for path guiding](https://doi.org/10.2312/egp.20251017) (Eurographics 2025, poster). Read in full.
+  A 3D Gaussian mixture for the next path vertex, a direction by drawing a point from it, its density in closed form (their Eq. 2 is our appendix), components reweighted by the cosine toward their means.
+  Fitted while rendering, in ordinary scenes. Cited in paper 1 and in the poster.
+- Huang, Tanaka, Komura, Kitamura, [Online photon guiding with 3D Gaussians for caustics rendering](https://arxiv.org/abs/2403.03641) (2024): the same density for isotropic Gaussians, one mixture per light
+  source for the directions in which it emits photons.
+- Lu, Chang, Hedstrom, Li, [Real-time path guiding using bounding voxel sampling](https://doi.org/10.1145/3658203) (SIGGRAPH 2024). Read in part. Voxels store the light that leaves their surfaces, for all shading points together; a voxel is
+  chosen per point like one of many lights, clustered and with visibility, then a direction in the solid angle of the box around its geometry.
+- Schüßler, Hanika, Jung, Dachsbacher, [Path guiding with vertex triplet distributions](https://doi.org/10.1111/cgf.14582) (EGSR 2022): 9D Gaussian mixtures over three path vertices, sampled as a 3D distribution of the next one.
+- Dittebrandt et al., [Markov chain mixture models for real-time direct illumination](https://doi.org/10.1111/cgf.14881) (EGSR 2023): mixtures of directions per pixel for direct light, without a list of lights. Abstract only.
 
 ## 6. Light probes obtained by inserting a known object
 

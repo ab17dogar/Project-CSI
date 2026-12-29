@@ -65,11 +65,11 @@ $\tilde L_i=\max(0,\,L_i-\bar L)$. Gaussians with $\tilde L_i>0$ are lights, and
 
 \paragraph*{What does a light sample stand for?} Not for one Gaussian, but for a direction $\omega$. It collects what all lights on its ray emit, and its density is that of all of them,
 $p_L(\omega)=\sum_i P_i\,p_i(\omega)$, where each $p_i$ is a line integral through a Gaussian with a closed form. BSDF rays weight their light with the same density.
-This is forward next event estimation, known from smoke and fire~\cite{Simon2017}. If many Gaussians replace one, $p_L$ does not change.
+This is forward next event estimation, known from smoke and fire~\cite{Simon2017}.
 
 \paragraph*{Where do light samples go?} Points drawn from the Gaussians follow the power, also into the inside of lamps, and hardly ever reach a rim. But a direction need not come from
-a light. Before we render, $2^{16}$ rays from the objects find out where the light comes from, and we fit a mixture of about $512$ Gaussians to the points that they find. Light samples are drawn from this mixture, whose Gaussians are weighed anew at every point, by the cosine over the squared distance.
-Its density, a sum of a few dozen terms, becomes $p_L$. The light itself is still collected from the capture, so the estimator is unbiased.
+a light. Path guiding draws directions from Gaussians in space that are fitted to where light was found~\cite{Lelyakin2025}. We fit about $512$ of them to the light that $2^{16}$ rays from the objects find before we render, and weigh them anew at every point, by the cosine over the squared distance.
+Light samples are drawn from this mixture, and its density becomes $p_L$. The light itself is still collected from the capture, so the estimator is unbiased.
 
 \begin{figure}[t]\centering
 \includegraphics[width=0.82\columnwidth]{densities}

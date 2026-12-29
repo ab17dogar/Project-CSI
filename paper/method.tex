@@ -19,7 +19,7 @@ trained the capture is a property of the capture, not of the estimator.
 \paragraph*{Sampling a Gaussian.}
 Light sampling picks Gaussian $i$ with probability $P_i(x)$, draws a
 point from $\mathcal N(\mu_i,\Sigma_i)$ and connects $x$ to it. The density of the
-resulting direction is a line integral with a closed form,
+resulting direction is a line integral with a closed form~\cite{PhotonGuiding2024,Lelyakin2025},
 \begin{equation}
   p_i(\omega) = \int_0^\infty \mathcal N(x+t\omega;\mu_i,\Sigma_i)\,t^2\,dt ,
 \end{equation}
@@ -107,7 +107,7 @@ drawn from these Gaussians follow their bell curves and hardly ever get that far
 \emph{The sum is long.} Equation~(\ref{eq:raydensity}) adds up the densities of all lights on a ray, in trained captures often hundreds.
 
 But a light sample is only a direction. Any distribution may stand in for the lights when one is drawn, as long as its density takes the place of $p_L$ in the weights. The light itself is
-still collected from the Gaussians in $\mathcal C$, and the estimator remains unbiased. We therefore draw from a mixture that is fitted to the light which arrives at the objects.
+still collected from the Gaussians in $\mathcal C$, and the estimator remains unbiased. Path guiding knows a distribution that suits: a mixture of Gaussians in space, fitted to the places that light comes from~\cite{Lelyakin2025}. We fit one to the light which arrives at the objects, and draw from it instead of the lights.
 
 Rays that start all over the surfaces of the objects look for this light. In direction $\omega$ a ray finds
 \begin{equation}
@@ -120,7 +120,7 @@ go on with each half until there are about $512$ groups. Each group becomes one 
 add up to an even density. We write $q_k$ for its share of the light.
 
 How much of that light reaches a point $x$ depends on the distance and on the angle at which it arrives. A light hierarchy bounds both for whole groups of lights, and in a capture this costs more than it brings (Sec.~\ref{sec:sampling}).
-Our mixture is so small that every one of its Gaussians can be weighed anew at every point. Let $n$ be the normal at $x$, $d_k = m_k - x$, and $s_k^2 = \operatorname{tr}(S_k)/2$, which for a flat Gaussian is its variance in the plane.
+Our mixture is so small that every one of its Gaussians can be weighed anew at every point, as Lelyakin et al.~\cite{Lelyakin2025} do by the cosine. Let $n$ be the normal at $x$, $d_k = m_k - x$, and $s_k^2 = \operatorname{tr}(S_k)/2$, which for a flat Gaussian is its variance in the plane.
 The probability of Gaussian $k$ at $x$ is
 \begin{equation}
   P_k(x) \;\propto\; I_k\,\frac{\max(0,\; n\cdot d_k + s_k)}{\bigl(\lVert d_k\rVert^2 + 2 s_k^2\bigr)^{3/2}} ,
@@ -142,8 +142,7 @@ power, which leaves parts of the lamps to chance; that of our mixture; and the m
 \end{figure*}
 
 In effect we build the sampling table of an environment map, but in the space of the room (Fig.~\ref{fig:directions}). The map would move all light to infinity. The mixture stays where the lights are, so near lights keep their parallax, and one mixture
-serves every point of the objects. Path guiding draws directions from mixtures as well~\cite{Vorba2014,Ruppert2020,Dodik2022}. It learns them for many regions of a scene while it renders. Ours is fitted once and in advance, to points
-in space.
+serves every point of the objects. Path guiding learns its mixtures for many regions of a scene while it renders~\cite{Vorba2014,Ruppert2020,Dodik2022}. Ours is fitted once and in advance, and only to light that BSDF sampling finds badly.
 
 \begin{figure}[t]\centering\footnotesize
 \begin{tabular}{@{}r@{\hspace{0.7em}}>{\raggedright\arraybackslash}p{0.91\columnwidth}@{}}
