@@ -4,7 +4,7 @@
     "captures/room_window/hdr.xml"
   ],
   "time": 3.0,
-  "seeds": 6,
+  "seeds": 16,
   "ref_time": 90.0,
   "extra": "",
   "methods": {

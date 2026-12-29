@@ -1,0 +1,43 @@
+{
+  "scenes": [
+    "captures/real_lectureroom/trained/complete-hdr/real_lectureroom_complete-hdr.xml"
+  ],
+  "time": 10.0,
+  "seeds": 8,
+  "ref_time": 300.0,
+  "extra": "",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "mixture_even": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture-weigh",
+      0
+    ],
+    "mixture_cosine": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-mixture-weigh",
+      "cosine"
+    ],
+    "mixture": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture"
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "7639c11"
+}
