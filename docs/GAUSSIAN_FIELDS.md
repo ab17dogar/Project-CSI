@@ -343,7 +343,8 @@ What the two steps bring at equal time (95% intervals; the studies of the tables
 
 The cosine alone, which path guiding has added to such mixtures before ([notes](LITERATURE_REVIEW.md#guiding-by-the-place-that-light-comes-from-29-december-2026)), changes the error to 0.65-1.04x that of the unweighed
 mixture in the fused rooms and to 0.74-0.85x in the real ones. The distance adds almost nothing there (0.94-1.06x and 0.98-1.02x), because the lamps are
-far from the objects (`benchmarks/results/mixture_weights`).
+far from the objects (`benchmarks/results/mixture_weights`). It counts once a light is near (`benchmarks/near_study.py`): with a lamp 24 cm above one of the objects, the error is
+0.92x [0.86, 0.98] that with the cosine alone, and with a window 13 cm beside them 0.81x [0.74, 0.89].
 
 The size of the mixture is not critical (`benchmarks/results/mixture_settings`): 
 
@@ -531,7 +532,9 @@ One in twenty 95% intervals misses 1 even without a bias, and here one does. The
 (`benchmarks/results/bias_mixture_again`). That interval contains 1. The three captures of `lamps` with HDR were rendered with the same random numbers, so their deviations depend on each other.
 
 `benchmarks/point_check.py` is much sharper, for matte surfaces lit directly by the capture. A white square of 1 cm takes the place of the objects, and its light with our method is compared with the sum over pictures of the capture
-that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 12 points on the objects in two captures the two differ by at most 0.02%, with standard errors of up to 0.02%.
+that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 36 points on the objects in six captures the two differ by at most 0.04%. The standard error is
+0.03% or less at all but three points of the lecture room (0.05% at two, 0.15% at one). A point where the two differ by more than three standard errors, or where that error is above 0.1%, is measured again with new random numbers, more pictures and more renders
+(`benchmarks/results/bias_points_again`): one in the conference room (0.9996, 3.6 standard errors) and the one with 0.15% in the lecture room.
 
 ## Baselines in the same renderer
 

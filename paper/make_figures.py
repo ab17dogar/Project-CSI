@@ -559,8 +559,8 @@ def bias_results():
 
 
 def point_results():
-    """Of point_check.py: the light at single places, for each capture"""
-    return {f.stem: json.loads(f.read_text())["places"] for f in sorted((RESULTS / "bias_points").glob("*.json"))}
+    """Of point_check.py: the light at single places, for each capture, and the repetitions of those in doubt"""
+    return ({f.stem: json.loads(f.read_text())["places"] for f in sorted((RESULTS / folder).glob("*.json"))} for folder in ("bias_points", "bias_points_again"))
 
 
 def study_numbers():
@@ -660,10 +660,10 @@ def study_numbers():
     out["BiasIntervals"] = r"each $95\%$ interval contains $1$, and the narrowest is " + interval(min(bias.values(), key=lambda b: b["hi"] - b["lo"])) if not missed else (
         rf"{WORDS[len(bias) - len(missed)]} of the $95\%$ intervals contain $1$, the other{'s are' if len(missed) > 1 else ' is'} " + " and ".join(map(interval, missed.values())) +
         (rf", and {'their' if len(missed) > 1 else 'its'} repetition with new random numbers and twice the time gives " + " and ".join(interval(again[k]) for k in missed) if all(k in again for k in missed) else ""))
-    if points := point_results():
-        off = [abs(p["ours"] / p["pictures"] - 1) for v in points.values() for p in v]
-        noise = [np.hypot(p["ours_error"], p["pictures_error"]) / p["pictures"] for v in points.values() for p in v]
-        out |= {"PointsCaptures": f"{WORDS[len(points)]} capture{'s' * (len(points) > 1)}", "PointsPlaces": len(off), "PointsWorst": f"{100 * max(off):.2f}", "PointsNoise": f"{100 * max(noise):.2f}"}
+    points, repeated = point_results()
+    if points:
+        off = [abs(p["ours"] / p["pictures"] - 1) for v in (*points.values(), *repeated.values()) for p in v]
+        out |= {"PointsCaptures": f"{WORDS[len(points)]} capture{'s' * (len(points) > 1)}", "PointsPlaces": sum(map(len, points.values())), "PointsWorst": f"{100 * max(off):.2f}"}
 
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}

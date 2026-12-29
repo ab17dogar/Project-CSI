@@ -124,14 +124,18 @@ def bias():
                   r"Capture & time with ours & ratio & 95\% interval \\", r"\midrule"])
     lines.extend(rf"{name(k)}{x} & {v.get('seconds_ours', v['seconds']):g}\,s & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k in found for x, v in [("", found[k])] + ([(", repeated, twice the time", again[k])] if k in again else []))
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
-    if not (points := m.point_results()):
+    points, again = m.point_results()
+    if not points:
         return missing.append("bias_points")
-    places, balls = [p["place"].split(", (")[0] for p in next(iter(points.values()))], {"plastic": "left ball", "metal": "right ball"}
+    keys, balls = [p["place"] for p in next(iter(points.values()))], {"plastic": "left ball", "metal": "right ball"}
+    places = [p.split(", (")[0] for p in keys]
     places = [f"{balls[p]} {places[:k].count(p) + 1}" if p in balls else p for k, p in enumerate(places)]
+    cell = lambda p: f"{p['ours'] / p['pictures']:.4f} ({1e4 * (p['ours_error'] ** 2 + p['pictures_error'] ** 2) ** 0.5 / p['pictures']:.0f})"
+    row = lambda k, v: name(k) + ", repeated" * (v is again.get(k)) + " & " + " & ".join(next((cell(p) for p in v if p["place"] == key), "--") for key in keys) + r" \\"
     lines.extend([r"\noindent At single points: a white square of 1\,cm in place of the objects, facing up, to the front, or to a side. Its light with our method divided by the sum over pictures of the capture that are taken from there in all directions, "
-                  r"with close-ups of the brightest spots. In brackets the standard error, in units of the last digit.", r"\begin{center}\footnotesize", r"\setlength{\tabcolsep}{4pt}", r"\begin{tabular}{@{}l" + "r" * len(places) + "@{}}", r"\toprule",
+                  r"with close-ups of the brightest spots. In brackets the standard error, in units of the last digit. A place where the two differ by more than three standard errors, or where that error exceeds $0.1\%$, is measured again with new random numbers, more pictures and more renders.", r"\begin{center}\footnotesize", r"\setlength{\tabcolsep}{4pt}", r"\begin{tabular}{@{}l" + "r" * len(places) + "@{}}", r"\toprule",
                   "Capture & " + " & ".join(places) + r" \\", r"\midrule"])
-    lines.extend(name(k) + " & " + " & ".join(f"{p['ours'] / p['pictures']:.4f} ({1e4 * (p['ours_error'] ** 2 + p['pictures_error'] ** 2) ** 0.5 / p['pictures']:.0f})" for p in v) + r" \\" for k, v in points.items())
+    lines.extend(row(k, v) for k in points for v in (points[k], again.get(k)) if v)
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
 
 

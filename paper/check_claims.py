@@ -141,10 +141,12 @@ print("--- no bias (Sec. 6, protocol)")
 bias, again = m.bias_results()
 brief = lambda v: {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in v.items()}
 claim("six captures; every 95% interval contains 1, or that of its repetition with new random numbers does", len(bias) == 6 and all(b["lo"] <= 1 <= b["hi"] or s in again and again[s]["lo"] <= 1 <= again[s]["hi"] for s, b in bias.items()), (brief(bias), "repeated:", brief(again)))
-points = [(s, p["place"], p["ours"] / p["pictures"] - 1, float(np.hypot(p["ours_error"], p["pictures_error"])) / p["pictures"]) for s, v in m.point_results().items() for p in v]
-z = [d / e for *_, d, e in points]
-claim("single points: our light is that of the pictures, within the noise of ours", points and max(map(abs, z)) < 4 and abs(sum(z)) / len(z) ** 0.5 < 2.5,
-      {"points": len(points), "largest difference in percent": round(100 * max(abs(d) for *_, d, _ in points), 3), "in standard errors": round(max(map(abs, z)), 1), "of all together": round(sum(z) / len(z) ** 0.5, 2)} if points else "missing")
+points, repeated = ({(s, p["place"]): (p["ours"] / p["pictures"] - 1, float(np.hypot(p["ours_error"], p["pictures_error"])) / p["pictures"]) for s, v in x.items() for p in v} for x in m.point_results())
+doubt = {k for k, (d, e) in points.items() if abs(d) > 3 * e or e > 1e-3}
+z = [d / e for k, (d, e) in {**points, **repeated}.items()]
+claim("single points: our light is that of the pictures, within the noise; places in doubt are measured again", points and doubt == set(repeated) and max(map(abs, z)) <= 3 and max(e for _, e in {**points, **repeated}.values()) <= 1e-3 and abs(sum(z)) / len(z) ** 0.5 < 2.5,
+      {"points": len(points), "largest difference in percent": round(100 * max(abs(d) for x in (points, repeated) for d, _ in x.values()), 3), "in doubt": {k: np.round(np.multiply(100, points[k]), 3).tolist() for k in doubt},
+       "repeated": {k: np.round(np.multiply(100, v), 3).tolist() for k, v in repeated.items()}, "largest in standard errors": round(max(map(abs, z)), 1), "of all together": round(sum(z) / len(z) ** 0.5, 2)} if points else "missing")
 
 print("--- trained captures (Fig. 3, Sec. 6.3)")
 table, trained = m.trained_rows("trained_mixture")
@@ -231,7 +233,9 @@ weights = m.errors_in_parts("mixture_weights")
 v = {s: m.compare(weights, (s,), "mixture_cosine", EVEN) for s in {k[0] for k in weights} if s.split("/")[0] in m.REAL}
 claim("real rooms: the cosine alone lowers the error in all three", len(v) == 3 and all(below(x) for x in v.values()), {s.split("/")[0]: np.round(x, 2).tolist() for s, x in v.items()})
 v = {s: m.compare(weights, (s,), OURS, "mixture_cosine") for s in {k[0] for k in weights}}
+near_light = {s: v.pop(s) for s in list(v) if s.startswith("near/")}
 claim("the distance adds almost nothing in the real rooms, and changes the error by at most 6% in the others", all(abs(x[0] - 1) < (0.03 if s.split("/")[0] in m.REAL else 0.065) for s, x in v.items()), {s[:18]: np.round(x, 2).tolist() for s, x in v.items()})
+claim("the distance counts once a light is near: right beside a lamp and right at a window", len(near_light) == 2 and all(below(x) for x in near_light.values()), {s: np.round(x, 2).tolist() for s, x in near_light.items()})
 
 print("--- the captures (Sec. 1 and 4)")
 scenes = [m.ROOT / "captures" / f"{s}.xml" for s in HDR]

@@ -10,8 +10,13 @@ the capture looks like from there, times the cosine, over all directions. So we 
 show all directions and close-ups of the brightest spots, and add up their pixels. A picture shows the capture as the
 renderer blends it along a ray; no light is chosen and no density is needed.
 
-Results: benchmarks/results/bias_points/<scene>.json, for each place the light from the pictures and the light with our
-method, the mean of independent renders, with their standard errors.
+A place where the two differ by more than three standard errors, or where that error is above 0.1%, is measured again
+with new random numbers, more pictures and more renders. Both results are reported:
+
+    python3 benchmarks/point_check.py <scene> --again
+
+Results: benchmarks/results/bias_points/<scene>.json, and bias_points_again/ for the repetitions: for each place the light
+from the pictures and the light with our method, the mean of independent renders, with their standard errors.
 """
 import argparse
 import json
@@ -113,6 +118,12 @@ def light_in_pictures(c, x, n, spots, width, seed):
     return total / math.pi
 
 
+def in_doubt(p):
+    """A place to measure again: a difference of more than three standard errors, or an error above 0.1%."""
+    error = math.hypot(p["ours_error"], p["pictures_error"])
+    return abs(p["ours"] - p["pictures"]) > 3 * error or error > 1e-3 * p["pictures"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scenes", nargs="+", type=Path)
@@ -122,19 +133,25 @@ def main():
     ap.add_argument("--pictures", type=int, default=3, help="how often all pictures are taken, each time with the samples elsewhere in the pixels")
     ap.add_argument("--width", type=int, default=1024, help="of the pictures")
     ap.add_argument("--close-ups", type=int, default=12)
-    ap.add_argument("--places", type=int, default=len(PLACES), help="only the first so many")
+    ap.add_argument("--again", action="store_true", help="only the places whose first result asks for it, into bias_points_again/")
     ap.add_argument("--name", default="bias_points")
     ap.add_argument("--bin")
     args = ap.parse_args()
-    out = common.RESULTS_DIR / args.name
-    out.mkdir(parents=True, exist_ok=True)
+    out = common.RESULTS_DIR / f"{args.name}{'_again' * args.again}"
     mean = lambda v: (float(np.mean(v)), float(np.std(v, ddof=1) / math.sqrt(len(v))))
     for scene in args.scenes:
         name, rows = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}", []
+        if args.again:
+            doubtful = {p["place"] for p in json.loads((common.RESULTS_DIR / args.name / f"{name}.json").read_text())["places"] if in_doubt(p)}
+            if not doubtful:
+                print(f"{name}: no place asks for a repetition")
+                continue
         with tempfile.TemporaryDirectory() as tmp:
             c = capture(scene.resolve(), common.find_renderer(args.bin), Path(tmp))
-            for number, (place, x, n) in enumerate(PLACES[:args.places]):
-                x, n, seed = np.array(x, float), unit(n), 100_000 * (number + 1)
+            for number, (place, x, n) in enumerate(PLACES):
+                if args.again and place not in doubtful:
+                    continue
+                x, n, seed = np.array(x, float), unit(n), 100_000 * (number + 1) + 1_000_000 * args.again
                 s, u = axes(n)
                 spots = bright_spots(c, x + 1e-7 * n, n, args.close_ups, seed)
                 pictures, error = mean([light_in_pictures(c, x + 1e-7 * n, n, spots, args.width, seed + 100 * (k + 1)) for k in range(args.pictures)])
@@ -142,8 +159,9 @@ def main():
                 ours, noise = mean([c.render(x + 0.05 * n, x, s, 4.0, 160, args.spp, seed + 50_000 + k, *METHODS[args.method], aspect=1.3333333, materials=WHITE, objects=square).mean() for k in range(args.renders)])
                 rows.append({"place": place, "at": np.round(x, 4).tolist(), "facing": np.round(n, 4).tolist(), "close_ups": len(spots), "pictures": pictures, "pictures_error": error, "ours": ours, "ours_error": noise})
                 print(f"{name} {place}: pictures {pictures:.6f} +- {100 * error / pictures:.4f}%, ours / pictures {ours / pictures:.5f} +- {math.hypot(noise, error) / pictures:.5f}  ({len(spots)} close-ups)", flush=True)
+        out.mkdir(parents=True, exist_ok=True)
         (out / f"{name}.json").write_text(json.dumps({"method": args.method, "spp": args.spp, "renders": args.renders, "pictures": args.pictures, "width": args.width,
-                                                      "renderer_commit": common.git_commit(), "places": rows}, indent=2) + "\n")
+                                                      "most_close_ups": args.close_ups, "renderer_commit": common.git_commit(), "places": rows}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
