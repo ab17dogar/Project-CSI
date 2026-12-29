@@ -106,6 +106,12 @@ change = {room[5:]: {n: round(k[room, f"kappa_{n}_mixture"] / k[room, OURS], 3) 
 claim("kappa from 1 to 4 changes the error by at most 6%, and 8 raises it by a third in Uplighter", all(abs(c[n] - 1) < 0.06 for c in change.values() for n in ("2", "4")) and 1.28 < change["uplight"]["8"] < 1.39, change)
 claim("at 0.5 it is 1.1 to 1.8 times as high", near(min(c["0.5"] for c in change.values()), 1.1, 1) and near(max(c["0.5"] for c in change.values()), 1.8, 1))
 
+settings = m.errors_in_parts("mixture_settings")
+hall = next(k[0] for k in settings if "lectureroom" in k[0])
+claim("with 64 Gaussians in the mixture the error in the lecture room is 1.4 times as high", near(m.compare(settings, (hall,), "mixture_64", OURS)[0], 1.4, 1), np.round(m.compare(settings, (hall,), "mixture_64", OURS), 2).tolist())
+v = {k[0]: [round(m.compare(settings, (k[0],), f"mixture_{n}", OURS)[0], 2) for n in (256, 1024)] for k in settings}
+claim("with 256 or 1024 it changes by less than a quarter everywhere", len(v) == 5 and all(0.8 < x < 1.25 for y in v.values() for x in y), v)
+
 print("--- overlapping Gaussians (Fig. 2, Sec. 6.2)")
 density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
 claim("lamp of 1000: nearly every single density is below that of BSDF sampling, all together are about 600 times above",
