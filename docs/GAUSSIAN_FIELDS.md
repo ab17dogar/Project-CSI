@@ -569,7 +569,7 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 | `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians cut by a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
 | `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power, and no more than with a map of the light at that very point; directions from a mixture have less noise still |
 | `field_arrival_looks_from_every_object` | two objects on either side of a dark wall with a lamp each: both lamps get half of the light samples |
-| `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight; the same with directions from maps and with resampling, which lowers the noise of light sampling |
+| `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight; the same with directions from maps and with resampling, which lowers the noise of light sampling; light samples that go below the horizon bring nothing, but count |
 | `field_mixture_of_any_size_is_unbiased` | two lamps of 150 overlapping Gaussians each and a wall, in a field that is placed, scaled and turned: with a mixture of 1, 10 or 500 Gaussians the density integrates to 1, comes out the same when fitted again, and all strategies and evaluations agree with BSDF sampling; aim points lie all over the surface of an object; the table that `--field-mixture-out` writes has the same density. Weighed at every point, more light samples go to the lamp above it and to the one that the surface faces, and none to those behind it |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
@@ -594,7 +594,13 @@ arrives, rays from one of two objects only, a selection density 10% off; map den
 instead of per solid angle, a transposed or wrongly mirrored map, BSDF rays that keep their full weight,
 light samples that end early, a map looked up from the wrong point. One slipped through at first (the
 test with two objects was written for it). Three more only cost accuracy, and no test notices them: one or two
-rounds of measuring instead of three, and maps from which the mean is not subtracted.
+rounds of measuring instead of three, and maps from which the mean is not subtracted. And 17 in the mixture that is
+weighed at every point and in resampling: weights remembered for another normal or from an earlier mixture, light samples
+and densities with different weights, the normal forgotten on either side, a wrong sum over the blocks of eight, the scale or
+the turn of the placement forgotten, a mixture kept when the lights change, a density 3% off; resampled light samples or BSDF rays
+weighted as if there were one candidate, a sum of weights that is not averaged, always the last candidate, the visibility of a single
+Gaussian left out, candidates that bring nothing not counted. This last one slipped through at first (the test with the plate has had lights
+below the horizon since). One changes a probability that nothing uses, since the density of the whole ray takes its place, and goes unnoticed.
 
 `tests/test_gaussians.cpp`:
 

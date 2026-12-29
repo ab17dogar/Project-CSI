@@ -448,6 +448,10 @@ TEST(field_ray_weights_count_lights_behind_a_surface) {
     f->add(vec3(random_double(-0.2, 0.2), 1.0 + random_double(-0.15, 0.15), random_double(-0.2, 0.2)),
            vec3(random_double(0.25, 0.4), random_double(0.25, 0.4), random_double(0.25, 0.4)), kIdentity,
            random_double(0.2, 0.5), constant_sh(color(2, 3, 4)).data(), 0);
+  // Below the horizon: light samples that bring nothing, but count
+  for (int i = 0; i < 6; ++i)
+    f->add(vec3(random_double(-0.5, 0.5), -1.0, random_double(-0.5, 0.5)), vec3(0.3, 0.2, 0.3), kIdentity, 0.5,
+           constant_sh(color(2, 3, 4)).data(), 0);
   f->build();
   auto w = th::make_world(1);
   w->objects.push_back(floor_quad(0.6));

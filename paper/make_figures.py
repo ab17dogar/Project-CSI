@@ -723,6 +723,7 @@ def study_numbers():
 
     if "hidden" in (look := lights_of("rooms_mixture").get(lamps, {})):
         out["HiddenFused"] = f"{100 * look['hidden']:.0f}"
+        out |= {"TermsClippedPanels" + n: f"{lights_of('rooms_mixture')[ldr[1]][k]:.0f}" for n, k in (("", "terms_ours"), ("Power", "terms"))}
 
     # The protocol, and what measuring the arriving light would cost if it were part of the time. The error falls with one over the time.
     aims = {}
