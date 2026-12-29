@@ -25,7 +25,7 @@ import numpy as np
 import common
 from capture_rooms import OUT, scene_xml
 from light_bounds import no_surfaces, run_transport, tiles
-from light_report import analyse, assemble, load_cameras, photograph, white_cube
+from light_report import ROUGH, analyse, assemble, load_cameras, photograph, white_cube
 from overlap_study import read_gaussians
 from real_rooms import ROOMS, seen_through, spot_of, table_height
 
@@ -76,7 +76,7 @@ class real_room:
         self.cameras = cameras_of(folder, self.photos)
         # All photos, smaller, in the room's frame from here on
         self.views = self.look(range(len(self.cameras)), 4, False)
-        g, self.turned, self.frame = assemble(self.views, self.cameras, [c[3] for c in self.cameras], self.work / "all", False, 1 / self.metre, threads)
+        g, self.turned, self.frame = assemble(self.views, self.cameras, [c[3] for c in self.cameras], self.work / "all", False, 1 / self.metre, threads, ROUGH)
         self.box = g["p"].min(0) - 1, g["p"].max(0) + 1
         # Does the truth send the light of the photos back to their cameras?
         seen = photograph(self.work / "all", self.work / "all" / "state.ply", "linear", self.turned, threads, self.views[0]["valid"].shape[::-1])
@@ -138,7 +138,7 @@ def study(name, args):
                     views = room.look(chosen, 2, kind == "clip")
                 try:
                     r = analyse(room.ply, [room.cameras[k] for k in chosen], p, room.work / "report", "linear", p if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
-                                args.threads, standing=True, views=views, clipping=kind == "clip")
+                                args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH)
                 except no_surfaces as e:
                     print(f"{name} {place} {n} {s} {kind}: {e}", flush=True)
                     continue

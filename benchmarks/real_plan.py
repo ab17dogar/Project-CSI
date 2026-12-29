@@ -20,7 +20,7 @@ from scipy.spatial import cKDTree
 import common
 from light_aware import next_action
 from light_bounds import consistent_light, tile_accuracy, variation
-from light_report import add_normals, fused, simulate, white_cube
+from light_report import ROUGH, add_normals, fused, simulate, white_cube
 from real_light import ALBEDO, GAP, SIZE, UP, in_picture, light_on, real_room, write
 from real_rooms import ROOMS
 
@@ -49,7 +49,7 @@ class shots:
     def photo(self, i, short):
         if (i, short) not in self.taken:
             v = self.room.look([self.photos[i]], 2, self.clipped and not short)[0]
-            add_normals(v)
+            add_normals(v, ROUGH)
             self.room.frame.carry(v)
             self.taken[i, short] = v
         return self.taken[i, short]

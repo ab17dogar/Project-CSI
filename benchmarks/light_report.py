@@ -102,7 +102,11 @@ def point_at(work, ply, transfer, cameras, path, name, x, y):
     return np.median(v["p"][v["valid"]], 0)
 
 
-def add_normals(v, windows=(2, 4, 7)):
+SMOOTH = (2, 0.02), (4, 0.02), (7, 0.02)  # half sizes of windows, and how thick a surface may be in them: a ratio of variances
+ROUGH = (2, 0.02), (4, 0.02), (7, 0.05), (12, 0.05), (20, 0.05)  # for captures of real photos, whose walls are 3 to 4 cm rough
+
+
+def add_normals(v, windows=SMOOTH):
     """Per pixel: normal of the plane through its neighbourhood, the smallest
     that is flat, and the point moved onto that plane. Surfaces of trained
     captures are uneven by centimetres, which only larger neighbourhoods
@@ -113,17 +117,17 @@ def add_normals(v, windows=(2, 4, 7)):
     from scipy.ndimage import uniform_filter
     p = np.where(v["valid"][..., None], v["p"] - v["eye"], 0)
     n, moved, flat = -np.asarray(v["ray"], float), v["p"].astype(float), np.zeros(p.shape[:2], bool)
-    windows = [round(w * max(1, (v["valid"].size / (WIDTH * HEIGHT)) ** 0.5)) for w in windows]
-    for window in windows:
-        size = 2 * window + 1
+    larger = max(1, (v["valid"].size / (WIDTH * HEIGHT)) ** 0.5)
+    for window, limit in windows:
+        size = 2 * round(window * larger) + 1
         ok = uniform_filter(v["valid"].astype(float), size) > 0.999
         mean = np.stack([uniform_filter(p[..., k], size) for k in range(3)], -1)
         C = np.stack([np.stack([uniform_filter(p[..., i] * p[..., j], size) - mean[..., i] * mean[..., j] for j in range(3)], -1)
                       for i in range(3)], -2)
         w, V = np.linalg.eigh(C)
-        if window == windows[0]:
+        if window == windows[0][0]:
             n[ok] = V[ok][..., 0]
-        new = ok & ~flat & (w[..., 0] < 0.02 * w[..., 1])
+        new = ok & ~flat & (w[..., 0] < limit * w[..., 1])
         n[new] = V[new][..., 0]
         moved[new] -= ((p - mean)[new] * n[new]).sum(-1, keepdims=True) * n[new]
         flat |= new
@@ -252,11 +256,11 @@ def fused(views, cameras, work, clipping, threads=4):
     return g
 
 
-def assemble(views, cameras, ups, work, clipping, unit=None, threads=4):
+def assemble(views, cameras, ups, work, clipping, unit=None, threads=4, windows=SMOOTH):
     """The views, which move along, as one set of Gaussians in the room's frame, with the cameras there and the
     frame. Unless told the metres per unit, take the room for 2.6 m high."""
     for v in views:
-        add_normals(v)
+        add_normals(v, windows)
     R = room_frame(views, ups)
     p = np.concatenate([v["p"][v["valid"]] for v in views]) @ R.T
     lo, hi = np.percentile(p, 0.5, 0), np.percentile(p, 99.5, 0)
@@ -373,7 +377,7 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=512, standing=False, views=None, clipping=None):
+            photos=60, rays=512, standing=False, views=None, clipping=None, windows=SMOOTH):
     """The whole pipeline. Returns the report as a dictionary. standing: `at`
     is on the surface that carries the object, not its center. views: what
     photograph gives, for all cameras, but with pixels of your own; clipping:
@@ -381,7 +385,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     work.mkdir(parents=True, exist_ok=True)
     chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
     views = [dict(v) for v in views or photograph(work, ply, transfer, chosen, threads)]
-    g, turned, room = assemble(views, chosen, [c[3] for c in cameras], work, transfer == "srgb" if clipping is None else clipping, unit, threads)
+    g, turned, room = assemble(views, chosen, [c[3] for c in cameras], work, transfer == "srgb" if clipping is None else clipping, unit, threads, windows)
     here = room.move(at) + (0, (0.5 * size + 0.02) * standing, 0)
     st = simulate(g, views, here, work, None if paper is None else room.move(paper), paper_radiance, albedo, size, rays, threads)
     T, a, b, hull, limit = (st[k] for k in ("tiles", "a", "b", "hull", "limit"))
@@ -443,7 +447,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     find = lambda pixel: point_at(args.out, args.ply, args.transfer, cameras, args.cameras, *pixel)
     r = analyse(args.ply, cameras, find(args.on) if args.on else args.at, args.out, args.transfer, find(args.paper_in) if args.paper_in else args.paper,
-                color, args.paper_albedo, args.unit, args.size, args.threads, standing=args.on is not None)
+                color, args.paper_albedo, args.unit, args.size, args.threads, standing=args.on is not None, windows=ROUGH)
     (args.out / "report.json").write_text(json.dumps(r, indent=2))
     lum = lambda key: float(np.dot(r[key], LUM))
     print(f"Room {' x '.join(f'{v:.1f}' for v in r['room_m'])} m{' (scale guessed)' if r['scale_guessed'] else ''}, "
