@@ -21,6 +21,9 @@ error, a tenth of the time (--ours) hardly widens it.
 One in twenty 95% intervals misses 1 even without a bias. The rule here: a scene
 whose interval does is repeated with new random numbers (--first 16 after a run
 with 16 parts) and twice the time, under another name, and both runs are reported.
+Every scene has random numbers of its own. With the same ones, BSDF rays that happen
+to miss a lamp would do so in all scenes that have it, and the results would depend on
+each other (as they do in bias/ and for the first three scenes of bias_mixture/).
 
 Results: benchmarks/results/<name>/<scene>.json
 """
@@ -28,6 +31,7 @@ import argparse
 import json
 import subprocess
 import tempfile
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -71,13 +75,13 @@ def main():
                 run("--time-budget", seconds[method] / args.parts, "--seed", seed, "--no-flip", "--pfm", tmp / "o.pfm", *METHODS[method])
                 return (np.bincount(index, read_pfm(tmp / "o.pfm")[mask].mean(-1)) / size)[whole]
 
-            # The parts of both take turns, so that a change of speed meets both. No two share a seed.
-            parts = {"bsdf": [], OURS: []}
+            # The parts of both take turns, so that a change of speed meets both. No two share a seed, nor do two scenes.
+            name = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}"
+            seed, parts = 5_000_000 + 1000 * (zlib.crc32(name.encode()) % 100_000), {"bsdf": [], OURS: []}
             for k in range(args.first, args.first + args.parts):
                 for j, m in enumerate(parts):
-                    parts[m].append(render(m, 5_000_000 + 2 * k + j))
+                    parts[m].append(render(m, seed + 2 * k + j))
         a, b = (np.array(parts[m]) for m in parts)
-        name = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}"
         if args.keep:
             args.keep.mkdir(parents=True, exist_ok=True)
             np.savez(args.keep / f"{name}_{args.first}.npz", bsdf=a, ours=b, blocks=blocks[whole])
