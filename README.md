@@ -4,7 +4,7 @@
   <img src="renders/samples/cornell_water_final.png" alt="Cornell Water" width="600"/>
 </p>
 
-A high-performance **Monte Carlo Path Tracer** with an interactive GUI, built from scratch in C++17. This project implements physically-based rendering (PBR) techniques including GGX microfacet materials, Bounding Volume Hierarchy (BVH) acceleration, and AI-powered denoising.
+A high-performance **Monte Carlo Path Tracer** with an interactive GUI, built from scratch in C++20. This project implements physically-based rendering (PBR) techniques including GGX microfacet materials, Bounding Volume Hierarchy (BVH) acceleration, and AI-powered denoising.
 
 ## 🎯 Features
 
@@ -35,7 +35,7 @@ A high-performance **Monte Carlo Path Tracer** with an interactive GUI, built fr
 - Per-pixel variance output and **reference-noise-corrected** error
 - `rt_compare` image comparison tool; ray counts and Mrays/s
 - A six-scene benchmark suite (including Veach's MIS scene and an HDR sun-and-sky environment), plus scripts for references, equal-time sweeps and convergence plots. See [docs/BENCHMARKING.md](docs/BENCHMARKING.md)
-- **3D Gaussian Splatting captures in the path tracer**: standard 3DGS `.ply` files (SH up to degree 3) rendered with the 3DGRT particle model, lighting and shadowing inserted geometry, light-sampled with per-Gaussian MIS and compensated coverage, and relit by the objects inserted into them. See [docs/GAUSSIAN_FIELDS.md](docs/GAUSSIAN_FIELDS.md)
+- **3D Gaussian Splatting captures in the path tracer**: standard 3DGS `.ply` files (SH up to degree 3) rendered with the 3DGRT particle model, lighting and shadowing inserted geometry, and relit by the objects inserted into them. Light samples come from a small mixture of Gaussians that is fitted to where the light at the objects comes from, with one MIS weight per ray. See [docs/GAUSSIAN_FIELDS.md](docs/GAUSSIAN_FIELDS.md)
 - **Multi-view dataset export** for 3D Gaussian Splatting: training and test views with poses (`transforms.json`), depth, normals and an initial point cloud, plus ground-truth test views with synthetic objects inserted. See [docs/DATASETS.md](docs/DATASETS.md)
 
 ### Interactive GUI
@@ -71,7 +71,7 @@ The documentation includes:
 
 | Category | Technology |
 |----------|------------|
-| Language | C++17 |
+| Language | C++20 |
 | Build System | CMake 3.16+ |
 | GUI | Dear ImGui + GLFW + OpenGL |
 | Math | GLM |
@@ -86,7 +86,7 @@ The documentation includes:
 Ensure you have the following installed:
 
 - **CMake** 3.16 or higher
-- **C++17 compatible compiler** (GCC 9+, Clang 10+, MSVC 2019+)
+- **C++20 compatible compiler** (GCC 11+, Clang 14+, Visual Studio 2019 16.8+)
 - **OpenGL** 3.3+ compatible GPU and drivers
 - **Git** (for cloning)
 
