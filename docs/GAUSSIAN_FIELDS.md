@@ -520,13 +520,15 @@ so cannot share such a mistake, and also with ours, and compares the light on th
 | Capture | BSDF sampling / ours | 95% interval | BSDF sampling, 4 cores | ours |
 |---|---:|---:|---:|---:|
 | `lamps` | 0.9982 | 0.9970-0.9994 | 600 s | 120 s |
+| `lamps`, repeated | 0.9999 | 0.9991-1.0007 | 1200 s | 240 s |
 | `lamps`, each lamp made of 1000 overlapping Gaussians | 0.9989 | 0.9972-1.0007 | 600 s | 120 s |
 | `lamps`, trained, HDR photos | 0.9992 | 0.9966-1.0018 | 600 s | 120 s |
 | `uplight` | 1.0001 | 0.9998-1.0004 | 600 s | 240 s |
 | conference room, trained, HDR photos | 0.9997 | 0.9985-1.0009 | 600 s | 240 s |
 | `lamps`, clipped | 1.0000 | 0.9999-1.0001 | 600 s | 600 s |
 
-One in twenty 95% intervals misses 1 even without a bias, and here one does. The rule, fixed before the other results were in: such a capture is repeated with new random numbers and twice the time, and both runs are reported. The repetition is still to come.
+One in twenty 95% intervals misses 1 even without a bias, and here one does. The rule, fixed before the other results were in: such a capture is repeated with new random numbers and twice the time, and both runs are reported
+(`benchmarks/results/bias_mixture_again`). That interval contains 1. The three captures of `lamps` with HDR were rendered with the same random numbers, so their deviations depend on each other.
 
 `benchmarks/point_check.py` is much sharper, for matte surfaces lit directly by the capture. A white square of 1 cm takes the place of the objects, and its light with our method is compared with the sum over pictures of the capture
 that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 6 points on the objects in one capture the two differ by at most 0.02%, with standard errors of up to 0.01%.

@@ -994,7 +994,7 @@ Capture & 0.25\,m beside them & 0.5\,m beside them & 1\,m beside them & 1.5\,m b
 \end{tabular}
 \end{center}
 \section{Check for bias}
-\noindent The light on the objects with BSDF sampling, which shares none of our light sampling, divided by that with our method, in long renders (600\,s with BSDF sampling, and with ours less where its noise matters less).
+\noindent The light on the objects with BSDF sampling, which shares none of our light sampling, divided by that with our method, in long renders (600\,s with BSDF sampling, and with ours less where its noise matters less). The three captures of \emph{Lamps} with HDR were rendered with the same random numbers, so their deviations depend on each other: BSDF rays that happen to miss a lamp do so in all three. A capture whose interval misses 1 is repeated, with new random numbers and twice the time.
 \begin{center}\footnotesize
 \begin{tabular}{@{}lrrr@{}}
 \toprule
@@ -1004,6 +1004,7 @@ Capture & time with ours & ratio & 95\% interval \\
 \emph{Conference room}, HDR photos & 240\,s & 0.9997 & 0.9985--1.0009 \\
 \emph{Lamps}, HDR photos & 120\,s & 0.9992 & 0.9966--1.0018 \\
 \emph{Lamps}, HDR capture & 120\,s & 0.9982 & 0.9970--0.9994 \\
+\emph{Lamps}, HDR capture, repeated, twice the time & 240\,s & 0.9999 & 0.9991--1.0007 \\
 \emph{Lamps}, clipped capture & 600\,s & 1.0000 & 0.9999--1.0001 \\
 \emph{Uplighter}, HDR capture & 240\,s & 1.0001 & 0.9998--1.0004 \\
 \bottomrule

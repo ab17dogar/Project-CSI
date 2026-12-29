@@ -119,7 +119,8 @@ def bias():
         return missing.append("bias_mixture")
     name = lambda k: capture(k.replace("_hdr", "/hdr").replace("_ldr", "/ldr"))
     lines.extend([r"\section{Check for bias}", r"\noindent The light on the objects with BSDF sampling, which shares none of our light sampling, divided by that with our method, in long renders "
-                  rf"({next(iter(found.values()))['seconds']:g}\,s with BSDF sampling, and with ours less where its noise matters less).", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrrr@{}}", r"\toprule",
+                  rf"({next(iter(found.values()))['seconds']:g}\,s with BSDF sampling, and with ours less where its noise matters less). The three captures of \emph{{Lamps}} with HDR were rendered with the same random numbers, so their deviations depend on each other: "
+                  r"BSDF rays that happen to miss a lamp do so in all three. A capture whose interval misses 1 is repeated, with new random numbers and twice the time.", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrrr@{}}", r"\toprule",
                   r"Capture & time with ours & ratio & 95\% interval \\", r"\midrule"])
     lines.extend(rf"{name(k)}{x} & {v.get('seconds_ours', v['seconds']):g}\,s & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k in found for x, v in [("", found[k])] + ([(", repeated, twice the time", again[k])] if k in again else []))
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
