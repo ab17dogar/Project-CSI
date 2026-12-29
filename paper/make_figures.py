@@ -76,6 +76,15 @@ def stand_in(rows):
     return rows
 
 
+def draft_note(folder, text):
+    """For a caption, while a study has captures without ours, where an older version stands in: says so, in red."""
+    found = defaultdict(set)
+    for f in (RESULTS / folder).rglob("table.csv"):
+        for r in csv.DictReader(open(f)):
+            found[f.parent.name, r["scene"]].add(r["method"])
+    return "" if found and all(OURS in v for v in found.values()) else rf" \textcolor{{red!75!black}}{{[Draft: {text}]}}"
+
+
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
                      "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
                      "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
@@ -546,6 +555,9 @@ def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
 
 def study_numbers():
     """The numbers of Sec. 6.1 to 6.4, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
+    old = "ours is still the version before, whose mixture is weighed once for all points. The final one is yet to be measured."
+    notes = {"DraftTrained": draft_note("trained_mixture", f"in this table, {old}"), "DraftReal": draft_note("real_other", f"in the columns of ordinary photos, {old}"),
+             "DraftPoster": draft_note("trained_mixture", "older version of ours in the four trained from rendered photos.")}
     two, times = lambda v: f"{v:.2f}", lambda v: f"{v:.0f}" if v >= 9.95 else f"{v:.1f}"
     gmean = lambda v: float(np.exp(np.mean(np.log(v))))
     hdr, ldr = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in list(ROOMS)[:4]]
@@ -784,7 +796,7 @@ def study_numbers():
     out["KappaSeconds"] = f"{setup('kappa_mixture')['time']:g}"
     if ("room_glow", "complete-hdr") in trained_scenes:
         out["TrGlow"] = two(compare(trained, ("room_glow", "complete-hdr"), ours, "bsdf")[0])
-    return out
+    return out | notes
 
 
 def poster_table(trained):

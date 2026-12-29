@@ -12,7 +12,7 @@
 \electronicVersion
 \PrintedOrElectronic
 \usepackage[pdftex]{graphicx}
-\usepackage{amsmath,amssymb,booktabs}
+\usepackage{amsmath,amssymb,booktabs,xcolor}
 \usepackage{egweblnk}
 \graphicspath{{figures/}}
 \input{numbers}
@@ -45,7 +45,7 @@ lights on a ray share one weight, and light samples are drawn from a small mixtu
 
 \begin{table*}[t]\centering\small
 \caption{relMSE on the inserted objects at equal time relative to BSDF sampling (lower is better), HDR captures. Power and the light tree~\cite{ContyEstevez2018} use standard MIS.
-Lamps by threshold stands for marked lamps. Like ours, it has one weight per ray. Bold: the best and those whose 95\% interval reaches it.}
+Lamps by threshold stands for marked lamps. Like ours, it has one weight per ray. Bold: the best and those whose 95\% interval reaches it.\DraftPoster}
 \label{tab:results}
 \setlength{\tabcolsep}{5.2pt}
 \input{tables/poster}
