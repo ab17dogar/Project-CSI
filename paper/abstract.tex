@@ -10,5 +10,5 @@ Subtracting the mean radiance before computing selection probabilities leaves di
 sampling. Treating the remaining Gaussians on a ray as one light, as is done for smoke and fire,
 makes the weights independent of their number. And as a light sample is then only a direction, we draw it from a small mixture of Gaussians, fitted beforehand to where the light at the
 objects comes from and weighed anew at every point. The estimator is unbiased, and no lamps have to be segmented.
-In all \CapturesHdr{} captures with high dynamic range that we test, its error at equal time is lower than that of BSDF sampling, in those of three real rooms by \RealGainLow{} to \RealGainHigh{} times,
-where standard multiple importance sampling gains at most \RealStandardGainHigh{} times. Ordinary photographs clip the lamps and leave less to gain, in the real rooms nothing. We also relight the captures around the objects, and attribute the remaining error to its sources.
+In all \CapturesHdr{} captures with high dynamic range that we test, its error at equal time is lower than that of BSDF sampling, at \EveryPlaces{} places in three real rooms by \EveryLow{} to \EveryHigh{} times,
+where standard multiple importance sampling gains at most \EveryStandardHigh{} times. Ordinary photographs clip the lamps and leave less to gain, in the real rooms nothing. We also relight the captures around the objects, and attribute the remaining error to its sources.

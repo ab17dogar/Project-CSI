@@ -275,7 +275,7 @@ def pictures(room, args):
     image = render(scene, "--samples", args.picture_samples)
     render(scene, "--samples", 1, "--geometry-out", pfm.with_name("picture"))
     objects = read_pfm(pfm.with_name("picture_depth.pfm"))[..., 0] > 0
-    light = lambda file: np.median([render(file, "--samples", args.picture_samples // 16, "--seed", 100 + k, "--field-receivers", "--receiver-clear", 0.1) @ LUM for k in range(5)], 0)
+    light = lambda file: np.median([render(file, "--samples", args.relight_samples, "--seed", 100 + k, "--field-receivers", "--receiver-clear", 0.1) @ LUM for k in range(5)], 0)
     e1, e0 = light(scene), light(scene.with_name(f"{scene.stem}_empty.xml"))
     floor = max(0.02 * float(np.median(e0)), 1e-6)
     relit = np.where(objects[..., None], image, image * ((e1 + floor) / (e0 + floor))[..., None])
@@ -357,7 +357,8 @@ def main():
     ap.add_argument("--time", type=float, default=10, help="seconds per render of the noise study")
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--ref-time", type=float, default=600)
-    ap.add_argument("--picture-samples", type=int, default=384, help="per pixel, for the picture of the objects; a 16th of it for each of the ten of the received light")
+    ap.add_argument("--picture-samples", type=int, default=384, help="per pixel, for the picture of the objects")
+    ap.add_argument("--relight-samples", type=int, default=24, help="per pixel, for each of the ten pictures of the light that the capture receives")
     ap.add_argument("--name", default="real_mixture")
     ap.add_argument("--places-name", default="real_places")
     ap.add_argument("--find-only", action="store_true", help="places: only find them")

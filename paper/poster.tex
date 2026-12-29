@@ -32,8 +32,8 @@
 \begin{abstract}
 A radiance field captured from photographs can light synthetic objects, but a path tracer first has to find that light, and in a
 capture every surface emits. We sample the Gaussians of a 3D Gaussian splatting capture as lights. Three decisions make this work: dim Gaussians are left to BSDF sampling, all
-lights on a ray share one weight, and light samples are drawn from a small mixture that is fitted to where the light at the objects comes from. In captures of three real rooms, this lowers the error at equal time by
-\RealGainLow{} to \RealGainHigh{} times, where standard light sampling gains at most \RealStandardGainHigh{} times.
+lights on a ray share one weight, and light samples are drawn from a small mixture that is fitted to where the light at the objects comes from. At \EveryPlaces{} places in captures of three real rooms, this lowers the error at equal time by
+\EveryLow{} to \EveryHigh{} times, where standard light sampling gains at most \EveryStandardHigh{} times.
 \begin{CCSXML}
 <ccs2012>
 <concept><concept_id>10010147.10010371.10010372.10010374</concept_id><concept_desc>Computing methodologies~Ray tracing</concept_desc><concept_significance>500</concept_significance></concept>
@@ -81,7 +81,7 @@ Light samples are drawn from this mixture, and its density becomes $p_L$. The li
 We insert three objects into idealized captures of five path-traced rooms, into captures of four of them trained by 3DGS from rendered HDR photos, and into captures of three real rooms trained from published
 HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}, Fig.~\ref{fig:teaser}).
 
-\emph{Real rooms.} Our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
+\emph{Real rooms.} On a table in each room, our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
 Standard light sampling gains little, and a light tree is worse than sampling no lights at all. With the objects at \PlacesCount{} other places in these rooms, our error is \PlacesGainLow{} to \PlacesGainHigh{} times lower,
 and no other method has a lower one at any of them.
 

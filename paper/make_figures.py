@@ -731,6 +731,11 @@ def study_numbers():
         for name, m in (("Standard", "mis_power"), ("Emitters", "emitters_ray"), ("Power", POWER), ("Map", "map_ray")):
             v = [compare(places, (s,), m, ours)[0] for s in spots]
             out |= {f"Places{name}Low": times(min(v)), f"Places{name}High": times(max(v)), f"Places{name}Mean": times(gmean(v))}
+        tables = [s for s in dict.fromkeys(k[:2] for k in real) if s[1] == "complete-hdr"]  # together with the table of each room, for the abstract
+        out["EveryPlaces"] = WORDS[len(tables) + len(spots)]
+        for name, m in (("", ours), ("Standard", "mis_power")):
+            v = [1 / compare(real, s, m, "bsdf")[0] for s in tables] + [1 / compare(places, (s,), m, "bsdf")[0] for s in spots]
+            out |= {f"Every{name}Low": times(min(v)), f"Every{name}High": times(max(v))}
 
     # The arriving light measured beside the objects instead of at them: the error relative to the table of the objects, over the
     # four directions and all captures of the study

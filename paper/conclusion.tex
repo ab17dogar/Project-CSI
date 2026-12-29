@@ -15,7 +15,7 @@ When everything emits, deciding what \emph{not} to sample as a light matters mor
 sampling the rest cleverly. Lights that overlap have to be weighed together, and light samples have to go where light comes from, which is not the same as where the lights are. Subtracting the mean radiance, giving all lights on
 a ray one weight, and drawing directions from a mixture that is fitted to the arriving light and weighed at every point are enough to make next event estimation inside a capture pay off. Where lamps, panels or a window light the objects and the capture has the dynamic range to show them,
 its error is \GainWindow{} to \GainLamps{} times lower than that of BSDF sampling in our fused captures, \TrGainLow{} to \TrGainHigh{} times in those trained from rendered photos, and
-\RealGainLow{} to \RealGainHigh{} times in real rooms. Ordinary photographs clip the lamps and leave less of this: of \CapturesOrdinary{} such captures \CapturesOrdinaryWon{} still gain, but those of the real rooms do not.
+\EveryLow{} to \EveryHigh{} times in real rooms. Ordinary photographs clip the lamps and leave less of this: of \CapturesOrdinary{} such captures \CapturesOrdinaryWon{} still gain, but those of the real rooms do not.
 Light sampling and high dynamic range photographs belong together.
 The first idea applies to any representation that stores outgoing radiance on every surface, such as
 neural fields, surfels, or baked radiance caches, and the other two to any whose primitives overlap.
