@@ -121,8 +121,13 @@ v = versus(POWER, scenes=steps, data=oseeds)
 claim("one weight per ray stays below BSDF sampling, but its error rises with N", len(where(v, below)) == 3 and np.all(np.diff([x[0] for x in v.values()]) > 0), show(v))
 v = versus("comp_power_M16", scenes=steps, data=oseeds)
 claim("resampling helps at N = 100, not at N = 1000", v[steps[1]][2] < 1 and v[steps[2]][2] >= 1, show(v))
-v = versus(OURS, scenes=steps, data=oseeds)
-claim("with the mixture the number of Gaussians does not matter: the error stays below 0.02 from N = 10 to 1000", all(x[0] < 0.02 for x in v.values()), show(v))
+all_steps = ["room_lamps/hdr", *steps]
+v = [float(o[s, OURS]["per_sample"]) for s in all_steps]
+claim("with the mixture the number of Gaussians does not matter for the noise: per sample the error changes by less than a quarter from discs to N = 1000", max(v) < 1.25 * min(v), np.round(v, 4))
+v = [float(o[s, OURS]["spp"]) for s in all_steps]
+claim("at equal time it only rises at N = 1000, where a sample takes several times as long", max(v[:3]) < 1.3 * min(v[:3]) and v[3] < min(v) * 1.01 < v[0] / 3, [round(x) for x in v])
+v = [float(o[s, "map_ray"]["per_sample"]) for s in all_steps]
+claim("a map does not depend on N either", max(v) < 1.35 * min(v), np.round(v, 3))
 v = versus("map_ray", OURS, scenes=steps, data=oseeds)
 claim("a map of the light is far behind", all(x[1] > 2 for x in v.values()), show(v))
 

@@ -1,0 +1,58 @@
+{
+  "room_lamps/hdr": {
+    "per_ray": 27.367,
+    "lit": 20106,
+    "gaussians": 138692,
+    "hidden": 0.752833,
+    "thin": 0,
+    "terms": 27.4319,
+    "hidden_arrival": 0.701783,
+    "thin_arrival": 0.000332514,
+    "terms_arrival": 27.1249,
+    "thin_ours": 0.00828549,
+    "terms_ours": 38.8318,
+    "aim_seconds": 0.235982
+  },
+  "lamps_10/hdr": {
+    "per_ray": 20.211,
+    "lit": 28937,
+    "gaussians": 138514,
+    "hidden": 0.612294,
+    "thin": 0,
+    "terms": 19.9835,
+    "hidden_arrival": 0.528981,
+    "thin_arrival": 0.000283519,
+    "terms_arrival": 20.5958,
+    "thin_ours": 0.00699661,
+    "terms_ours": 37.3575,
+    "aim_seconds": 0.24072
+  },
+  "lamps_100/hdr": {
+    "per_ray": 96.268,
+    "lit": 425,
+    "gaussians": 138694,
+    "hidden": 0.924036,
+    "thin": 0.0110076,
+    "terms": 96.7538,
+    "hidden_arrival": 0.789085,
+    "thin_arrival": 0.00710617,
+    "terms_arrival": 99.2141,
+    "thin_ours": 0.00254106,
+    "terms_ours": 32.2695,
+    "aim_seconds": 0.235538
+  },
+  "lamps_1000/hdr": {
+    "per_ray": 975.067,
+    "lit": 2038,
+    "gaussians": 140494,
+    "hidden": 0.990404,
+    "thin": 0.0784626,
+    "terms": 976.405,
+    "hidden_arrival": 0.920687,
+    "thin_arrival": 0.0412155,
+    "terms_arrival": 942.652,
+    "thin_ours": 0.00245864,
+    "terms_ours": 26.5883,
+    "aim_seconds": 0.842496
+  }
+}

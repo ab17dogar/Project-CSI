@@ -143,8 +143,9 @@ selection and thresholded emitters fail alike ($\OverlapPower\times$, $\OverlapE
 selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=100$ and by \OverlapGainThousand{} at $N=1000$, but there it still is $\OverlapRay\times$ that of BSDF sampling. The densities of about a
 thousand lights have to be added up for each ray, and hardly any light sample reaches the rims of the lamps (Fig.~\ref{fig:densities}). Resampling helps at $N=100$ ($\OverlapResampledHundred\times$), but not at $N=1000$ ($\OverlapResampledThousand\times$).
 
-With our mixture the number of Gaussians no longer matters. The error is $\OverlapOursDiscs\times$ that of BSDF sampling with discs, $\OverlapOursTen\times$ at $N=10$, $\OverlapOursHundred\times$ at $N=100$ and $\OverlapOursThousand\times$ at $N=1000$. A map of the light at the
-objects does not depend on it either, but has \OverlapMapHundred{} and \OverlapMapThousand{} times our error in the last two cases.
+With our mixture the number of Gaussians no longer matters for the noise: at equal sample counts the error stays at $\OverlapOursSampleLow$--$\OverlapOursSampleHigh\times$ that of BSDF sampling. At equal time it is $\OverlapOursDiscs\times$ with discs, $\OverlapOursTen\times$ at $N=10$,
+$\OverlapOursHundred\times$ at $N=100$ and $\OverlapOursThousand\times$ at $N=1000$, where a sample takes \OverlapOursSlower{} times as long as with discs, because every ray into a lamp has to blend its thousand Gaussians. A map of the light at the
+objects does not depend on $N$ either, but has \OverlapMapHundred{} and \OverlapMapThousand{} times our error in the last two cases.
 
 \subsection{Trained captures}\label{sec:trained}
 The captures above were fused, not trained. We therefore train captures of \emph{Lamps}, \emph{Panels}, \emph{Window} and \emph{Glow} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
@@ -157,7 +158,7 @@ error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main com
 Sec.~\ref{sec:overlap}, one weight per Gaussian then loses most of the gain, however the Gaussians are selected: the error of compensated selection rises from $\FusedGaussianLamps\times$ that of BSDF sampling in the fused capture
 to $\TrGaussianLamps\times$ in \emph{Lamps}, and from $\FusedGaussianPanels\times$ to $\TrGaussianPanels\times$ in \emph{Panels}. With HDR photos of these two rooms and of \emph{Window}, one weight per ray lowers it to $\TrRayLow$--$\TrRayHigh$ times that, and directions
 from the mixture to $\TrMixtureBrightLow$--$\TrMixtureBrightHigh$ times that again. The error of our method then is \TrGainLamps{} times lower than that of BSDF sampling in \emph{Lamps}, \TrGainPanels{} times in \emph{Panels} and \TrGainWindow{} times in \emph{Window}: what a lamp
-consists of does not matter any more. In \emph{Glow}, where little can be gained, it is $\TrGlow\times$ that of BSDF sampling.
+consists of hardly matters any more. In \emph{Glow}, where little can be gained, it is $\TrGlow\times$ that of BSDF sampling.
 
 \emph{Other approaches} cannot follow where lamps are small. Thresholded emitters, with a perfect mask, have \TrEmittersLamps{} times our error in \emph{Lamps}, \TrEmittersPanels{} times in \emph{Panels} and \TrEmittersWindow{} times in \emph{Window}, maps of the light \TrMapLamps{},
 \TrMapPanels{} and \TrMapWindow{} times, and resampling at least \TrResampledBest{} times. Only in \emph{Glow} a map is as good ($\TrMapGlow\times$).

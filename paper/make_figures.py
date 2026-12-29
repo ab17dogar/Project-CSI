@@ -578,6 +578,9 @@ def study_numbers():
     out |= {"OverlapGain" + n: times(ratio(s, "comp_power", POWER)) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
     out |= {"Overlap" + n: two(ratio(thousand, a)) for n, a in (("Gaussian", "comp_power"), ("Power", "mis_power"), ("Emitters", "emitters"), ("Ray", POWER))}
     out |= {"OverlapOurs" + n: number(ratio(s, ours)) for n, s in (("Discs", "room_lamps/hdr"), ("Ten", "lamps_10/hdr"), ("Hundred", hundred), ("Thousand", thousand))}
+    v = [float(sampling_rows("overlap_mixture")[s, ours]["per_sample"]) for s in ("room_lamps/hdr", "lamps_10/hdr", hundred, thousand)]
+    out |= {"OverlapOursSampleLow": f"{min(v):.4f}", "OverlapOursSampleHigh": f"{max(v):.4f}"}
+    out["OverlapOursSlower"] = times(float(sampling_rows("overlap_mixture")["room_lamps/hdr", ours]["spp"]) / float(sampling_rows("overlap_mixture")[thousand, ours]["spp"]))
     if (thousand, "comp_power_M16") in seeds:
         out |= {"OverlapResampled" + n: two(ratio(s, "comp_power_M16")) for n, s in (("Hundred", hundred), ("Thousand", thousand))}
     if ("lamps_1000/hdr", "map_ray") in seeds:

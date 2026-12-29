@@ -34,7 +34,7 @@ estimation does this for the voxels of smoke and fire~\cite{Simon2017}; for Gaus
 The third question is where light samples should go. The Gaussians of a trained lamp hide each other, so the power they emit says little about the light that
 gets out, and in captures of real rooms the piles are uneven. Where hundreds overlap, a lamp also shines evenly out to where points drawn from them hardly ever get. But
 once a light sample is only a direction, it need not be drawn from a light. Path guiding draws directions from Gaussians in space that are fitted to where light has been found~\cite{Lelyakin2025}, and such a mixture can take the place of the lights. We send $2^{16}$ rays from the objects before the rendering starts and fit
-one of about $512$ Gaussians to the points that the light comes from. How many Gaussians a lamp consists of then no longer matters, and the mixture is small enough to weigh all of its Gaussians anew at every point, by distance and angle. In captures of real rooms this step alone divides the
+one of about $512$ Gaussians to the points that the light comes from. How many Gaussians a lamp consists of then no longer matters for the noise, and the mixture is small enough to weigh all of its Gaussians anew at every point, by distance and angle. In captures of real rooms this step alone divides the
 error by \MixtureRealGainLow{} to \MixtureRealGainHigh{} (Table~\ref{tab:real}).
 
 Our contributions are:
