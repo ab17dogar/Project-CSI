@@ -115,10 +115,10 @@ def bias():
     found = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_mixture")).glob("*.json"))}
     if not found:
         return missing.append("bias_mixture")
-    lines.extend([r"\section{Check for bias}", r"\noindent The light on the objects with our method divided by that with BSDF sampling, which shares none of its light sampling, in long renders "
-                  rf"({next(iter(found.values()))['seconds']:g}\,s with each).", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrr@{}}", r"\toprule",
-                  r"Capture & ratio & 95\% interval \\", r"\midrule"])
-    lines.extend(rf"{capture(k.replace('_hdr', '/hdr').replace('_ldr', '/ldr'))} & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k, v in found.items())
+    lines.extend([r"\section{Check for bias}", r"\noindent The light on the objects with BSDF sampling, which shares none of our light sampling, divided by that with our method, in long renders "
+                  rf"({next(iter(found.values()))['seconds']:g}\,s with BSDF sampling, and with ours less where its noise matters less).", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrrr@{}}", r"\toprule",
+                  r"Capture & time with ours & ratio & 95\% interval \\", r"\midrule"])
+    lines.extend(rf"{capture(k.replace('_hdr', '/hdr').replace('_ldr', '/ldr'))} & {v.get('seconds_ours', v['seconds']):g}\,s & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k, v in found.items())
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
 
 

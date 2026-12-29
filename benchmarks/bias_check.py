@@ -7,13 +7,16 @@
 field_study.py measures every method against a reference that our own method
 renders. If ours were biased, all others would look worse than they are. This
 renders each scene for a long time with BSDF sampling, which samples no lights
-and so cannot share such a mistake, and for as long with ours, in independent
-parts, and compares the inserted objects:
+and so cannot share such a mistake, and with ours, in independent parts, and
+compares the inserted objects:
 
   light    mean over 8 x 8 pixel blocks of BSDF sampling / ours, and its 95%
            interval from the spread of the parts. Unbiased: 1 is inside.
   outside  share of blocks where the two differ by more than two standard
            errors. Unbiased: about 6% with 16 parts.
+
+The interval depends on the noise of both. Where ours has a hundredth of the
+error, a tenth of the time (--ours) hardly widens it.
 
 Results: benchmarks/results/<name>/<scene>.json
 """
@@ -36,11 +39,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("scenes", nargs="+", type=Path)
     ap.add_argument("--time", type=float, default=90.0, help="seconds per method, over all parts")
+    ap.add_argument("--ours", type=float, help="seconds for our method (default: the same)")
     ap.add_argument("--parts", type=int, default=16)
     ap.add_argument("--name", default="bias")
     ap.add_argument("--bin")
     args = ap.parse_args()
-    renderer = common.find_renderer(args.bin)
+    renderer, seconds = common.find_renderer(args.bin), {"bsdf": args.time, OURS: args.ours or args.time}
     out = common.RESULTS_DIR / args.name
     out.mkdir(parents=True, exist_ok=True)
     for scene in args.scenes:
@@ -58,7 +62,7 @@ def main():
             whole = size >= BLOCK * BLOCK / 2  # blocks that lie mostly on an object
 
             def render(method, seed):
-                run("--time-budget", args.time / args.parts, "--seed", seed, "--no-flip", "--pfm", tmp / "o.pfm", *METHODS[method])
+                run("--time-budget", seconds[method] / args.parts, "--seed", seed, "--no-flip", "--pfm", tmp / "o.pfm", *METHODS[method])
                 return (np.bincount(index, read_pfm(tmp / "o.pfm")[mask].mean(-1)) / size)[whole]
 
             # The parts of both take turns, so that a change of speed meets both. No two share a seed.
@@ -72,7 +76,7 @@ def main():
         ratio = light[0].mean() / light[1].mean()
         z = (a.mean(0) - b.mean(0)) / np.sqrt((a.var(0, ddof=1) + b.var(0, ddof=1)) / args.parts)
         result = {"light": ratio, "lo": ratio - 1.96 * error, "hi": ratio + 1.96 * error, "outside": float((np.abs(z) > 2).mean()), "blocks": int(whole.sum()),
-                  "block_error": float(np.sqrt((a.var(0, ddof=1) / args.parts / b.mean(0) ** 2).mean())), "seconds": args.time, "parts": args.parts,
+                  "block_error": float(np.sqrt((a.var(0, ddof=1) / args.parts / b.mean(0) ** 2).mean())), "seconds": args.time, "seconds_ours": seconds[OURS], "parts": args.parts,
                   "renderer_commit": common.git_commit()}
         name = scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}"
         (out / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n")
