@@ -4,6 +4,7 @@
     python3 benchmarks/noise_images.py      # three fused captures, about 6 minutes
     python3 benchmarks/noise_images.py captures/room_lamps/trained/complete-hdr/room_lamps_complete-hdr.xml --white 1
     python3 paper/make_figures.py           # puts them into paper/figures/noise.png
+    python3 benchmarks/noise_images.py ... --width 480 --name noise_images_large   # for paper/make_viewer.py
 
 One render per method at 1.5 times the resolution of field_study.py. The time
 grows with the pixels, so that a pixel gets as many samples as there. Writes
@@ -34,11 +35,12 @@ def main():
     ap.add_argument("--ref-time", type=float, default=90.0, help="total, over --ref-parts renders")
     ap.add_argument("--ref-parts", type=int, default=4)
     ap.add_argument("--white", type=float, help="clipping radiance (default: from capture.json)")
+    ap.add_argument("--name", default="noise_images")
     ap.add_argument("--bin")
     args = ap.parse_args()
     renderer = common.find_renderer(args.bin)
     for scene in args.scenes:
-        out = common.RESULTS_DIR / "noise_images" / (scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}")
+        out = common.RESULTS_DIR / args.name / (scene.stem if scene.stem.startswith(("room", "real")) else f"{scene.parent.name}_{scene.stem}")
         out.mkdir(parents=True, exist_ok=True)
         white = args.white or 2.0 ** -json.loads((scene.parent / "capture.json").read_text())["exposure_stops"]
         with tempfile.TemporaryDirectory() as tmp:

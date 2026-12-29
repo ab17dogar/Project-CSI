@@ -9,6 +9,7 @@ cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 ```
 
 The supplement, `supplement.tex`, has every number of every study with its interval and the options of the renderer behind each method; `make_supplement.py` writes its tables.
+Its second part, `supplement_images.html` (`make_viewer.py`), opens in any browser and compares the pictures of two methods side by side.
 
 `egsr.pdf` is the same text in the layout of Eurographics, anonymous, for EGSR. `poster.pdf` is the poster abstract for Eurographics 2027, 2 pages, with a
 text of its own. `paper/build_eg.sh egsr` and `paper/build_eg.sh poster` build them and fetch the official style files on first use.
