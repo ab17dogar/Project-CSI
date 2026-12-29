@@ -130,13 +130,39 @@ def add_normals(v, windows=(2, 4, 7)):
     v["p"], v["flat"], v["n"] = moved, flat, n * np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1)
 
 
+def settle(views):
+    """Where a short exposure shows a lamp, what clipped there in the other
+    photos no longer counts. It may lie some centimetres beside it."""
+    from scipy.spatial import cKDTree
+    if not any(v.get("short") for v in views):
+        return views
+    measured, out = cKDTree(np.concatenate([v["p"][v["valid"]] for v in views if v.get("short")])), []
+    for v in views:
+        white = v["valid"] & (v["rgb"] >= CLIPPED).any(-1) & (not v.get("short"))
+        valid = v["valid"].copy()
+        valid[white] = measured.query(v["p"][white], distance_upper_bound=3.5 * VOXEL)[0] == np.inf
+        out.append({**v, "valid": valid})
+    return out
+
+
+def lamps(g):
+    """The connected surfaces that clipped and may be lamps: per Gaussian, which one, and the part of its pixels that
+    clipped. Surfaces that mostly face up, such as tables and floors, are left out: they reflect light but emit none."""
+    label = clusters(g["p"], g["share"], 3.5 * VOXEL)
+    on = label >= 0
+    if on.any():
+        up = np.bincount(label[on], (g["probe"] & (g["n"][:, 1] > 0.9))[on]) > 0.5 * np.bincount(label[on])
+        label[on] = np.where(up, -1, np.cumsum(~up) - 1)[label[on]]
+    return label, np.where(label >= 0, g["share"], 0)
+
+
 def rebuild(views, clipping):
     """The views as one set of Gaussians: discs where surfaces are flat, small
     balls elsewhere (clutter, round lamps). A rough spot close to a flat
     surface belongs to it and is pressed onto it, or it would stick out and
     cast shadows. Also the part of each one's pixels that clipped, and which
-    may serve as probes: only flat surfaces. A view may be marked as short:
-    nothing clips in it, and it settles what clipped in others."""
+    may serve as probes: only flat surfaces. In a view that is marked as short,
+    for a short exposure, nothing clips."""
     from scipy.spatial import cKDTree
     parts = []
     for flat in (True, False):
@@ -146,12 +172,8 @@ def rebuild(views, clipping):
         g = fuse(some, VOXEL if flat else 0.5 * VOXEL)
         rgb = np.concatenate([v["rgb"][v["valid"]] for v in some])
         short = np.concatenate([np.full(v["valid"].sum(), not clipping or v.get("short", False)) for v in some])
-        clipped, inv, size = (rgb >= CLIPPED).any(1) & ~short, g["inv"], len(g["p"])
-        if clipping and short.any():
-            use = ~(clipped & (np.bincount(inv, short, size) > 0)[inv])
-            g["c"] = np.stack([np.bincount(inv[use], rgb[use][:, k], size) for k in range(3)], 1) / np.bincount(inv[use], minlength=size)[:, None]
-            clipped &= use
-        share = np.bincount(inv, clipped, size) / g["count"]
+        clipped = (rgb >= CLIPPED).any(1) & ~short
+        share = np.bincount(g["inv"], clipped, len(g["p"])) / g["count"]
         g.update(share=np.where(share < 0.5, 0, share), ball=np.full(len(share), not flat), probe=np.full(len(share), flat))
         keep = np.ones(len(share), bool)
         if parts:
@@ -180,7 +202,8 @@ def same_light(g, views, cameras, work, threads):
     for group in (views, photograph(work, work / "state.ply", "linear", cameras, threads, views[0]["valid"].shape[::-1])):
         flux = np.zeros(source.max() + 1)
         for v, own in zip(group, views):
-            k, rgb = source[tree.query(v["p"][v["valid"]])[1]], v["rgb"][v["valid"]]
+            ok = v["valid"] & own["valid"] if mixed else v["valid"]
+            k, rgb = source[tree.query(v["p"][ok])[1]], v["rgb"][ok]
             if mixed and not own.get("short"):
                 rgb = np.minimum(rgb, 1)  # as this photo saw it
             flux += np.bincount(k[k >= 0], (rgb @ LUM)[k >= 0], len(flux))
@@ -233,6 +256,7 @@ class frame:
 
 def fused(views, cameras, work, clipping, threads=4):
     """The views as one set of Gaussians, also in work/state.xml."""
+    views = settle(views) if clipping else views
     g = same_light(rebuild(views, clipping), views, cameras, work, threads)
     write_ply(work / "state.ply", g, VOXEL)
     (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
@@ -350,8 +374,8 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
                 raise SystemExit("no surface facing up at --paper; give its color with --paper-srgb")
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, albedo=albedo)
-    cl = clusters(g["p"], share, 3.5 * VOXEL)
-    options = dict(cluster=cl, share=share, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
+    cl, clipped = lamps(g)
+    options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
     a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
     (work / "cube").mkdir(exist_ok=True)
     b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2), **options)

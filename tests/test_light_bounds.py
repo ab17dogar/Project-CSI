@@ -11,7 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
 from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, paint_segments, tile_accuracy, tiles, tolerance,  # noqa: E402
                           transport, unseen_cells)
-from light_report import rebuild  # noqa: E402
+from light_report import lamps, rebuild, settle  # noqa: E402
 
 
 def random_room(r):
@@ -150,17 +150,30 @@ def test_unseen_cells():
 
 
 def test_a_short_exposure_settles_what_clipped():
-    """Two photos of a wall with a lamp in the middle, five times as bright as white: one clips there, one was taken with a short exposure."""
+    """Two photos of a wall with a lamp in the middle, five times as bright as white. One clips there and shows it
+    five centimetres in front of where the other sees it, which was taken with a short exposure."""
     y, x = np.meshgrid(np.arange(0, 1, 0.02), np.arange(0, 1, 0.02), indexing="ij")
     lamp = (np.abs(x - 0.5) < 0.2) & (np.abs(y - 0.5) < 0.2)
-    view = {"p": np.stack([x, y, np.zeros_like(x)], -1), "n": np.broadcast_to([0.0, 0.0, 1.0], (*x.shape, 3)), "valid": np.ones(x.shape, bool), "flat": np.ones(x.shape, bool)}
-    normal, short = ({**view, "rgb": np.repeat(np.where(lamp, v, 0.5)[..., None], 3, -1), "short": v > 1} for v in (1.0, 5.0))
+    view = {"n": np.broadcast_to([0.0, 0.0, 1.0], (*x.shape, 3)), "valid": np.ones(x.shape, bool), "flat": np.ones(x.shape, bool)}
+    normal, short = ({**view, "p": np.stack([x, y, front * lamp], -1), "rgb": np.repeat(np.where(lamp, v, 0.5)[..., None], 3, -1), "short": v > 1} for v, front in ((1.0, 0.05), (5.0, 0.0)))
     middle = lambda g: (np.abs(g["p"][:, :2] - 0.5) < 0.15).all(1)
-    alone, both, full = rebuild([normal], True), rebuild([normal, short], True), rebuild([normal, short], False)
+    alone, both = rebuild(settle([normal]), True), rebuild(settle([normal, short]), True)
     assert (alone["share"][middle(alone)] == 1).all() and np.allclose(alone["c"][middle(alone)], 1), "unknown how bright"
     assert (both["share"] == 0).all() and np.allclose(both["c"][middle(both)], 5), "the short exposure alone counts"
     assert np.allclose(both["c"][~(np.abs(both["p"][:, :2] - 0.5) < 0.25).all(1)], 0.5), "the wall is the same in both"
-    assert (full["share"] == 0).all(), "with full range nothing clips"
+    assert (rebuild([normal, short], False)["share"] == 0).all(), "with full range nothing clips"
+
+
+def test_tables_do_not_shine():
+    """What clipped: a table with a crumb at its edge, a window, and a round lamp, whose top faces up as well."""
+    x, y = (v.ravel() for v in np.meshgrid(np.arange(0, 0.4, 0.04), np.arange(0, 0.4, 0.04)))
+    table, window = np.stack([x, 0 * x + 0.75, y], 1), np.stack([0 * x + 3, x + 1, y], 1)
+    p = np.concatenate([table, [[0.45, 0.78, 0.2]], window, [[1.5, 2.0, 1.5], [1.5, 2.05, 1.5], [1.5, 1.95, 1.5]]])
+    n = np.concatenate([np.tile([0, 1.0, 0], (100, 1)), [[1.0, 0, 0]], np.tile([-1.0, 0, 0], (100, 1)), np.tile([0, 1.0, 0], (3, 1))])
+    flat = np.concatenate([np.ones(100, bool), [False], np.ones(100, bool), np.zeros(3, bool)])
+    label, share = lamps({"p": p, "n": n, "probe": flat, "share": np.ones(len(p))})
+    assert (label[:101] == -1).all() and (share[:101] == 0).all(), "the table and its crumb are no lamp"
+    assert sorted({*label[101:201]} | {*label[201:]}) == [0, 1] and (share[101:] == 1).all(), "the window and the lamp are"
 
 
 if __name__ == "__main__":
