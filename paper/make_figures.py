@@ -553,6 +553,12 @@ def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
             print(f"  {m:32s}" + "  ".join(f"{float(rows[(*s, m)]['spp']):.0f}".ljust(17) for s in scenes))
 
 
+def candidate_errors(base=None):
+    """scene: {number of candidates: error}, of resampled light samples with our compensation relative to ours"""
+    runs = {k: v for k, v in errors_in_parts("resampling_settings").items() if "_compensated" in k[0]}
+    return {s.split("/", 1)[1]: {n: compare(runs, (s,), f"comp_power_M{n}", base or OURS)[0] for n in (4, 16, 64)} for s in dict.fromkeys(k[0] for k in runs)}
+
+
 def bias_results():
     """Of bias_check.py: every capture, and the repetitions of those whose interval misses 1"""
     return ({f.stem: json.loads(f.read_text()) for f in sorted((RESULTS / folder).glob("*.json"))} for folder in (study("bias_mixture"), "bias_mixture_again"))
@@ -609,7 +615,7 @@ def study_numbers():
             span("ResampledComp" + name, ours, "comp_power_M16", some)
             span("ResampledEmitters" + name, ours, "emitters_M16", some)
         out |= {"ResampledComp" + n: two(ratio(s, "comp_power_M16", ours)) for n, s in (("Panels", panels), ("ClippedPanels", ldr[1]))}
-    out |= {"RayPlain" + n: two(ratio(s, "mis_power_ray", "mis_power")) for n, s in (("Lamps", ldr[0]), ("Window", ldr[2]), ("Glow", glow))}
+    out["RayPlainLamps"] = two(ratio(ldr[0], "mis_power_ray", "mis_power"))
     out["TreeGlow"] = two(ratio(glow, "mis_tree"))
     out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
     span("TreeComp", "comp_tree", "mis_tree")
@@ -668,11 +674,7 @@ def study_numbers():
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}
     rows, trained = trained_rows("trained_mixture")
-    # How much noisier one sample of BSDF sampling is with stochastic transparency, in percent
-    noisier = lambda rows, some: [100 * float(rows[(*s, "bsdf_sto")]["per_sample"]) - 100 for s in some]
     scenes = list(dict.fromkeys(k[:2] for k in trained))
-    v = noisier(rows, scenes)
-    out |= {"TrStochasticNoiseLow": f"{min(v):.0f}", "TrStochasticNoiseHigh": f"{max(v):.0f}"}
     bright, ordinary = [s for s in scenes if s[1] == "complete-hdr" and s[0] != "room_glow"], [s for s in scenes if s[1] != "complete-hdr"]
     per_ray = {s: v["per_ray"] for s, v in trained_lights().items()}
     for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", POWER, "comp_power", bright),
@@ -703,8 +705,6 @@ def study_numbers():
     scenes = list(dict.fromkeys(k[:2] for k in real))
     if scenes:
         bright, ordinary = [s for s in scenes if s[1] == "complete-hdr"], [s for s in scenes if s[1] != "complete-hdr"]
-        v = noisier(rows, bright)
-        out |= {"RealStochasticNoiseLow": f"{min(v):.0f}", "RealStochasticNoiseHigh": f"{max(v):.0f}"}
         gain = lambda a, b, where: [1 / compare(real, s, a, b)[0] for s in where]
         for name, v in (("RealGain", gain(ours, "bsdf", bright)), ("MixtureRealGain", gain(ours, POWER, bright)), ("MixtureRealArrival", gain(ours, ARRIVAL, bright)), ("RealPowerGain", gain(POWER, "bsdf", bright)), ("RealStandardGain", gain("mis_power", "bsdf", bright)),
                         ("RealEmittersGain", gain("emitters_ray", "bsdf", bright)), ("RealMap", [1 / x for x in gain("map_ray", ours, bright)] if (*bright[0], "map_ray") in real else [0])):
@@ -779,6 +779,19 @@ def study_numbers():
         change = {d: 100 * gmean(v) - 100 for d, v in beside.items()}
         out |= {"ReachCaptures": WORDS[len(power)], "ReachPower": times(gmean(power)), "ReachNear": f"{max(abs(change[0.25]), abs(change[0.5])):.0f}",
                 "ReachOne": f"{change[1.0]:.0f}", "ReachMore": f"{change[1.5]:.0f}", "ReachMoreWorst": times(max(beside[1.5]))}
+
+    # All three objects of one material
+    for (s, m), v in errors_in_parts("materials").items():
+        room, name = "Lamps" if s.startswith("room_lamps/") else "Hall", {"matte": "Matte", "metal_0.25": "Smooth", "metal_0.1": "Mirror"}
+        if m == ours and (kind := next((n for k, n in name.items() if s.endswith("_" + k)), None)):
+            out[f"Material{room}{kind}"] = times(1 / compare(errors_in_parts("materials"), (s,), ours, "bsdf")[0])
+
+    # Resampling with our compensation and 4, 16 or 64 candidates, relative to ours, in the captures that are finished
+    if tries := candidate_errors():
+        out["ResampledFourClippedPanels"] = two(tries[ldr[1]][4])
+        rest = [min(v.values()) for s, v in tries.items() if s in (*hdr, *ldr) and s not in (panels, ldr[1])]
+        out |= {"ResampledBestOtherLow": two(1 / max(rest)), "ResampledBestOtherHigh": two(1 / min(rest)),
+                "RealResampledBestNumber": times(min(min(v.values()) for s, v in tries.items() if "real_" in s)), "OverlapResampledMany": two(candidate_errors("bsdf")[thousand][64])}
 
     # How much the size of the mixture and the number of rays that look for the light matter, and what the distance adds to the cosine
     if settings := errors_in_parts("mixture_settings"):

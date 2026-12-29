@@ -2,7 +2,7 @@
 \paragraph*{Limitations.}
 The captures with a ground truth come from rendered views of synthetic rooms with exact poses. In the real rooms we can measure the noise of a method, but not whether an inserted
 object looks as it would in that room. One mixture serves all points of the objects. That suits objects that are small against the room;
-larger ones would need several, each for a part of them. Its Gaussians are weighed by distance and angle, but not by what stands between them and a point. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
+larger ones would need several, each for a part of them. Its Gaussians are weighed by distance and angle, but neither by the BSDF, which would help with smooth objects, nor by what stands between them and a point. Captured surfaces receive light as if they were diffuse. Compensation uses one global mean;
 a mean per region could adapt to captures that span bright and dark rooms. We take a light sample at every path vertex, also where it costs
 more than it gains, as in captures of real rooms from ordinary photographs. A test render of a few seconds would show that, and efficiency-aware MIS~\cite{Grittmann2022}, which chooses sample counts by estimated cost and variance, could decide it. Our renderer
 runs on a CPU, and the relative cost of probabilities, sorting and shadow rays differs on a GPU.

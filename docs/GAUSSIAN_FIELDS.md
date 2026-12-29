@@ -409,7 +409,8 @@ relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 co
 - The tree gains only with one weight per Gaussian and where small lamps are at different distances
   (0.75x in `lamps`, 0.87x in `panels`, HDR). With one weight per ray it never does (1.02-1.65x).
 - Resampling (one of 16 light samples is traced) helps standard MIS where the nearest of several small lamps matters most (0.36-0.41x in `lamps` and `panels`) and raises its error elsewhere (up to 2.17x).
-  Together with compensation it has 1.02x our error in `panels` and 0.94x in the clipped `panels`; in the others ours has 0.40-0.81x its error.
+  Together with compensation it has 1.02x our error in `panels` and 0.94x in the clipped `panels`; in the others ours has 0.40-0.81x its error. How many light samples are best depends on the capture
+  (`benchmarks/results/resampling_settings`): 16 of 4, 16 and 64 in `lamps` and `panels`, but 4 in the clipped `panels` (0.75x our error), and 64 in the lecture room below (5.8x) and with 1000 overlapping Gaussians (28x).
 - Lamps found by a perfect threshold are as good a choice where lamps or a window light the objects (ours has 0.66-1.66x their error), and have more than three times our error where a bright patch
   of ceiling does (`uplight`).
 - Maps of the light at the objects are about as good where the sources are large or clipped (1.30x our error in `glow`, 1.03x in `window`, 1.02x in `uplight`, 0.94-1.04x in the clipped captures), and far behind
@@ -501,6 +502,9 @@ relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired s
 - **With ordinary photos of real rooms there is nothing to gain.** Their lamps are clipped at white and light comes from everywhere. Light samples cost more than they save: ours has 1.05-1.12x the error of BSDF sampling, plain MIS
   1.06-1.23x. Use `--integrator bsdf` for such captures, or better: take HDR photos.
 - At 12 other places in the three rooms (HDR, `benchmarks/results/real_places`) ours has 3.3 to 33 times less error than BSDF sampling.
+- The smoother the objects, the less there is to gain, because BSDF rays find the lamps themselves. With all three objects of the same material (`benchmarks/results/materials`), ours has this many times less error than
+  BSDF sampling in `lamps` and in the lecture room: matte 345 and 88, plastic of roughness 0.35 248 and 42, metal of roughness 0.5 106 and 13, of 0.25 18 and 3.6, and of 0.1, nearly a mirror, 1.8 and 1.5. Down to 0.25 no other method
+  has less error. At 0.1 lamps by threshold have 0.63x our error in `lamps` and the same in the lecture room.
 - One mixture reaches some decimetres: fitted to the light 0.25 or 0.5 m beside the objects, it changes the error by at most 2% on average. At 1 m the error is 14% higher, at 1.5 m 25% (`benchmarks/results/reach`).
 
 The earlier runs `rooms_sampling`, `rooms_sampling_uplight`, `kappa` and `kappa_uplight` had one weight per

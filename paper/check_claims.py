@@ -91,8 +91,11 @@ claim("at equal time it pays off in Glow, Panels and Lamps, HDR, and costs more 
 v = versus("mis_power_M16", "mis_power")
 claim("resampling improves standard MIS in Lamps and Panels, HDR, and raises its error elsewhere", where(v, below)[:2] == HDR[:2] and bool(where(v, above)), show(v))
 v = versus(OURS, "comp_power_M16")
-claim("resampling with our compensation is as good as ours in Panels, slightly better in clipped Panels, and behind in the others",
+claim("resampling with our compensation is as good as ours in Panels, better in clipped Panels, and behind in the others",
       v[HDR[1]][1] <= 1 <= v[HDR[1]][2] and above(v[LDR[1]]) and v[LDR[1]][0] < 1.15 and all(below(v[s]) for s in ALL if s not in (HDR[1], LDR[1])), show(v))
+tries = m.candidate_errors()
+claim("so it is with the best of 4, 16 and 64 candidates, which are 4 in clipped Panels", min(tries[LDR[1]], key=tries[LDR[1]].get) == 4 and tries[LDR[1]][4] < 0.9 and 0.9 < min(tries[HDR[1]].values()) < 1.1
+      and all(min(v.values()) > 1 for s, v in tries.items() if s not in (HDR[1], LDR[1])), {s[:24]: {n: round(x, 2) for n, x in v.items()} for s, v in tries.items()})
 v = versus("map_ray", OURS, HDR[:2])
 claim("maps of the light: far behind ours with small sources (Lamps, Panels)", all(x[1] > 2 for x in v.values()), show(v))
 v = versus("maps_ray", "map_ray", HDR[:2])
@@ -126,7 +129,7 @@ claim("N = 1000: about a thousand lights on the ray of a light sample", 900 < me
 v = versus(POWER, scenes=steps, data=oseeds)
 claim("one weight per ray stays below BSDF sampling, but its error rises with N", len(where(v, below)) == 3 and np.all(np.diff([x[0] for x in v.values()]) > 0), show(v))
 v = versus("comp_power_M16", scenes=steps, data=oseeds)
-claim("resampling helps at N = 100, not at N = 1000", v[steps[1]][2] < 1 and v[steps[2]][2] >= 1, show(v))
+claim("resampling helps at N = 100, not at N = 1000, with 64 candidates hardly", v[steps[1]][2] < 1 and v[steps[2]][2] >= 1 and 0.9 < m.candidate_errors("bsdf")[steps[2]][64] < 1, show(v))
 all_steps = ["room_lamps/hdr", *steps]
 v = [float(o[s, OURS]["per_sample"]) for s in all_steps]
 claim("with the mixture the number of Gaussians does not matter for the noise: per sample the error changes by less than a quarter from discs to N = 1000", max(v) < 1.25 * min(v), np.round(v, 4))
@@ -220,12 +223,21 @@ print("--- other places, and how far a mixture reaches (Sec. 6.4)")
 places = m.errors_in_parts("real_places")
 spots = list(dict.fromkeys(k[0] for k in places))
 v = {s: {a: m.compare(places, (s,), OURS, a) for a in {k[1] for k in places} - {OURS}} for s in spots}
+mean_error = {a: 1 / np.exp(np.mean([np.log(w[a][0]) for w in v.values()])) for a in ("mis_power", "mis_power_M16", "emitters_ray", "map_ray")}
+claim("of the other approaches maps of the light come closest there", min(mean_error, key=mean_error.get) == "map_ray", {a: round(float(x), 2) for a, x in mean_error.items()})
 claim("twelve other places: no method has a lower error than ours at any", len(spots) == 12 and all(x[0] < 1 for w in v.values() for x in w.values()), {s: max((round(x[0], 2), a) for a, x in w.items()) for s, w in v.items()})
 reach = m.errors_in_parts("reach")
 claim("reach: five captures", len({k[0] for k in reach}) == 5, sorted({k[0] for k in reach}))
 mean = {k: np.mean(list(v.values())) for k, v in reach.items()}
 beside = {d: [e / mean[s, OURS] for (s, a), e in mean.items() if a.startswith(f"aim_{d:g}_")] for d in (0.25, 0.5, 1, 1.5)}
 gmeans = {d: round(float(np.exp(np.mean(np.log(v)))), 3) for d, v in beside.items()}
+made = m.errors_in_parts("materials")
+kinds = {(("Lamps" if s.startswith("room_lamps/") else "hall"), next(k for k in ("matte", "plastic_0.35", "metal_0.5", "metal_0.25", "metal_0.1") if s.endswith("_" + k))): s for s in {k[0] for k in made}}
+v = {k: {a: m.compare(made, (s,), a, OURS) for a in {k[1] for k in made} - {OURS}} for k, s in kinds.items()}
+claim("materials: ours beats BSDF sampling with all five, in both captures", len(v) == 10 and all(above(x["bsdf"]) for x in v.values()), {"/".join(k): round(x["bsdf"][0], 1) for k, x in sorted(v.items())})
+claim("materials: down to a roughness of 0.25 no other method has a lower error", all(y[2] >= 1 and y[0] > 0.95 for (_, k), x in v.items() if k != "metal_0.1" for y in x.values()), {"/".join(k): round(min(y[0] for y in x.values()), 2) for k, x in sorted(v.items())})
+claim("materials: at 0.1 thresholded emitters are as good in the lecture room and better in Lamps", v["hall", "metal_0.1"]["emitters_ray"][1] < 1 < v["hall", "metal_0.1"]["emitters_ray"][2] and below(v["Lamps", "metal_0.1"]["emitters_ray"]),
+      {k: np.round(v[k, "metal_0.1"]["emitters_ray"], 2).tolist() for k in ("Lamps", "hall")})
 claim("reach: up to half a metre the error changes by a few percent at most on average, then it rises", all(abs(gmeans[d] - 1) < 0.03 for d in (0.25, 0.5)) and 1.05 < gmeans[1] < gmeans[1.5], gmeans)
 power = [mean[s, POWER] / mean[s, OURS] for s in {k[0] for k in mean}]
 claim("reach: on average a mixture from 1.5 m away is still better than selection by power", gmeans[1.5] < np.exp(np.mean(np.log(power))), round(float(np.exp(np.mean(np.log(power)))), 2))

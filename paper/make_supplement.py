@@ -56,8 +56,8 @@ def setting(folder):
     return ", ".join(rf"{seeds} paired seeds and {time:g}\,s per render{where[max(real)]}" for (seeds, time), real in sorted(kinds.items(), key=lambda x: max(x[1])))
 
 
-def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=None, figure=None):
-    """All methods of a study, two captures side by side, below its figure if it has one."""
+def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=None, figure=None, groups=(lambda s: True,)):
+    """All methods of a study, two captures side by side, below its figure if it has one. No two captures of different groups side by side."""
     data = rows_of(folder)
     if not data:
         missing.append(folder)
@@ -67,9 +67,7 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=N
     lines.append(rf"\noindent {setup or setting(folder)}." + "\n")
     if figure and (m.FIG / f"{figure}.pdf").is_file():
         lines.append(rf"\begin{{center}}\includegraphics[width=0.62\textwidth]{{{figure}}}\end{{center}}")
-    scenes = sorted(data, key=order)
-    for i in range(0, len(scenes), 2):
-        two = scenes[i:i + 2]
+    for two in [scenes[i:i + 2] for g in groups for scenes in [sorted(filter(g, data), key=order)] for i in range(0, len(scenes), 2)]:
         lines.extend([r"\begin{center}\footnotesize", r"\begin{tabular}{@{}l" + "rrrr" * len(two) + "@{}}", r"\toprule",
                       " & " + " & ".join(rf"\multicolumn{{4}}{{c}}{{{name(s)}}}" for s in two) + r" \\",
                       " & " + " & ".join(rf"\multicolumn{{4}}{{c}}{{BSDF sampling: relMSE {digits(data[s]['bsdf']['relmse'], 4)}}}" for s in two) + r" \\",
@@ -180,7 +178,7 @@ def main():
     tables(r"Sensitivity to $\kappa$", "kappa_mixture", capture, by_room)
     tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
     tables("How the mixture is weighed at a point: evenly, by the cosine, or by cosine and distance (ours)", "mixture_weights", capture, by_room)
-    tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room)
+    tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room, groups=(lambda s: "_compensated" not in s, lambda s: "_compensated" in s))
     material = lambda s: next(k for k in MATERIALS if s.endswith(k))
     tables("Other materials: all three objects matte, of plastic, or of metal", "materials", lambda s: f"{capture(s)}, {MATERIALS[material(s)]}", lambda s: (by_room(s)[1], list(MATERIALS).index(material(s))))
     seconds = lambda s: float(re.search(r"-([\d.]+)s/", s)[1])
