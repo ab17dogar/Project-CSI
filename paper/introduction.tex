@@ -34,14 +34,14 @@ estimation does this for the voxels of smoke and fire~\cite{Simon2017}; for Gaus
 The third question is where light samples should go. The Gaussians of a trained lamp hide each other, so the power they emit says little about the light that
 gets out, and in captures of real rooms the piles are uneven. Where hundreds overlap, a lamp also shines evenly out to where points drawn from them hardly ever get. But
 once a light sample is only a direction, it need not be drawn from a light. We send $2^{16}$ rays from the objects before the rendering starts, fit a mixture of about $512$ Gaussians
-to the points that the light comes from, and draw directions from that. How many Gaussians a lamp consists of then no longer matters. Idealized captures hardly notice this step, but in captures of real rooms it divides the
+to the points that the light comes from, and draw directions from that. How many Gaussians a lamp consists of then no longer matters, and the mixture is small enough to weigh all of its Gaussians anew at every point, by distance and angle. Idealized captures hardly notice this step, but in captures of real rooms it divides the
 error by another \MixtureRealGainLow{} to \MixtureRealGainHigh{}.
 
 Our contributions are:
 \begin{itemize}\itemsep0pt
 \item light sampling for radiance fields in which every primitive emits: compensated selection,
   forward next event estimation, with one MIS weight per ray from a closed-form density, and directions drawn from a mixture that is fitted to the light which arrives at the
-  objects (Sec.~\ref{sec:method});
+  objects and weighed anew at every point (Sec.~\ref{sec:method});
 \item an equal-time study on nine captures of five rooms, HDR and clipped, that compares it with
   BSDF sampling, power selection, a light hierarchy, emitter thresholding, resampling, maps of the incident light and stochastic
   transparency, a test of what happens when Gaussians overlap, and the same comparison in twelve captures trained by 3DGS from rendered photos and

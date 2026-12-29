@@ -33,9 +33,9 @@ SELECT = {"mis_power": "power", "mis_power_M16": "power, resampled", "mis_tree":
           "comp_power": "compensated", "comp_power_M16": "compensated, resampled", "comp_tree": "compensated + tree"}
 UNITS = {"": "one weight per Gaussian", "_ray": "one weight per ray"}
 BASE = {"bsdf": "BSDF sampling", "bsdf_sto": "BSDF sampling, stochastic rays"}
-# Directions from a mixture fitted to the arriving light; and with the same compensation and one weight per ray, Gaussians chosen by the light that arrives from them, or that they emit
-OURS, ARRIVAL, POWER = "mixture", "comp_arrival_ray", "comp_power_ray"
-METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT if not (u and m.endswith("_M16"))] + [ARRIVAL, OURS]
+# Directions from a mixture fitted to the arriving light, weighed at every point or the same everywhere; and with the same compensation and one weight per ray, Gaussians chosen by the light that arrives from them, or that they emit
+OURS, EVEN, ARRIVAL, POWER = "mixture", "mixture_even", "comp_arrival_ray", "comp_power_ray"
+METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT if not (u and m.endswith("_M16"))] + [ARRIVAL, EVEN, OURS]
 MAPS = {"map_ray": "one map per object", "maps_ray": "eight maps per object"}  # light samples are directions from a map of the light there
 CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic bounce and shadow rays"}
 # The studies, and the ones from before there was a mixture, which stand in for a missing one.
@@ -62,11 +62,12 @@ OTHER_MACHINE = "rooms_rays" if finished("rooms_mixture") else "rooms_rays_intel
 
 def stand_in(rows):
     """Where a study does not have ours yet, the best before it."""
-    for old in (ARRIVAL, POWER):
+    for old in (EVEN, ARRIVAL, POWER):
         for key in [k for k in rows if k[-1].startswith(old)]:
             rows.setdefault((*key[:-1], key[-1].replace(old, OURS)), rows[key])
-    for key in [k for k in rows if k[-1] == POWER]:
-        rows.setdefault((*key[:-1], ARRIVAL), rows[key])
+    for old, new in ((POWER, ARRIVAL), (ARRIVAL, EVEN)):
+        for key in [k for k in rows if k[-1] == old]:
+            rows.setdefault((*key[:-1], new), rows[key])
     return rows
 
 
@@ -124,7 +125,7 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
         if "mis_power" + u in known:
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
             lines += [line(r"\quad " + label(SELECT[m]), m + u) for m in SELECT if m + u in known]
-            lines += [line(r"\quad " + label("compensated, by arriving light"), ARRIVAL), line(r"\quad directions from a mixture \emph{(ours)}", OURS)] if u and OURS in known else []
+            lines += [line(r"\quad " + label("compensated, by arriving light"), ARRIVAL), line(r"\quad directions from a mixture", EVEN), line(r"\quad the same, weighed at every point \emph{(ours)}", OURS)] if u and OURS in known else []
     lines += [line(r"\quad " + name, m) for m, name in more.items() if m in known]
     if any(m in known for m in MAPS):
         lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, directions from maps of the light at the objects}}}} \\")
@@ -164,7 +165,7 @@ def fig_sampling():
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
         ax.set_ylim(max(at.values()) + 0.6, -0.6 if shown[0] in BASE else -1.4)
-    axes[0].set_yticks(list(at.values()), [{OURS: "from a mixture (ours)", ARRIVAL: "comp., by arriving light"}.get(m) or BASE.get(m) or MAPS.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
+    axes[0].set_yticks(list(at.values()), [{OURS: "weighed at every point (ours)", EVEN: "directions from a mixture", ARRIVAL: "comp., by arriving light"}.get(m) or BASE.get(m) or MAPS.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
     for title, first in ((UNITS[""], "mis_power"), (UNITS["_ray"], "mis_power_ray"), ("maps of the light", "map_ray")):
         if first in at:
             axes[0].annotate("MIS, " + title, (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
@@ -386,7 +387,7 @@ def tex_tables():
              "lights on a ray & " + " & ".join(f"{met[c]['per_ray']:.0f}" for c in cases) + r" \\"]
     for key, title in (("ratio", "Equal time"), ("per_sample", "Equal samples")):
         lines.append(rf"\multicolumn{{{1 + len(cases)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
-        for m, label in (("comp_power", UNITS[""]), ("comp_power_M16", r"\quad resampled"), (POWER, UNITS["_ray"]), (ARRIVAL, r"\quad by arriving light"), (OURS, r"\quad from a mixture \emph{(ours)}"), ("map_ray", "one map of the light per object")):
+        for m, label in (("comp_power", UNITS[""]), ("comp_power_M16", r"\quad resampled"), (POWER, UNITS["_ray"]), (ARRIVAL, r"\quad by arriving light"), (EVEN, r"\quad from a mixture"), (OURS, r"\quad weighed at every point \emph{(ours)}"), ("map_ray", "one map of the light per object")):
             if (cases[-1], m) in o:
                 lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
     (TAB / "overlap.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
@@ -469,7 +470,7 @@ def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
     (TAB / f"{out}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
     print(f"{folder}, error at equal time [95% interval]:")
     pairs = [(m, "bsdf") for m in METHODS[1:]] + [("comp_power", "mis_power"), ("comp_tree", "mis_tree"), ("comp_power", "emitters"), ("comp_tree", "comp_power")]
-    pairs += [(POWER, x) for x in ("comp_power", "mis_power_ray", "comp_tree_ray")] + [(OURS, x) for x in ("bsdf_sto", POWER, "mis_power", "emitters_ray", "comp_tree_ray")]
+    pairs += [(POWER, x) for x in ("comp_power", "mis_power_ray", "comp_tree_ray")] + [(EVEN, ARRIVAL)] + [(OURS, x) for x in (EVEN, "bsdf_sto", POWER, "mis_power", "emitters_ray", "comp_tree_ray")]
     pairs += [(f"{OURS}_sto", x) for x in ("bsdf_sto", OURS)] + [(f"{OURS}_hybrid", OURS)]
     for a, b in pairs:
         if all((*s, m) in rows for s in scenes for m in (a, b)):
@@ -508,6 +509,8 @@ def study_numbers():
     span("Ray", POWER, "comp_power", eight)
     out["RayClippedLamps"] = two(ratio(ldr[0], POWER, "comp_power"))
     span("Arrival", ARRIVAL, POWER)
+    span("Even", EVEN, POWER)
+    span("Weigh", ours, EVEN)
     span("Mixture", ours, POWER)
     if (lamps, "mis_power_M16") in seeds:
         for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels))):
@@ -572,7 +575,7 @@ def study_numbers():
     bright, ordinary = [s for s in scenes if s[1] == "complete-hdr" and s[0] != "room_glow"], [s for s in scenes if s[1] != "complete-hdr"]
     per_ray = {s: v["per_ray"] for s, v in trained_lights().items()}
     for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", POWER, "comp_power", bright),
-                              ("RayOrdinary", POWER, "comp_power", ordinary), ("Comp", POWER, "mis_power_ray", scenes), ("Arrival", ARRIVAL, POWER, scenes), ("Mixture", ours, POWER, scenes), ("MixtureBright", ours, POWER, bright), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
+                              ("RayOrdinary", POWER, "comp_power", ordinary), ("Comp", POWER, "mis_power_ray", scenes), ("Arrival", ARRIVAL, POWER, scenes), ("Even", EVEN, POWER, scenes), ("Weigh", ours, EVEN, scenes), ("Mixture", ours, POWER, scenes), ("MixtureBright", ours, POWER, bright), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
                               ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("Tree", "mis_tree", "bsdf", scenes), ("TreeOurs", "comp_tree_ray", POWER, scenes),
                               ("StochasticBsdf", "bsdf_sto", "bsdf", scenes), ("Stochastic", ours + "_sto", ours, scenes), ("Both", ours + "_sto", "bsdf_sto", scenes)):
         v = [compare(trained, s, a, b)[0] for s in where]
@@ -599,7 +602,7 @@ def study_numbers():
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
         for name, a, b, some in (("RealOrdinary", ours, "bsdf", ordinary), ("MixtureRealOrdinary", ours, POWER, ordinary), ("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
-                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealMixture", ours, ARRIVAL, bright), ("RealResampled", ours, "mis_power_M16", bright), ("RealResampledGain", "mis_power_M16", "bsdf", bright), ("RealResampledEmitters", ours, "emitters_M16", bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
+                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealEven", EVEN, ARRIVAL, bright), ("RealWeigh", ours, EVEN, bright), ("RealResampled", ours, "mis_power_M16", bright), ("RealResampledGain", "mis_power_M16", "bsdf", bright), ("RealResampledEmitters", ours, "emitters_M16", bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
                                  ("RealStochastic", ours + "_sto", ours, bright)):
             v = [compare(real, s, a, b)[0] for s in some if (*s, a) in real and (*s, b) in real]
             if v:

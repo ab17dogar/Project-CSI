@@ -300,7 +300,8 @@ direction in which a group is widest as seen from the objects, until there are a
 neighbours add up to an even density. Three rounds of 8,000, 16,000 and 33,000 rays each aim with the mixture of the one before. `--field-mixture-out F` writes the mixture as a table.
 
 The mixture is a map of the light, as path guiding learns it, but in space: near lights keep their parallax, and the density of a direction is the same closed-form line integral as for the capture's
-own Gaussians, summed over about 30 of them however many Gaussians a lamp has. relMSE relative to BSDF sampling at equal time in the first tests (3 s and 10 s per render, 8 and 5 paired seeds):
+own Gaussians, summed over about 30 of them however many Gaussians a lamp has. relMSE relative to BSDF sampling at equal time in the first tests, before its Gaussians were weighed at every point (3 s and 10 s per render, 8 and 5
+paired seeds):
 
 | Capture | by arriving light | mixture of 256 | mixture of 512 | mixture of 1024 | one map per object |
 |---|---:|---:|---:|---:|---:|
@@ -309,6 +310,26 @@ own Gaussians, summed over about 30 of them however many Gaussians a lamp has. r
 | `lamps`, each of 100 overlapping Gaussians | 0.034 | 0.014 | 0.013 | 0.014 | 0.072 |
 | lecture room, trained from HDR photos | 0.137 | 0.089 | 0.090 | 0.080 | 0.235 |
 | classroom, trained from HDR photos | 0.056 | 0.047 | 0.047 | 0.049 | 0.105 |
+
+**Weighed at every point** (since 29 December 2026; `--field-mixture-weigh 0` turns it off). The mixture is so small that all of its Gaussians can be weighed anew at every point to be lit: the light of each, times the cosine at the
+receiver, over the squared distance, both softened by the size of the Gaussian (`weigh()` in `gaussian_field.cpp`). It takes 0.65 microseconds for 512 Gaussians. Light samples then go to near lights more often and hardly ever
+below the horizon of the surface, where half of them went before. That lowers the error per sample by up to 46%, and each sample costs more, because hardly any light sample is dropped before its ray is traced. The error at equal time, relative to that of
+512 Gaussians that count the same everywhere (3 s and 10 s per render, 5 and 4 paired seeds, 95% intervals):
+
+| Capture | 128, weighed | 256, weighed | 512, weighed |
+|---|---:|---:|---:|
+| `lamps`, fused | 0.66 [0.63, 0.68] | 0.73 [0.69, 0.76] | 0.77 [0.73, 0.81] |
+| `panels`, fused | 0.79 [0.73, 0.85] | 0.74 [0.69, 0.79] | 0.70 [0.65, 0.76] |
+| `window`, fused | 1.05 [1.03, 1.07] | 1.11 [1.06, 1.16] | 1.11 [1.04, 1.19] |
+| `uplight`, fused | 0.94 [0.90, 0.98] | 0.96 [0.91, 1.01] | 1.01 [0.98, 1.04] |
+| `glow`, fused | 0.56 [0.49, 0.61] | 0.56 [0.50, 0.62] | 0.62 [0.54, 0.69] |
+| `lamps`, fused, clipped | 0.72 [0.69, 0.76] | 0.77 [0.74, 0.80] | 0.83 [0.77, 0.89] |
+| `panels`, fused, clipped | 0.85 [0.82, 0.88] | 0.95 [0.91, 0.99] | 1.05 [0.98, 1.10] |
+| lecture room, trained from HDR photos | 0.92 [0.84, 0.99] | 0.75 [0.72, 0.80] | 0.65 [0.62, 0.71] |
+| classroom, trained from HDR photos | 1.01 [0.95, 1.08] | 0.85 [0.81, 0.90] | 0.81 [0.75, 0.86] |
+| conference room, trained from HDR photos | 0.99 [0.98, 1.01] | 0.85 [0.81, 0.88] | 0.82 [0.78, 0.85] |
+
+Real rooms want more Gaussians than idealized ones with one or two simple lamps. 512 stays the default.
 
 **Resampled light samples** (`--field-candidates M`, for comparison). Resampled importance sampling (Talbot et al. 2005), which ReSTIR builds on: of M light samples one is traced, picked by what
 it would bring if nothing but the light it samples stood in the way, times its MIS weight (not with `mixture` or `map`). All M count in the MIS weights, on BSDF rays too. With one weight per Gaussian a candidate is cheap, as its density has a closed
@@ -544,12 +565,12 @@ radiance. See [CAPTURES.md](CAPTURES.md).
 |---|---|
 | `field_stochastic_hits_follow_compositing_weights` | stochastic transparency stops at Gaussian i with probability T_i alpha_i; exclusion |
 | `field_estimators_are_unbiased` | 32 combinations of evaluation, selection, tree build, compensation, threshold, unit of the MIS weights and resampling, under each strategy, against quadrature |
-| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light, by the tree, and directions from the mixture and from a map, with and without compensation |
+| `field_direction_pdf_is_the_density_of_light_samples` | one weight per ray: directions of light samples follow the summed density (chi-square over the sphere), which integrates to the share of valid samples; selection by power, by arriving light, by the tree, and directions from the mixture (weighed at every point or not) and from a map, with and without compensation |
 | `field_ray_weights_survive_overlapping_lamps` | a lamp of 400 overlapping Gaussians cut by a plate, 200 more hidden: both units agree with BSDF sampling, and one weight per ray has less than half the noise |
 | `field_arrival_counts_the_light_that_gets_out` | a lamp of 300 Gaussians on top of each other, one of 3 and a hidden one: selected in proportion to what arrives from them by quadrature; probabilities, the mean radiance, repeatability, and the same light as BSDF sampling with less noise than by power, and no more than with a map of the light at that very point; directions from a mixture have less noise still |
 | `field_arrival_looks_from_every_object` | two objects on either side of a dark wall with a lamp each: both lamps get half of the light samples |
 | `field_ray_weights_count_lights_behind_a_surface` | a glowing cloud cut by a plate: Gaussians behind the surface that a BSDF ray ends on count in its weight; the same with directions from maps and with resampling, which lowers the noise of light sampling |
-| `field_mixture_of_any_size_is_unbiased` | two lamps of 150 overlapping Gaussians each and a wall, in a field that is placed, scaled and turned: with a mixture of 1, 10 or 500 Gaussians the density integrates to 1, comes out the same when fitted again, and all strategies and evaluations agree with BSDF sampling; aim points lie all over the surface of an object; the table that `--field-mixture-out` writes has the same density |
+| `field_mixture_of_any_size_is_unbiased` | two lamps of 150 overlapping Gaussians each and a wall, in a field that is placed, scaled and turned: with a mixture of 1, 10 or 500 Gaussians the density integrates to 1, comes out the same when fitted again, and all strategies and evaluations agree with BSDF sampling; aim points lie all over the surface of an object; the table that `--field-mixture-out` writes has the same density. Weighed at every point, more light samples go to the lamp above it and to the one that the surface faces, and none to those behind it |
 | `field_light_coverage_selects_bright_gaussians` | probabilities sum to 1 over covered Gaussians, are 0 elsewhere, and follow L - K Lbar |
 | `field_baseline_lighting_models` | each baseline equals the field where its assumption holds, and differs where it does not |
 | `field_receivers_measure_irradiance` | closed-form irradiance of a captured floor, and its shadow |

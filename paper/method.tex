@@ -117,14 +117,24 @@ Rays that start all over the surfaces of the objects look for this light. In dir
 in luminance, and we note the point $y$ where it meets one of these Gaussians, picked by its share of the sum. Here $\bar L$ is the mean radiance over all directions at the objects, exactly the constant that MIS compensation subtracts
 from an environment map~\cite{Karlik2019}. Weighted with $\tilde\Lambda$ over the density of the ray, the points show where the light comes from. We split them into two halves with the same light, along the direction in which they are widest as seen from the objects, and
 go on with each half until there are about $512$ groups. Each group becomes one Gaussian with the mean $m_k$ of its points and twice their covariance (and a blur of half a percent of the distance), $S_k$, so that neighbors
-add up to an even density. Its share $P_k$ of the light is its probability, and
+add up to an even density. We write $q_k$ for its share of the light.
+
+How much of that light reaches a point $x$ depends on the distance and on the angle at which it arrives. A light hierarchy bounds both for whole groups of lights, and in a capture this costs more than it brings (Sec.~\ref{sec:sampling}).
+Our mixture is so small that every one of its Gaussians can be weighed anew at every point. Let $n$ be the normal at $x$, $d_k = m_k - x$, and $s_k^2 = \operatorname{tr}(S_k)/2$, which for a flat Gaussian is its variance in the plane.
+The probability of Gaussian $k$ at $x$ is
 \begin{equation}
-  p_L(\omega) = \sum_{k} P_k\,p_k(\omega)
+  P_k(x) \;\propto\; I_k\,\frac{\max(0,\; n\cdot d_k + s_k)}{\bigl(\lVert d_k\rVert^2 + 2 s_k^2\bigr)^{3/2}} ,
+  \label{eq:weigh}
+\end{equation}
+the cosine over the squared distance, both softened by the size of the Gaussian. The share $q_k$ was measured at the objects. To get the intensity $I_k$ of the source, we divide it by the mean of
+$1/(\lVert m_k - z\rVert^2 + 2 s_k^2)$ over the points $z$ that the rays started from. A direction then has the density
+\begin{equation}
+  p_L(\omega) = \sum_{k} P_k(x)\,p_k(\omega) .
   \label{eq:mixture}
 \end{equation}
-has the same closed form as before, but only a few dozen terms, however many Gaussians a lamp consists of.
+It has the same closed form as before, but only a few dozen terms, however many Gaussians a lamp consists of. To weigh all $512$ Gaussians takes less than a microsecond per path vertex.
 
-In effect we build the sampling table of an environment map, but in the space of the room. The map would move all light to infinity; the mixture stays where the lights are, so near lights keep their parallax and one mixture
+In effect we build the sampling table of an environment map, but in the space of the room. The map would move all light to infinity. The mixture stays where the lights are, so near lights keep their parallax, and one mixture
 serves every point of the objects. Path guiding draws directions from mixtures as well~\cite{Vorba2014,Ruppert2020,Dodik2022}. It learns them for many regions of a scene while it renders. Ours is fitted once and in advance, to points
 in space.
 
@@ -134,19 +144,20 @@ in space.
 \multicolumn{2}{@{}l}{\emph{Before rendering, once for each placement of the objects}} \\
 1 & look for light with rays from the objects: one point $y$ for each ray, with its light $\tilde\Lambda$ (Eq.~\ref{eq:arrival}) over the ray's density \\
 2 & split the points into about $512$ groups with the same light \\
-3 & fit a Gaussian $\mathcal N(m_k, S_k)$ to each group; $P_k$ is its share of the light \\[3pt]
+3 & fit a Gaussian $\mathcal N(m_k, S_k)$ to each group, and get its intensity $I_k$ from its share of the light \\[3pt]
 \multicolumn{2}{@{}l}{\emph{At each vertex $x$ of a path with throughput $\beta$; $f$ is the BSDF times the cosine}} \\
-4 & \textbf{Light sample.} Draw $k$ with probability $P_k$ and $y \sim \mathcal N(m_k,S_k)$; let $\omega$ point from $x$ to $y$ \\
-5 & $\Lambda \gets \sum_{j\in\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light of the capture up to the next surface on the ray \\
-6 & $p_L \gets \sum_k P_k\,p_k(\omega)$ (Eq.~\ref{eq:mixture}) \\
-7 & add $\beta\,f(\omega)\,\Lambda\,p_L \,/\, (p_L^2 + p_b(\omega)^2)$ to the pixel \\
-8 & \textbf{BSDF sample.} Draw $\omega$ with density $p_b$; $\beta \gets \beta f(\omega) / p_b(\omega)$; trace the ray to the next surface \\
-9 & add $\beta \sum_{j\notin\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light left to BSDF sampling, to the pixel \\
-10 & if the ray has met a light: $\Lambda$ and $p_L$ as above, and add $\beta\,\Lambda\,p_b^2 \,/\, (p_L^2 + p_b^2)$ \\
-11 & $\beta \gets \beta\,T$; go on with the vertex at that surface \\
+4 & weigh the groups at $x$: the probability $P_k$ of each (Eq.~\ref{eq:weigh}) \\
+5 & \textbf{Light sample.} Draw $k$ with probability $P_k$ and $y \sim \mathcal N(m_k,S_k)$; let $\omega$ point from $x$ to $y$ \\
+6 & $\Lambda \gets \sum_{j\in\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light of the capture up to the next surface on the ray \\
+7 & $p_L \gets \sum_k P_k\,p_k(\omega)$ (Eq.~\ref{eq:mixture}) \\
+8 & add $\beta\,f(\omega)\,\Lambda\,p_L \,/\, (p_L^2 + p_b(\omega)^2)$ to the pixel \\
+9 & \textbf{BSDF sample.} Draw $\omega$ with density $p_b$; $\beta \gets \beta f(\omega) / p_b(\omega)$; trace the ray to the next surface \\
+10 & add $\beta \sum_{j\notin\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light left to BSDF sampling, to the pixel \\
+11 & if the ray has met a light: $\Lambda$ and $p_L$ as above, and add $\beta\,\Lambda\,p_b^2 \,/\, (p_L^2 + p_b^2)$ \\
+12 & $\beta \gets \beta\,T$; go on with the vertex at that surface \\
 \bottomrule
 \end{tabular}
-\caption{The whole method. Lines 1 to 3 find out where the light comes from. Lines 6, 7 and 10 give all lights on a ray one weight.}
+\caption{The whole method. Lines 1 to 3 find out where the light comes from. Lines 7, 8 and 11 give all lights on a ray one weight.}
 \label{fig:algorithm}
 \end{figure}
 Figure~\ref{fig:algorithm} sums the method up. We look for the light with $2^{16}$ rays. Half of them are light samples and half go in any direction, weighted by the density of
