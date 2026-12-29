@@ -553,6 +553,16 @@ def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
             print(f"  {m:32s}" + "  ".join(f"{float(rows[(*s, m)]['spp']):.0f}".ljust(17) for s in scenes))
 
 
+def bias_results():
+    """Of bias_check.py: every capture, and the repetitions of those whose interval misses 1"""
+    return ({f.stem: json.loads(f.read_text()) for f in sorted((RESULTS / folder).glob("*.json"))} for folder in (study("bias_mixture"), "bias_mixture_again"))
+
+
+def point_results():
+    """Of point_check.py: the light at single places, for each capture"""
+    return {f.stem: json.loads(f.read_text())["places"] for f in sorted((RESULTS / "bias_points").glob("*.json"))}
+
+
 def study_numbers():
     """The numbers of Sec. 6.1 to 6.4, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
     old = "ours is still the version before, whose mixture is weighed once for all points. The final one is yet to be measured."
@@ -642,11 +652,18 @@ def study_numbers():
     out["DensityBelow"] = f"{100 * density['singles_below_bsdf_at_center']:.0f}"
     out["DensityRatio"] = f"{round(density['all_over_bsdf_at_center'], -2):.0f}"
 
-    bias = [json.loads(f.read_text()) for f in (RESULTS / study("bias_mixture")).glob("*.json")]
-    out |= {"BiasCaptures": WORDS[len(bias)],
-            "BiasLow": f"{min(b['light'] for b in bias):.3f}", "BiasHigh": f"{max(b['light'] for b in bias):.3f}"}
-    narrow = min(bias, key=lambda b: b["hi"] - b["lo"])
-    out |= {"BiasNarrowLow": f"{narrow['lo']:.4f}", "BiasNarrowHigh": f"{narrow['hi']:.4f}"}
+    # The two checks for bias: against BSDF sampling, where a capture whose interval misses 1 is repeated, and against pictures at single points
+    bias, again = bias_results()
+    out |= {"BiasCaptures": WORDS[len(bias)], "BiasLow": f"{min(b['light'] for b in bias.values()):.3f}", "BiasHigh": f"{max(b['light'] for b in bias.values()):.3f}"}
+    interval = lambda b: f"${b['lo']:.4f}$--${b['hi']:.4f}$"
+    missed = {k: b for k, b in bias.items() if not b["lo"] <= 1 <= b["hi"]}
+    out["BiasIntervals"] = r"each $95\%$ interval contains $1$, and the narrowest is " + interval(min(bias.values(), key=lambda b: b["hi"] - b["lo"])) if not missed else (
+        rf"{WORDS[len(bias) - len(missed)]} of the $95\%$ intervals contain $1$, the other{'s are' if len(missed) > 1 else ' is'} " + " and ".join(map(interval, missed.values())) +
+        (rf", and {'their' if len(missed) > 1 else 'its'} repetition with new random numbers and twice the time gives " + " and ".join(interval(again[k]) for k in missed) if all(k in again for k in missed) else ""))
+    if points := point_results():
+        off = [abs(p["ours"] / p["pictures"] - 1) for v in points.values() for p in v]
+        noise = [np.hypot(p["ours_error"], p["pictures_error"]) / p["pictures"] for v in points.values() for p in v]
+        out |= {"PointsCaptures": WORDS[len(points)], "PointsPlaces": len(off), "PointsWorst": f"{100 * max(off):.2f}", "PointsNoise": f"{100 * max(noise):.2f}"}
 
     # Trained captures. bright: HDR photos of rooms that lamps, panels or a window light.
     out |= {"FusedGaussian" + n: number(compare(seed_errors(), (s,), "comp_power", "bsdf")[0]) for n, s in (("Lamps", lamps), ("Panels", panels))}

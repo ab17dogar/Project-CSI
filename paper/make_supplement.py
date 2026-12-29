@@ -114,13 +114,23 @@ def options():
 
 
 def bias():
-    found = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_mixture")).glob("*.json"))}
+    found, again = m.bias_results()
     if not found:
         return missing.append("bias_mixture")
+    name = lambda k: capture(k.replace("_hdr", "/hdr").replace("_ldr", "/ldr"))
     lines.extend([r"\section{Check for bias}", r"\noindent The light on the objects with BSDF sampling, which shares none of our light sampling, divided by that with our method, in long renders "
                   rf"({next(iter(found.values()))['seconds']:g}\,s with BSDF sampling, and with ours less where its noise matters less).", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}lrrr@{}}", r"\toprule",
                   r"Capture & time with ours & ratio & 95\% interval \\", r"\midrule"])
-    lines.extend(rf"{capture(k.replace('_hdr', '/hdr').replace('_ldr', '/ldr'))} & {v.get('seconds_ours', v['seconds']):g}\,s & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k, v in found.items())
+    lines.extend(rf"{name(k)}{x} & {v.get('seconds_ours', v['seconds']):g}\,s & {v['light']:.4f} & {v['lo']:.4f}--{v['hi']:.4f} \\" for k in found for x, v in [("", found[k])] + ([(", repeated, twice the time", again[k])] if k in again else []))
+    lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
+    if not (points := m.point_results()):
+        return missing.append("bias_points")
+    places, balls = [p["place"].split(", (")[0] for p in next(iter(points.values()))], {"plastic": "left ball", "metal": "right ball"}
+    places = [f"{balls[p]} {places[:k].count(p) + 1}" if p in balls else p for k, p in enumerate(places)]
+    lines.extend([r"\noindent At single points: a white square of 1\,cm in place of the objects, facing up, to the front, or to a side. Its light with our method divided by the sum over pictures of the capture that are taken from there in all directions, "
+                  r"with close-ups of the brightest spots. In brackets the standard error, in units of the last digit.", r"\begin{center}\footnotesize", r"\setlength{\tabcolsep}{4pt}", r"\begin{tabular}{@{}l" + "r" * len(places) + "@{}}", r"\toprule",
+                  "Capture & " + " & ".join(places) + r" \\", r"\midrule"])
+    lines.extend(name(k) + " & " + " & ".join(f"{p['ours'] / p['pictures']:.4f} ({1e4 * (p['ours_error'] ** 2 + p['pictures_error'] ** 2) ** 0.5 / p['pictures']:.0f})" for p in v) + r" \\" for k, v in points.items())
     lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
 
 

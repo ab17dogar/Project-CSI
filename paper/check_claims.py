@@ -138,8 +138,13 @@ v = versus("map_ray", OURS, scenes=steps, data=oseeds)
 claim("a map of the light is far behind", all(x[1] > 2 for x in v.values()), show(v))
 
 print("--- no bias (Sec. 6, protocol)")
-bias = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_mixture")).glob("*.json"))}
-claim("BSDF sampling and ours converge to the same light on the objects", all(b["lo"] <= 1 <= b["hi"] for b in bias.values()), {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in bias.items()})
+bias, again = m.bias_results()
+show = lambda v: {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in v.items()}
+claim("six captures; every 95% interval contains 1, or that of its repetition with new random numbers does", len(bias) == 6 and all(b["lo"] <= 1 <= b["hi"] or s in again and again[s]["lo"] <= 1 <= again[s]["hi"] for s, b in bias.items()), (show(bias), "repeated:", show(again)))
+points = [(s, p["place"], p["ours"] / p["pictures"] - 1, float(np.hypot(p["ours_error"], p["pictures_error"])) / p["pictures"]) for s, v in m.point_results().items() for p in v]
+z = [d / e for *_, d, e in points]
+claim("single points: our light is that of the pictures, within the noise of ours", points and max(map(abs, z)) < 4 and abs(sum(z)) / len(z) ** 0.5 < 2.5,
+      {"points": len(points), "largest difference in percent": round(100 * max(abs(d) for *_, d, _ in points), 3), "in standard errors": round(max(map(abs, z)), 1), "of all together": round(sum(z) / len(z) ** 0.5, 2)} if points else "missing")
 
 print("--- trained captures (Fig. 3, Sec. 6.3)")
 table, trained = m.trained_rows("trained_mixture")

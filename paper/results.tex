@@ -21,8 +21,8 @@ relative to BSDF sampling, differed by at most \RepeatedMax\%.
 The time is that of the rendering alone. Measuring what arrives at the objects (Sec.~\ref{sec:arrival}) is a preparation, like building a light hierarchy. Were it part of the time, our error would be up to \AimCostStudy\% higher in
 these captures and up to \AimCostReal\% in those of real rooms.
 The references are rendered with our
-method. BSDF sampling, which shares none of its light sampling, converges to the same light on the objects: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$,
-each 95\% interval contains $1$, and the narrowest is $\BiasNarrowLow$--$\BiasNarrowHigh$.
+method, so we check it in two ways. At \PointsPlaces{} points on the objects in \PointsCaptures{} captures, its light differs by at most \PointsWorst\% from the sum over pictures of the capture taken from there in all directions, which need no light samples.
+And on whole objects it converges to the same light as BSDF sampling, which shares none of our light sampling: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$; \BiasIntervals.
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
