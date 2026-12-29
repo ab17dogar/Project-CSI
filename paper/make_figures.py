@@ -290,7 +290,7 @@ def fig_noise():
     """One render per method after the same time (noise_images.py), in the trained capture of a room if there is one."""
     folders = [next(d for c in ("complete-hdr", "hdr") for d in [RESULTS / "noise_images" / f"{room}_{c}"] if (d / "errors.json").is_file())
                for room in ("room_lamps", "room_window", "room_uplight")]
-    cols = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "mis_power_M16": "Power, resampled", "emitters_ray": "Emitters by threshold", "map_ray": "Maps of the light",
+    cols = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "mis_power_M16": "Power, resampled", "emitters_ray": "Emitter threshold", "map_ray": "Maps of the light",
             OURS: "Ours", "reference": "Reference"}
     shape = plt.imread(folders[0] / "reference.png").shape
     height = 7.1 / len(cols) * shape[0] / shape[1]
@@ -386,7 +386,7 @@ def fig_places():
     ax.grid(axis="x", color=GRID, lw=0.5)
     ax.set_xlabel("relMSE relative to BSDF sampling (log scale)", fontsize=7)
     handles = [plt.Line2D([], [], color=c, marker=k, ls="", ms=4, mec="white", mew=0.4, label=REAL[r]) for r, (c, k) in look.items() if any(s.startswith(r + "/") for s in spots)]
-    fig.legend(handles=handles, loc="upper center", ncols=len(handles), frameon=False, fontsize=6.8, handletextpad=0.2, columnspacing=1.4, borderpad=0, bbox_to_anchor=(0.62, 1.0))
+    fig.legend(handles=handles, loc="upper center", ncols=len(handles), frameon=False, fontsize=6.8, handletextpad=0.2, columnspacing=1.4, borderpad=0, bbox_to_anchor=(0.5, 1.0))
     fig.tight_layout(pad=0.3, rect=(0, 0, 1, 0.93))
     fig.savefig(FIG / "places.pdf", metadata={"CreationDate": None})
 
