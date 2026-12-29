@@ -56,8 +56,8 @@ def setting(folder):
     return ", ".join(rf"{seeds} paired seeds and {time:g}\,s per render{where[max(real)]}" for (seeds, time), real in sorted(kinds.items(), key=lambda x: max(x[1])))
 
 
-def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=None):
-    """All methods of a study, two captures side by side."""
+def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=None, figure=None):
+    """All methods of a study, two captures side by side, below its figure if it has one."""
     data = rows_of(folder)
     if not data:
         missing.append(folder)
@@ -65,6 +65,8 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=N
     lines.append(r"\Needspace{9cm}")  # no title alone at the end of a page
     lines.append(rf"\section{{{title}}}" + "\n")
     lines.append(rf"\noindent {setup or setting(folder)}." + "\n")
+    if figure and (m.FIG / f"{figure}.pdf").is_file():
+        lines.append(rf"\begin{{center}}\includegraphics[width=0.62\textwidth]{{{figure}}}\end{{center}}")
     scenes = sorted(data, key=order)
     for i in range(0, len(scenes), 2):
         two = scenes[i:i + 2]
@@ -165,7 +167,7 @@ def main():
     material = lambda s: next(k for k in MATERIALS if s.endswith(k))
     tables("Other materials: all three objects matte, of plastic, or of metal", "materials", lambda s: f"{capture(s)}, {MATERIALS[material(s)]}", lambda s: (by_room(s)[1], list(MATERIALS).index(material(s))))
     seconds = lambda s: float(re.search(r"-([\d.]+)s/", s)[1])
-    tables("Shorter and longer renders", "convergence", lambda s: rf"{capture(s)}, {seconds(s):g}\,s", lambda s: (by_room(s)[1], seconds(s)), setup="6 paired seeds")
+    tables("Shorter and longer renders", "convergence", lambda s: rf"{capture(s)}, {seconds(s):g}\,s", lambda s: (by_room(s)[1], seconds(s)), setup="6 paired seeds", figure="convergence")
     reach()
     bias()
     options()
