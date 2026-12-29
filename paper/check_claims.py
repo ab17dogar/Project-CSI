@@ -45,7 +45,7 @@ for folder, n in (("rooms_mixture", 1), ("trained_mixture", 4), ("real_mixture",
     lacking = {f.parent.name: sorted(set(MAIN) - {r["method"] for r in m.table(f.parent.relative_to(m.RESULTS))}) for f in files}
     claim(f"{folder}: every method in every capture", len(files) == n and not any(lacking.values()), {k: v for k, v in lacking.items() if v} or f"{len(files)} of {n} parts")
 
-print("--- what to light-sample (abstract, conclusion, Sec. 5.1)")
+print("--- what to light-sample (abstract, conclusion, Sec. 6.1)")
 eight = [s for s in ALL if s != clipped_lamps]
 v = versus(OURS)
 claim("ours beats BSDF sampling in all nine captures, but clearly only in eight: hardly in clipped Lamps", len(where(v, below)) == 9 and all(v[s][0] < 0.75 for s in eight) and 0.95 < v[clipped_lamps][0], show(v))
@@ -106,7 +106,7 @@ change = {room[5:]: [round(k[room, f"kappa_{n}_mixture"] / k[room, OURS], 2) for
 claim("kappa from 1 to 4 changes the error by at most a quarter, for the better in Lamps, and 8 raises it by a third in Uplighter",
       all(0.75 <= x <= 1.25 for c in change.values() for x in c[:2]) and max(change["lamps"][:2]) < 0.9 and 1.28 < change["uplight"][2] < 1.39, change)
 
-print("--- overlapping Gaussians (Fig. 2, Sec. 5.2)")
+print("--- overlapping Gaussians (Fig. 2, Sec. 6.2)")
 density = json.loads((m.RESULTS / "ray_densities" / "summary.json").read_text())
 claim("lamp of 1000: nearly every single density is below that of BSDF sampling, all together are about 600 times above",
       density["gaussians"] == 1000 and density["singles_below_bsdf_at_center"] > 0.95 and 550 < density["all_over_bsdf_at_center"] < 650, density)
@@ -131,11 +131,11 @@ claim("a map does not depend on N either", max(v) < 1.35 * min(v), np.round(v, 3
 v = versus("map_ray", OURS, scenes=steps, data=oseeds)
 claim("a map of the light is far behind", all(x[1] > 2 for x in v.values()), show(v))
 
-print("--- no bias (Sec. 5, protocol)")
+print("--- no bias (Sec. 6, protocol)")
 bias = {f.stem: json.loads(f.read_text()) for f in sorted((m.RESULTS / m.study("bias_mixture")).glob("*.json"))}
 claim("BSDF sampling and ours converge to the same light on the objects", all(b["lo"] <= 1 <= b["hi"] for b in bias.values()), {s: [round(b[k], 4) for k in ("light", "lo", "hi")] for s, b in bias.items()})
 
-print("--- trained captures (Fig. 3, Sec. 5.3)")
+print("--- trained captures (Fig. 3, Sec. 6.3)")
 table, trained = m.trained_rows("trained_mixture")
 twelve = list(dict.fromkeys(x[:2] for x in trained))
 hdr, ordinary = [s for s in twelve if s[1] == "complete-hdr"], [s for s in twelve if s[1] != "complete-hdr"]
@@ -168,7 +168,7 @@ best = {s: min(float(r["ratio"]) for k, r in table.items() if k[:2] == s) for s 
 claim("ours with it is the best in all twelve, or its interval reaches the best", all(float(table[(*s, OURS + "_sto")]["lo"]) <= best[s] for s in twelve), {"/".join(s)[5:]: (table[(*s, OURS + "_sto")]["ratio"][:5], round(b, 3)) for s, b in best.items()})
 rendered = table
 
-print("--- real rooms (Sec. 5.4)")
+print("--- real rooms (Sec. 6.4)")
 table, real = m.trained_rows("real_mixture")
 nine = list(dict.fromkeys(x[:2] for x in real))
 rooms, clipped = [s for s in nine if s[1] == "complete-hdr"], [s for s in nine if s[1] != "complete-hdr"]
@@ -203,7 +203,7 @@ seconds, aim = m.setup("real_mixture")["time"], {s: x["aim_seconds"] for s, x in
 v = {s: float(table[(*s, OURS)]["ratio"]) * seconds / (seconds - aim[s]) / min(float(r["ratio"]) for k, r in table.items() if k[:2] == s and not k[2].startswith(OURS)) for s in rooms}
 claim("measuring the arriving light, if it were part of the time, would leave ours ahead of all others in all three", all(x < 1 for x in v.values()), {s[0]: round(x, 2) for s, x in v.items()})
 
-print("--- other places, and how far a mixture reaches (Sec. 5.4)")
+print("--- other places, and how far a mixture reaches (Sec. 6.4)")
 places = m.errors_in_parts("real_places")
 spots = list(dict.fromkeys(k[0] for k in places))
 v = {s: {a: m.compare(places, (s,), OURS, a) for a in {k[1] for k in places} - {OURS}} for s in spots}
@@ -211,7 +211,7 @@ claim("twelve other places: no method has a lower error than ours at any", len(s
 reach = m.errors_in_parts("reach")
 claim("reach: five captures", len({k[0] for k in reach}) == 5, sorted({k[0] for k in reach}))
 
-print("--- the captures (Sec. 1 and 3)")
+print("--- the captures (Sec. 1 and 4)")
 scenes = [m.ROOT / "captures" / f"{s}.xml" for s in HDR]
 if all(s.is_file() for s in scenes):
     shares = []

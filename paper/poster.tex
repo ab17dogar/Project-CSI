@@ -82,7 +82,8 @@ We insert three objects into idealized captures of five path-traced rooms, into 
 HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}, Fig.~\ref{fig:teaser}).
 
 \emph{Real rooms.} Our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
-Standard light sampling gains little, and a light tree is worse than sampling no lights at all.
+Standard light sampling gains little, and a light tree is worse than sampling no lights at all. With the objects at \PlacesCount{} other places in these rooms, our error is \PlacesGainLow{} to \PlacesGainHigh{} times lower,
+and no other method has a lower one at any of them.
 
 \emph{Marked lamps.} A perfect lamp mask can compete in the idealized captures, but not where training has piled Gaussians up.
 

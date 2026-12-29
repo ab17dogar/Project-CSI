@@ -545,7 +545,7 @@ def trained_table(folder="trained_mixture", names=ROOMS, out="trained"):
 
 
 def study_numbers():
-    """The numbers of Sec. 5.1 to 5.3, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
+    """The numbers of Sec. 6.1 to 6.4, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
     two, times = lambda v: f"{v:.2f}", lambda v: f"{v:.0f}" if v >= 9.95 else f"{v:.1f}"
     gmean = lambda v: float(np.exp(np.mean(np.log(v))))
     hdr, ldr = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in list(ROOMS)[:4]]

@@ -49,29 +49,3 @@ Our contributions are:
   model, missing shadows) with every method implemented in one renderer and compared
   with path-traced ground truth.
 \end{itemize}
-
-\paragraph*{Related work.}
-\emph{Sampling many lights.} Light hierarchies~\cite{ContyEstevez2018} cluster explicit
-emitters; spherical-Gaussian lighting tightens their importance for glossy
-receivers~\cite{Tokuyoshi2024}. Next event estimation toward emissive volumes picks a point by its emission~\cite{Villemin2013}.
-Forward next event estimation~\cite{Simon2017} keeps only the direction to that point and collects the emission along the whole ray, and the density of
-the direction becomes an integral along the ray, evaluated on a coarse voxel grid~\cite{Simon2017,Huang2021}. We carry this to the Gaussians
-of a capture, where the integral has a closed form, and show what is at stake: with one weight per Gaussian, light sampling can be worse than none.
-Where most lights are hidden, their importance has been estimated with a few paths beforehand~\cite{Wald2003}, cached at points of the scene with
-their visibility~\cite{Georgiev2012}, or learned while rendering, for clusters of lights and regions of the scene~\cite{Vevoda2018}. Path guiding learns from which directions light comes, as maps for regions of the scene~\cite{Mueller2017} or as mixtures~\cite{Vorba2014} that follow the
-parallax~\cite{Ruppert2020} or extend over space and direction~\cite{Dodik2022}. It can also learn the places that light comes from: with voxels, which are chosen for each point as if they were lights~\cite{Lu2024}, or with 3D Gaussians~\cite{Schuessler2022,PhotonGuiding2024}. Lelyakin et al.~\cite{Lelyakin2025} draw directions
-from such Gaussians, weigh them by the cosine, and derive the density that we use as well. We bring this to light sampling, where a mixture replaces lights that are too many, hidden and uneven. We fit it in advance, only to the light that MIS compensation leaves to light samples, and compare it with maps of directions in Sec.~\ref{sec:results}. Resampling~\cite{Talbot2005}, the basis of
-ReSTIR~\cite{Bitterli2020}, picks one of several light samples by what it would bring if nothing stood in the way. In a pile of lights, something does. LiveRelight~\cite{LiveRelight2026} also draws light samples from Gaussians, by power, but only from marked lamps, for diffuse surfaces and without MIS. MIS compensation~\cite{Karlik2019} sharpens one technique to
-account for the others, in its simplest form by subtracting a constant from a tabulated
-density, and was applied to environment maps and path guiding. We transfer it to a field of
-discrete, overlapping, view-dependent emitters, where it decides which of them are lights at
-all.
-\emph{Gaussians in path tracers.} Volumetric primitives with emission and scattering
-have closed-form transmittance~\cite{Condor2025}; stochastic transparency avoids
-sorting~\cite{Sun2025}; inverse renderers trace paths through
-fields~\cite{PTIRGS2026,EAGPT2026}; and radiosity has been adapted to Gaussian surfels~\cite{Jiang2025}.
-\emph{Insertion.} The differential rendering of Debevec~\cite{Debevec1998} is the basis
-of most systems. GraftRay~\cite{GraftRay2026} is closest to our application: it traces
-paths through Gaussians and meshes jointly, with area emitters at places that the user marks and with estimated
-materials. We do not compete with its reconstruction; our question is how to
-sample such scenes when no emitter is given.
