@@ -531,7 +531,7 @@ One in twenty 95% intervals misses 1 even without a bias, and here one does. The
 (`benchmarks/results/bias_mixture_again`). That interval contains 1. The three captures of `lamps` with HDR were rendered with the same random numbers, so their deviations depend on each other.
 
 `benchmarks/point_check.py` is much sharper, for matte surfaces lit directly by the capture. A white square of 1 cm takes the place of the objects, and its light with our method is compared with the sum over pictures of the capture
-that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 6 points on the objects in one capture the two differ by at most 0.02%, with standard errors of up to 0.01%.
+that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 12 points on the objects in two captures the two differ by at most 0.02%, with standard errors of up to 0.02%.
 
 ## Baselines in the same renderer
 
