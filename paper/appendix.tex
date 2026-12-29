@@ -11,13 +11,3 @@ p_i(\omega)=\frac{\lvert\det M\rvert\,e^{-d^2/2}}{(2\pi)^{3/2}\beta}
 with $I_0=\sqrt{\pi/2}\;\operatorname{erfc}(-\beta t^*/\sqrt2)$. It integrates to one over
 the sphere for every $x$, inside or outside the Gaussian, which we verify
 numerically together with a $\chi^2$ test of the sampler.
-
-\section{Equal Sample Counts}\label{sec:samples}
-Table~\ref{tab:samples} repeats Table~\ref{tab:sampling} per sample instead of per time. It does not depend on the machine or on how
-fast each method is implemented, but it hides what a sample costs. A light hierarchy looks good here and loses at equal time.
-
-\begin{table*}[t]\centering\footnotesize
-\caption{relMSE at equal sample counts relative to BSDF sampling, on the inserted objects (lower is better).}
-\label{tab:samples}
-\input{tables/samples}
-\end{table*}

@@ -24,7 +24,7 @@
 \teaser{
  \includegraphics[width=\linewidth]{real}
  \centering
- \caption{Objects in captures of three real rooms, trained by 3DGS from HDR photographs. Left: a photograph of the table, and the capture with the objects, relit around them. Right: the objects path traced for the
+ \caption{Objects in captures of three real rooms, trained by 3DGS from HDR photographs. Top: a photograph of the table, and the capture with the objects, relit around them. Below: the objects path traced for the
  same time with each method, and their relMSE. BSDF sampling meets the lights only by chance, and standard light sampling helps little. Photographs: data set of EAG-PT~\cite{EAGPT2026}, CC BY 4.0.}
 \label{fig:teaser}
 }
@@ -44,59 +44,52 @@ lights on a ray share one weight, and light samples are drawn from a small mixtu
 \end{abstract}
 
 \begin{table*}[t]\centering\small
-\caption{relMSE on the inserted objects at equal time relative to BSDF sampling (lower is better), in captures with high dynamic range. Power and the light tree~\cite{ContyEstevez2018} use standard MIS.
-Lamps by threshold stands for marked lamps and, like our method, has one weight per ray. Bold: the best and those whose 95\% interval reaches it.}
+\caption{relMSE on the inserted objects at equal time relative to BSDF sampling (lower is better), HDR captures. Power and the light tree~\cite{ContyEstevez2018} use standard MIS.
+Lamps by threshold stands for marked lamps. Like ours, it has one weight per ray. Bold: the best and those whose 95\% interval reaches it.}
 \label{tab:results}
+\setlength{\tabcolsep}{5.2pt}
 \input{tables/poster}
 \end{table*}
 
 \section{Everything is a light}
-A path tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023} can use the capture itself as the light: near-field, view-dependent
-and with occlusion, without an environment map in between. So far, ray tracers for Gaussians find this light by BSDF sampling
-alone~\cite{MoenneLoccoz2024,EAGPT2026}, which is noisy when lamps are small, or they sample lamps that were marked in the photos~\cite{GraftRay2026,LiveRelight2026}.
+A path tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023} can use the capture itself as the light. So far, ray tracers for Gaussians find this light by BSDF sampling
+alone~\cite{MoenneLoccoz2024,EAGPT2026}, which is noisy when lamps are small, or they sample lamps that were marked in the photos~\cite{GraftRay2026}.
 
-Why not sample every Gaussian as a light? With the usual tools this works badly, for three reasons. First, the stored radiance contains all bounces, so walls
-and floor emit as well. More than half of the power in our rooms is theirs, and light samples go where BSDF sampling does well anyway. Second, training piles
-Gaussians up. In one of our captures, a ray toward a lamp meets \TrLightsLamps{} of them. Each one alone looks badly sampled, so multiple importance sampling
-(MIS) hands its light back to BSDF sampling (Fig.~\ref{fig:densities}). Third, the piles hide most of their own light: \HiddenPower\% in a real lecture room.
+Why not sample every Gaussian as a light? With the usual tools this works badly, for three reasons. The stored radiance contains all bounces, so walls
+and floor emit as well, and light samples go where BSDF sampling does well anyway. Training piles Gaussians up: in one of our captures, a ray toward a lamp meets \TrLightsLamps{} of them. Each one alone looks badly sampled, so multiple importance sampling
+(MIS) hands its light back to BSDF sampling (Fig.~\ref{fig:densities}). And the piles hide most of their own light, \HiddenPower\% in a real lecture room.
 
 \section{Three decisions}
-\paragraph*{Which Gaussians are lights?} MIS compensation~\cite{Karlik2019} sharpens one sampling technique to account for the other, in its simplest form by
-subtracting a constant. We subtract the mean radiance $\bar L$ of the field before we compute selection probabilities from power:
-$\tilde L_i=\max(0,\,L_i-\bar L)$. Gaussians with $\tilde L_i>0$ are lights, and all others are left to BSDF rays. No lamp has to be marked, and strong
-secondary sources count too, such as a patch of ceiling above an uplighter.
+\paragraph*{Which Gaussians are lights?} MIS compensation~\cite{Karlik2019} sharpens one sampling technique to account for the other. We subtract the mean radiance $\bar L$ of the field before we compute selection probabilities:
+$\tilde L_i=\max(0,\,L_i-\bar L)$. Gaussians with $\tilde L_i>0$ are lights, and all others are left to BSDF rays. No lamp has to be marked, and a bright patch of ceiling above an uplighter counts, too.
 
-\paragraph*{What does a light sample stand for?} It picks light $i$ with probability $P_i$ and a point in it, and thereby a direction $\omega$. The density
-$p_i(\omega)$ is a line integral through the Gaussian and has a closed form. We treat all lights together as one. The density of a direction is
-$p_L(\omega)=\sum_i P_i\,p_i(\omega)$ over all lights on the ray, a sample collects what they all emit along it, and BSDF rays weight their light with the same density.
-This is forward next event estimation, known from smoke and fire~\cite{Simon2017}, where the density has to be integrated through a voxel grid. If many Gaussians
-replace one, $p_L$ does not change.
+\paragraph*{What does a light sample stand for?} Not for one Gaussian, but for a direction $\omega$. It collects what all lights on its ray emit, and its density is that of all of them,
+$p_L(\omega)=\sum_i P_i\,p_i(\omega)$, where each $p_i$ is a line integral through a Gaussian with a closed form. BSDF rays weight their light with the same density.
+This is forward next event estimation, known from smoke and fire~\cite{Simon2017}. If many Gaussians replace one, $p_L$ does not change.
 
-\paragraph*{Where do light samples go?} Power counts every layer of a lamp, also those that others hide, and points drawn from many overlapping Gaussians hardly ever reach its rim. But a light sample is only a direction, so it need not come from
-a light. Before we render, $2^{16}$ rays from the objects find out where the light comes from, and we fit a mixture of about $512$ Gaussians to the points that they find. Light samples are drawn from this mixture, and $p_L$ becomes its density, a sum of a few dozen
-terms however many Gaussians a lamp consists of. The light itself is still collected from the capture, so the estimator is unbiased. The mixture is small enough to weigh all of its Gaussians anew at every point, by the cosine over the squared distance. It is
-like the sampling table of an environment map, but in the space of the room, so that near lights keep their parallax.
+\paragraph*{Where do light samples go?} Points drawn from the Gaussians follow the power, also into the inside of lamps, and hardly ever reach a rim. But a direction need not come from
+a light. Before we render, $2^{16}$ rays from the objects find out where the light comes from, and we fit a mixture of about $512$ Gaussians to the points that they find. Light samples are drawn from this mixture, whose Gaussians are weighed anew at every point, by the cosine over the squared distance.
+Its density, a sum of a few dozen terms, becomes $p_L$. The light itself is still collected from the capture, so the estimator is unbiased.
 
 \begin{figure}[t]\centering
-\includegraphics[width=\columnwidth]{densities}
-\caption{A lamp made of 1000 overlapping Gaussians. The density of its light samples is far above that of BSDF sampling, but that of nearly every single Gaussian is below it, and all together they hardly reach the rim. Our mixture covers the lamp evenly.}
+\includegraphics[width=0.82\columnwidth]{densities}
+\caption{A lamp made of 1000 overlapping Gaussians. The density of all light samples is far above that of BSDF sampling, but hardly reaches the rim, and that of nearly every single Gaussian is below it. Our mixture covers the lamp evenly.}
 \label{fig:densities}
 \end{figure}
 
 \section{Results}
-We insert three objects into idealized captures of five path-traced rooms, into captures of four of them trained by 3DGS from 240 rendered HDR photos, and into captures of three real rooms trained from published
-HDR photos~\cite{FIPT2023,EAGPT2026}. All methods run in one renderer for the same time (Table~\ref{tab:results}, Fig.~\ref{fig:teaser}).
+We insert three objects into idealized captures of five path-traced rooms, into captures of four of them trained by 3DGS from rendered HDR photos, and into captures of three real rooms trained from published
+HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}, Fig.~\ref{fig:teaser}).
 
-\emph{Real rooms.} Our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. With lights chosen by power it is only \RealPowerGainLow{} to \RealPowerGainHigh{} times lower.
+\emph{Real rooms.} Our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
 Standard light sampling gains little, and a light tree is worse than sampling no lights at all.
 
-\emph{Marked lamps.} A perfect lamp mask can compete in the idealized captures, but not where training has piled the Gaussians up, and not where the objects see only a bright patch of ceiling (Uplighter), because the patch is not a lamp.
+\emph{Marked lamps.} A perfect lamp mask can compete in the idealized captures, but not where training has piled Gaussians up.
 
-\emph{Ordinary photos} clip the lamps, which takes most of their light and with it most of the benefit. In captures of the same three real rooms trained from ordinary photos, nothing is left to gain, and light sampling costs up to \RealOrdinaryCost\% more error.
+\emph{Ordinary photos} clip the lamps and most of the benefit with them. In captures of the same real rooms from ordinary photos, nothing is left to gain, and our error is up to \RealOrdinaryCost\% higher.
 
 \section{Conclusion}
-When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly, lights that overlap have to be weighed together, and light samples have to go where the light comes from. The first idea
-applies to any representation that stores outgoing radiance, the others to any whose primitives overlap.
+When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly. Lights that overlap have to be weighed together, and light samples have to go where the light comes from. Light sampling and high dynamic range photographs belong together.
 
 \bibliographystyle{eg-alpha-doi}
 \bibliography{references}

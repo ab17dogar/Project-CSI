@@ -26,17 +26,16 @@ each 95\% interval contains $1$, and the narrowest is $\BiasNarrowLow$--$\BiasNa
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
-is better). Bold: the best method and those whose 95\% interval reaches it.}
+is better). Bold: the best method and those whose 95\% interval reaches it. The supplement has all intervals, the errors at equal sample counts, and more variants of the methods, also for the other tables.}
 \label{tab:sampling}
 \input{tables/sampling}
 \end{table*}
 
-\begin{figure*}[t]\centering
-\includegraphics[width=\textwidth]{sampling}
-\caption{The HDR captures of Tables~\ref{tab:sampling} and~\ref{tab:trained}, with 95\% confidence intervals: every method in the fused capture of a room and in one trained by 3DGS (none of \emph{Uplighter}).
-Left of the line at $1$, a method beats BSDF sampling. With one weight per Gaussian, little of the gain in \emph{Lamps} and \emph{Panels} survives the training; with one weight per ray most of it does.}
-\label{fig:sampling}
-\end{figure*}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{overview}
+\caption{All \CapturesAll{} captures at a glance: relMSE at equal time relative to BSDF sampling. Every mark is one capture. The numbers are in Tables~\ref{tab:sampling}, \ref{tab:trained} and~\ref{tab:real}, with more methods.}
+\label{fig:overview}
+\end{figure}
 
 \begin{figure*}[t]\centering
 \includegraphics[width=\textwidth]{noise}
@@ -45,7 +44,7 @@ Left of the line at $1$, a method beats BSDF sampling. With one weight per Gauss
 \end{figure*}
 
 \subsection{What to light-sample}\label{sec:sampling}
-Table~\ref{tab:sampling} and Fig.~\ref{fig:sampling} (circles) give the main result, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
+Table~\ref{tab:sampling} gives the main result. Figure~\ref{fig:overview} shows it at a glance, together with that in the captures of the next sections, and Fig.~\ref{fig:noise} what the numbers look like. \emph{BSDF sampling}, the way in which captures light
 objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method divides its error by
 \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window}, \GainUplighter{} in \emph{Uplighter} and \GainGlow{} even in \emph{Glow}. In clipped \emph{Lamps}, where no light sampling is clearly better than BSDF sampling,
 it is as good ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$): the light samples lower the error per sample ($\OursClippedLampsSample\times$), but by no more than they cost.
@@ -99,19 +98,14 @@ blended light of a ray by that of one Gaussian, which adds noise. The error of o
 captures ($\StochasticLow$--$\StochasticHigh\times$). With stochastic bounce rays alone the factor is $\HybridLow$--$\HybridHigh$, and for BSDF sampling $\StochasticBsdfLow$--$\StochasticBsdfHigh$.
 We expect the trade-off to differ on GPUs, where sorting is relatively more expensive.
 
-The value of $\kappa$ is not critical (Table~\ref{tab:kappa}): from $1$ to $4$ the error changes by at most a quarter, for the better in \emph{Lamps}, and at $8$ it
+The value of $\kappa$ is not critical (supplement): from $1$ to $4$ the error changes by at most a quarter, for the better in \emph{Lamps}, and at $8$ it
 is a third higher in \emph{Uplighter}. We keep $\kappa=1$, the value that MIS compensation suggests, to avoid tuning on our own test scenes.
-
-\begin{table}[t]\centering\footnotesize
-\caption{Sensitivity to $\kappa$: relMSE of our method relative to BSDF sampling, HDR, \KappaSeconds\,s per render.}
-\label{tab:kappa}
-\input{tables/kappa}
-\end{table}
 
 \begin{table}[t]\centering\footnotesize
 \caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
 that the ray of a light sample meets, and the relMSE relative to BSDF sampling, with compensation throughout.}
 \label{tab:overlap}
+\setlength{\tabcolsep}{5pt}
 \input{tables/overlap}
 \end{table}
 
@@ -156,7 +150,7 @@ The captures above were fused, not trained. We therefore train captures of \emph
 photos of the whole room ($640\times480$, $64$ samples per pixel), and insert the same objects. \emph{Plain 3DGS} is what most programs produce. For \emph{ordinary} and
 \emph{HDR} photos the second half of the training evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does, and uses sparse distances. HDR photos are
 compared on a logarithmic scale, while light is blended linearly. Path traced, all twelve captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
-error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with \TrSeeds{} seeds at \TrSeconds\,s per render, on four cores of a server that was reserved for it, and Fig.~\ref{fig:sampling} compares it with the fused captures.
+error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with \TrSeeds{} seeds at \TrSeconds\,s per render, on four cores of a server that was reserved for these studies.
 
 \emph{Training piles Gaussians up.} In \emph{Lamps} with HDR photos, the ray of a light sample meets \TrLightsLamps{} lights, against \LightsFused{} in the fused capture. As with the lamps of
 Sec.~\ref{sec:overlap}, one weight per Gaussian then loses most of the gain, however the Gaussians are selected: the error of compensated selection rises from $\FusedGaussianLamps\times$ that of BSDF sampling in the fused capture
@@ -181,7 +175,7 @@ brighter. We train as before, from the HDR photos and from ordinary ones that ar
 Nobody knows what these rooms would look like with the objects, but the noise of a method can be measured all the same (Table~\ref{tab:real}, Fig.~\ref{fig:real}).
 
 \begin{table*}[t]\centering\footnotesize
-\caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.}
+\caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects. The HDR columns were measured on the machine of Table~\ref{tab:sampling}, the others on that of Table~\ref{tab:trained}.}
 \label{tab:real}
 \setlength{\tabcolsep}{\ifdefined\widegap\widegap\else5.2pt\fi}
 \input{tables/real}

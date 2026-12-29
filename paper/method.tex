@@ -134,18 +134,25 @@ $1/(\lVert m_k - z\rVert^2 + 2 s_k^2)$ over the points $z$ that the rays started
 \end{equation}
 It has the same closed form as before, but only a few dozen terms, however many Gaussians a lamp consists of. To weigh all $512$ Gaussians takes less than a microsecond per path vertex.
 
-In effect we build the sampling table of an environment map, but in the space of the room. The map would move all light to infinity. The mixture stays where the lights are, so near lights keep their parallax, and one mixture
+\begin{figure*}[t]\centering
+\includegraphics[width=\textwidth]{directions}
+\caption{Where light samples go in the capture of a real lecture room (Sec.~\ref{sec:real}). Each disc shows all directions above the objects, with the zenith in the middle and equal areas for equal solid angles. From left: the capture; its light above the mean, as a density; the density of light samples with lights chosen by
+power, which leaves parts of the lamps to chance; that of our mixture; and the mixture as it is weighed at a point on the left side of an object.}
+\label{fig:directions}
+\end{figure*}
+
+In effect we build the sampling table of an environment map, but in the space of the room (Fig.~\ref{fig:directions}). The map would move all light to infinity. The mixture stays where the lights are, so near lights keep their parallax, and one mixture
 serves every point of the objects. Path guiding draws directions from mixtures as well~\cite{Vorba2014,Ruppert2020,Dodik2022}. It learns them for many regions of a scene while it renders. Ours is fitted once and in advance, to points
 in space.
 
 \begin{figure}[t]\centering\footnotesize
-\begin{tabular}{@{}r@{\hspace{0.7em}}>{\raggedright\arraybackslash}p{0.92\columnwidth}@{}}
+\begin{tabular}{@{}r@{\hspace{0.7em}}>{\raggedright\arraybackslash}p{0.91\columnwidth}@{}}
 \toprule
 \multicolumn{2}{@{}l}{\emph{Before rendering, once for each placement of the objects}} \\
 1 & look for light with rays from the objects: one point $y$ for each ray, with its light $\tilde\Lambda$ (Eq.~\ref{eq:arrival}) over the ray's density \\
 2 & split the points into about $512$ groups with the same light \\
 3 & fit a Gaussian $\mathcal N(m_k, S_k)$ to each group, and get its intensity $I_k$ from its share of the light \\[3pt]
-\multicolumn{2}{@{}l}{\emph{At each vertex $x$ of a path with throughput $\beta$; $f$ is the BSDF times the cosine}} \\
+\multicolumn{2}{@{}l}{\emph{At each path vertex $x$, with throughput $\beta$; $f$ is BSDF times cosine}} \\
 4 & weigh the groups at $x$: the probability $P_k$ of each (Eq.~\ref{eq:weigh}) \\
 5 & \textbf{Light sample.} Draw $k$ with probability $P_k$ and $y \sim \mathcal N(m_k,S_k)$; let $\omega$ point from $x$ to $y$ \\
 6 & $\Lambda \gets \sum_{j\in\mathcal C} T_j\,\alpha_j\,c_j(\omega)$, the light of the capture up to the next surface on the ray \\

@@ -37,7 +37,9 @@ BASE = {"bsdf": "BSDF sampling", "bsdf_sto": "BSDF sampling, stochastic rays"}
 OURS, EVEN, ARRIVAL, POWER = "mixture", "mixture_even", "comp_arrival_ray", "comp_power_ray"
 METHODS = [*BASE] + [m + u for u in UNITS for m in SELECT if not (u and m.endswith("_M16"))] + [ARRIVAL, EVEN, OURS]
 MAPS = {"map_ray": "one map per object", "maps_ray": "eight maps per object"}  # light samples are directions from a map of the light there
-CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic bounce and shadow rays"}
+CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic rays"}
+# In the tables of the paper. The supplement has all.
+SHOWN = ["bsdf", "mis_power", "mis_power_M16", "mis_tree", "emitters", "comp_power", "comp_power_M16", "emitters_ray", "comp_power_ray", ARRIVAL, EVEN, OURS, f"{OURS}_sto", "map_ray"]
 # The studies, and the ones from before there was a mixture, which stand in for a missing one.
 STUDIES = {"rooms_mixture": "rooms_arrival", "trained_mixture": "trained_rays", "overlap_mixture": "overlap_arrival", "kappa_mixture": "kappa_arrival", "bias_mixture": "bias", "real_mixture": "real_rays"}
 # The captures of the real rooms that were trained from ordinary photos were measured on another machine than those from HDR photos.
@@ -122,67 +124,56 @@ def number(v):
 def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     """Lines of a table of errors relative to BSDF sampling, row(scene, method), with more methods at the end.
     At equal time (key="ratio") or equal sample counts ("per_sample"). Methods without results are left out."""
-    known = [m for m in [*METHODS, *MAPS, *more] if all(row(s, m) for s in scenes)]
-    best = {s: min(float(row(s, m)["ratio"]) for m in known) for s in scenes}
-    # Bold, at equal time: the lowest, and those whose interval reaches it.
+    known = [m for m in [*METHODS, *MAPS, *more] if m in SHOWN and all(row(s, m) for s in scenes)]
+    # Bold, at equal time: the lowest of all methods, also of those that are only in the supplement, and those whose interval reaches it.
+    best = {s: min(float(row(s, m)["ratio"]) for m in (*METHODS, *MAPS, *CHEAPER) if row(s, m)) for s in scenes}
     bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
     cell = lambda s, m: (r"\textbf{%s}" if bold(s, m) else "%s") % number(float(row(s, m)[key]))
     line = lambda name, m: name + " & " + " & ".join(cell(s, m) for s in scenes) + r" \\"
     lines = [line(label(name), m) for m, name in BASE.items() if m in known]
     for u, title in UNITS.items():
-        if "mis_power" + u in known:
+        if any(m + u in known for m in SELECT):
             lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, {title}}}}} \\")
             lines += [line(r"\quad " + label(SELECT[m]), m + u) for m in SELECT if m + u in known]
-            lines += [line(r"\quad " + label("compensated, by arriving light"), ARRIVAL), line(r"\quad directions from a mixture", EVEN), line(r"\quad the same, weighed at every point \emph{(ours)}", OURS)] if u and OURS in known else []
+            lines += [line(r"\quad " + label("compensated, by arriving light"), ARRIVAL), line(r"\quad directions from a mixture", EVEN), line(r"\quad weighed at every point \emph{(ours)}", OURS)] if u and OURS in known else []
     lines += [line(r"\quad " + name, m) for m, name in more.items() if m in known]
     if any(m in known for m in MAPS):
-        lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, directions from maps of the light at the objects}}}} \\")
+        lines.append(rf"\multicolumn{{{1 + len(scenes)}}}{{@{{}}l}}{{\emph{{MIS, maps of the light at the objects}}}} \\")
         lines += [line(r"\quad " + name, m) for m, name in MAPS.items() if m in known]
     return lines
 
 
-def fig_sampling():
-    """The HDR captures: every method in the fused capture of a room and in the trained one."""
-    fused, trained = sampling_rows(), trained_rows("trained_mixture")[0]
-    kinds = [("fused capture", BLUE, lambda room, m: fused.get((f"{room}/hdr", m))), ("trained capture", ORANGE, lambda room, m: trained.get((room, "complete-hdr", m)))]
-    fig, axes = plt.subplots(1, 5, figsize=(7.1, 3.45), sharey=True)
-    shown = [m for m in [*METHODS, "map_ray"] if m != "bsdf" and all((f"{room}/hdr", m) in fused for room in ROOMS)]
-    group = lambda m: (m not in BASE) + m.endswith("_ray") + (m in MAPS) - (shown[0] not in BASE)
-    at = {m: i + 1.25 * group(m) for i, m in enumerate(shown)}  # a gap before each group
-    for ax, (room, title) in zip(axes, ROOMS.items()):
-        ours = at[OURS]
-        ax.axhspan(ours - 0.5, ours + 0.5, color=GRID, alpha=0.5, lw=0, zorder=0)
-        for k, (_, c, row) in enumerate(kinds):
-            both = all(row_of(room, OURS) for *_, row_of in kinds)
-            for m, y in at.items():
-                r = row(room, m)
-                if r is None:
+def fig_overview():
+    """All captures at a glance: the methods that matter, relative to BSDF sampling at equal time."""
+    fused, trained, real = sampling_rows(), trained_rows("trained_mixture")[0], trained_rows("real_mixture")[0]
+    kinds = [("idealized", BLUE, "o", {s: {m: r for (x, m), r in fused.items() if x == s} for s in dict.fromkeys(k[0] for k in fused)}, lambda s: s.endswith("/hdr")),
+             *((name, color, marker, {s: {m: r for (*x, m), r in rows.items() if tuple(x) == s} for s in dict.fromkeys(k[:2] for k in rows)}, lambda s: s[1] == "complete-hdr")
+               for name, color, marker, rows in (("trained", ORANGE, "s", trained), ("real rooms", GREEN, "^", real)))]
+    shown = {"mis_power": "power,\nstandard MIS", "mis_power_M16": "power,\nresampled", "mis_tree": "light tree", "emitters_ray": "emitters by\nthreshold", "map_ray": "maps at\nthe objects", POWER: "compensated,\none weight\nper ray", OURS: "ours"}
+    fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.7), sharey=True)
+    for ax, hdr in zip(axes, (True, False)):
+        some = [(color, marker, rows[s]) for _, color, marker, rows, is_hdr in kinds for s in rows if is_hdr(s) == hdr]
+        for i, m in enumerate(shown):
+            for j, (color, marker, row) in enumerate(some):
+                if m not in row:
                     continue
-                y += (0.19 if k else -0.19) if both else 0
-                v, lo, hi = (float(r[x]) for x in ("ratio", "lo", "hi"))
-                ax.plot([lo, hi], [y, y], color=c, lw=1.5, solid_capstyle="round", zorder=2)
-                ax.plot(v, y, "os"[k], color=c, ms=4.0 - 0.4 * k, mec="white", mew=0.6, zorder=3)
-                if m == OURS:
-                    ax.annotate(number(v), (hi, y), xytext=(4, (-1.4 if k else 1.4) if both else 0), textcoords="offset points", va="center", fontsize=6.0, color=INK)
+                ax.plot(float(row[m]["ratio"]), i + 0.76 * ((j + 0.5) / len(some) - 0.5), marker, color=color, ms=3.0, mec="white", mew=0.3, zorder=3)
+        ax.axhspan(len(shown) - 1.5, len(shown) - 0.5, color=GRID, alpha=0.5, lw=0, zorder=0)
         ax.axvline(1, color=AXIS, lw=0.8, zorder=1)
         ax.set_xscale("log")
-        ax.set_xlim(0.005, 6)
+        ax.set_xlim(0.005, 4)
         ax.set_xticks([0.01, 0.1, 1], ["0.01", "0.1", "1"])
         ax.minorticks_off()
-        ax.set_title(title, fontsize=7.5, loc="left")
+        ax.set_title(f"{len(some)} captures, HDR" if hdr else f"{len(some)}, clipped or ordinary", fontsize=6.8, loc="left", pad=3)
         ax.grid(axis="x", color=GRID, lw=0.5)
         ax.tick_params(length=0)
-        ax.set_ylim(max(at.values()) + 0.6, -0.6 if shown[0] in BASE else -1.4)
-    axes[0].set_yticks(list(at.values()), [{OURS: "weighed at every point (ours)", EVEN: "directions from a mixture", ARRIVAL: "comp., by arriving light"}.get(m) or BASE.get(m) or MAPS.get(m) or SELECT[m.removesuffix("_ray")] for m in shown])
-    for title, first in ((UNITS[""], "mis_power"), (UNITS["_ray"], "mis_power_ray"), ("maps of the light", "map_ray")):
-        if first in at:
-            axes[0].annotate("MIS, " + title, (0, at[first] - 0.92), xycoords=("axes fraction", "data"), xytext=(-3, 0), textcoords="offset points",
-                             ha="right", va="center", fontsize=6.8, color=INK, annotation_clip=False)
-    handles = [plt.Line2D([], [], color=c, marker="os"[k], ms=4, lw=1.5, mec="white", mew=0.6, label=name) for k, (name, c, _) in enumerate(kinds)]
-    fig.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.005, 0.0), ncols=1, frameon=False, fontsize=6.8, handlelength=1.8, labelspacing=0.3, borderpad=0)
-    fig.supxlabel("relMSE on the inserted objects at equal time, relative to BSDF sampling (log scale)", fontsize=7, color=INK_2, x=0.6)
-    fig.tight_layout(pad=0.4, w_pad=0.8)
-    fig.savefig(FIG / "sampling.pdf", metadata={"CreationDate": None})
+        ax.set_ylim(len(shown) - 0.5, -0.5)
+    axes[0].set_yticks(range(len(shown)), list(shown.values()), linespacing=0.95)
+    fig.supxlabel("relMSE relative to BSDF sampling (log scale)", fontsize=7, color=INK_2, x=0.64, y=0.012)
+    handles = [plt.Line2D([], [], color=c, marker=k, ls="", ms=4, mec="white", mew=0.4, label=name) for name, c, k, *_ in kinds]
+    fig.legend(handles=handles, loc="upper center", ncols=3, frameon=False, fontsize=6.8, handletextpad=0.2, columnspacing=1.4, borderpad=0, bbox_to_anchor=(0.62, 1.0))
+    fig.tight_layout(pad=0.3, w_pad=0.6, rect=(0, 0.025, 1, 0.945))
+    fig.savefig(FIG / "overview.pdf", metadata={"CreationDate": None})
 
 
 def fig_planning():
@@ -339,28 +330,31 @@ def fig_insertion():
 
 
 def fig_real():
-    """The real rooms: a photo, the objects in the capture, and what each method gives after the same time (real_rooms.py --steps pictures)."""
+    """Fig. 1, the real rooms side by side: a photo, the capture with the objects, and what each method gives after the same time (real_rooms.py --steps pictures)."""
     rooms = [r for r in REAL if (RESULTS / "real_mixture" / r / "relit.png").is_file()]
     if not rooms:
         return print("no pictures of real rooms; skipping them")
-    noise = {"bsdf": "BSDF sampling", "mis_power": "Selection by power", "mis_power_M16": "Power, resampled", OURS: "Ours"}
-    wide = plt.imread(RESULTS / "real_mixture" / rooms[0] / "relit.png").shape
-    crop = plt.imread(RESULTS / "noise_images" / f"real_{rooms[0]}_complete-hdr" / "bsdf.png").shape
-    ratio = [wide[1] / wide[0]] * 2 + [crop[1] / crop[0]] * len(noise)
-    height = 7.1 / sum(ratio)
-    fig, axes = plt.subplots(len(rooms), len(ratio), figsize=(7.1, height * len(rooms) + 0.16), squeeze=False, width_ratios=ratio)
+    noise = {"bsdf": "BSDF sampling", "mis_power": "power", "mis_power_M16": "resampled", OURS: "ours"}
+    shape = lambda f: (lambda s: s[0] / s[1])(plt.imread(f).shape)
+    folder = lambda room: RESULTS / "noise_images" / f"real_{room}_complete-hdr"
+    gap, between, title = 0.025, 0.09, 0.15  # inches
+    w = (7.1 - 2 * between - 3 * gap) / 6
+    high, low = w * shape(RESULTS / "real_mixture" / rooms[0] / "relit.png"), w * shape(folder(rooms[0]) / "bsdf.png")
+    height = title + high + 2 * low + 2 * gap
+    fig = plt.figure(figsize=(7.1, height))
     for i, room in enumerate(rooms):
-        d = RESULTS / "noise_images" / f"real_{room}_complete-hdr"
+        d, left = folder(room), i * (2 * w + gap + between)
         errors = json.loads((d / "errors.json").read_text())
-        shown = [(RESULTS / "real_mixture" / room / "photo.png", REAL[room]), (RESULTS / "real_mixture" / room / "relit.png", "")] + [(d / f"{m}.png", f"{errors[m]:.2g}") for m in noise]
-        for j, ((path, text), title) in enumerate(zip(shown, ["Photograph", "Capture with objects (ours)", *noise.values()])):
-            axes[i][j].imshow(plt.imread(path), interpolation="nearest", aspect="auto")
-            axes[i][j].set_axis_off()
-            if i == 0:
-                axes[i][j].set_title(title, fontsize=7, loc="left", pad=3)
-            if text:
-                axes[i][j].text(0.98, 0.04, text, transform=axes[i][j].transAxes, ha="right", fontsize=6.5, color="white", bbox=dict(facecolor="black", alpha=0.55, lw=0, pad=1.2))
-    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(rooms) + 0.16), wspace=0.02, hspace=0.03)
+        cells = [(RESULTS / "real_mixture" / room / "photo.png", "photograph", 0, 0), (RESULTS / "real_mixture" / room / "relit.png", "capture with objects", 0, 1)]
+        cells += [(d / f"{m}.png", f"{label} {errors[m]:.2g}", 1 + k // 2, k % 2) for k, (m, label) in enumerate(noise.items())]
+        for path, text, row, col in cells:
+            h = high if row == 0 else low
+            top = title + (high + gap + (row - 1) * (low + gap) if row else 0)
+            ax = fig.add_axes([(left + col * (w + gap)) / 7.1, 1 - (top + h) / height, w / 7.1, h / height])
+            ax.imshow(plt.imread(path), interpolation="nearest", aspect="auto")
+            ax.set_axis_off()
+            ax.text(0.98, 0.04, text, transform=ax.transAxes, ha="right", fontsize=5.8, color="white", bbox=dict(facecolor="black", alpha=0.5, lw=0, pad=0.9))
+        fig.text(left / 7.1, 1 - 0.105 / height, REAL[room], fontsize=7.5, color=INK, va="center")
     fig.savefig(FIG / "real.png", dpi=450)
 
 
@@ -406,7 +400,7 @@ def insertion_rows():
 def tex_tables():
     rows = sampling_rows()
     scenes = [f"{r}/hdr" for r in ROOMS] + [f"{r}/ldr" for r in list(ROOMS)[:4]]
-    for key, name in (("ratio", "sampling"), ("per_sample", "samples")):
+    for key, name in (("ratio", "sampling"),):
         lines = [r"\begin{tabular}{@{}l" + "r" * len(scenes) + "@{}}", r"\toprule",
                  r" & \multicolumn{5}{c}{HDR capture} & \multicolumn{4}{c}{Clipped (LDR) capture} \\",
                  r"\cmidrule(lr){2-6}\cmidrule(lr){7-10}",
@@ -414,24 +408,14 @@ def tex_tables():
                  *ratio_lines(lambda s, m: rows.get((s, m)), scenes, more=CHEAPER, key=key)]
         (TAB / f"{name}.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
-    k = {(s.split("/")[0], m): float(r["ratio"]) for (s, m), r in sampling_rows("kappa_mixture").items()}
-    unit = next(u for u in ("mixture", "arrival", "ray") if any(m == f"kappa_2_{u}" for _, m in k))
-    order = [f"kappa_0.25_{unit}", f"kappa_0.5_{unit}", OURS, f"kappa_2_{unit}", f"kappa_4_{unit}", f"kappa_8_{unit}"]
-    lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule", r"$\kappa$ & 0.25 & 0.5 & 1 & 2 & 4 & 8 \\", r"\midrule"]
-    for room in dict.fromkeys(x[0] for x in k):
-        lines.append(ROOMS[room] + " & " + " & ".join(f"{k[(room, m)]:.3f}" for m in order) + r" \\")
-    (TAB / "kappa.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
-
     # The lamps as N overlapping Gaussians each; the first scene is the fused capture itself.
     o, met = sampling_rows("overlap_mixture"), lights_of("overlap_mixture")
     cases = list(dict.fromkeys(x[0] for x in o))
     lines = [r"\begin{tabular}{@{}lrrrr@{}}", r"\toprule", r" & discs & " + " & ".join(rf"$N={c.split('/')[0].split('_')[1]}$" for c in cases[1:]) + r" \\", r"\midrule",
              "lights on a ray & " + " & ".join(f"{met[c]['per_ray']:.0f}" for c in cases) + r" \\"]
-    for key, title in (("ratio", "Equal time"), ("per_sample", "Equal samples")):
-        lines.append(rf"\multicolumn{{{1 + len(cases)}}}{{@{{}}l}}{{\emph{{{title}}}}} \\")
-        for m, label in (("comp_power", UNITS[""]), ("comp_power_M16", r"\quad resampled"), (POWER, UNITS["_ray"]), (ARRIVAL, r"\quad by arriving light"), (EVEN, r"\quad from a mixture"), (OURS, r"\quad weighed at every point \emph{(ours)}"), ("map_ray", "one map of the light per object")):
-            if (cases[-1], m) in o:
-                lines.append(rf"\quad {label} & " + " & ".join(number(float(o[c, m][key])) for c in cases) + r" \\")
+    for m, label in (("comp_power", UNITS[""]), ("comp_power_M16", r"\quad resampled"), (POWER, UNITS["_ray"]), (ARRIVAL, r"\quad by arriving light"), (EVEN, r"\quad from a mixture"), (OURS, r"\quad the same, weighed \emph{(ours)}"), ("map_ray", "one map per object")):
+        if (cases[-1], m) in o:
+            lines.append(rf"{label} & " + " & ".join(number(float(o[c, m]["ratio"])) for c in cases) + r" \\")
     (TAB / "overlap.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
     ins = insertion_rows()
@@ -730,7 +714,7 @@ def study_numbers():
     if aims:
         out |= {"AimLow": f"{min(map(min, aims.values())):.1f}", "AimHigh": f"{max(map(max, aims.values())):.1f}"}
     out["KappaSeconds"] = f"{setup('kappa_mixture')['time']:g}"
-    if ("room_glow", "complete-hdr") in scenes:
+    if ("room_glow", "complete-hdr") in trained_scenes:
         out["TrGlow"] = two(compare(trained, ("room_glow", "complete-hdr"), ours, "bsdf")[0])
     return out
 
@@ -773,7 +757,7 @@ def main():
     trained_table()
     trained_table("real_mixture", REAL, "real")
     poster_table(rows)
-    for draw in (fig_sampling, fig_planning, fig_densities, fig_directions, fig_places, fig_noise, fig_insertion, fig_real):
+    for draw in (fig_overview, fig_planning, fig_densities, fig_directions, fig_places, fig_noise, fig_insertion, fig_real):
         draw()
     print("wrote", FIG, "and", TAB)
 
