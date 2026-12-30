@@ -33,6 +33,7 @@ where its lamps are*.
 | 8 | Paper 1: `paper/`, complete draft with trained captures. Open: a real room, the layout of Eurographics ([list](../paper/README.md#before-submission), [venues](#eurographics-and-egsr-2027)) | in progress |
 | 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on fused captures and on trained captures of five rooms |
 | 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | needs a camera, an afternoon and a GPU |
+| 9c | Until then: real photographs of three public rooms, a few of a place against all of the room (`benchmarks/real_light.py`) | **done** (30 December 2026): the range holds in 253 of 256 cases, and four ordinary photos with a sheet of paper cut the error from 57% to 16%. With HDR photos the estimate fails in the largest room ([LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md#what-we-found)) |
 
 ### Eurographics and EGSR 2027
 
