@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
-from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, lamps, paint_segments, tile_accuracy, tiles, tolerance,  # noqa: E402
-                          transport, unseen_cells)
+from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, lamps, paint_segments, standard_error, tile_accuracy, tiles, tolerance,  # noqa: E402
+                          transport, unseen_cells, variation)
 from light_report import rebuild, settle  # noqa: E402
 
 
@@ -115,6 +115,48 @@ def test_a_capture_without_walls_knows_nothing():
     a = transport(np.full((n, 3), 0.4), np.full((n, 6), 0.1), 6, 0, 0, (1, 1, 1))  # one patch per side of a box, no surface next to them
     tol = tile_accuracy(T, a, (np.zeros(3), np.ones(3)), {"p": np.full((1, 3), 0.5), "c": np.ones((1, 3))}, np.full(6, 50.0))
     assert tol.mean == 1, "an error of 100% on its own walls"
+
+
+def test_errors_are_counted_per_wall():
+    """The tiles of a wall err together: ten copies of a value on a wall say no more than one."""
+    v = np.random.default_rng(3).normal(0.2, 1.0, 40)
+    alone = np.std(v, ddof=1) / np.sqrt(40)
+    assert np.isclose(standard_error(v, np.arange(40)), alone)
+    assert np.isclose(standard_error(np.repeat(v, 10), np.repeat(np.arange(40), 10)), alone)
+
+
+def box(r, light, uneven):
+    """20 walls of 20 tiles in a box whose six sides, dark next to what was not seen, may send light. uneven: how much the
+    paint of a wall changes along it, which light can explain as well."""
+    walls, along = np.repeat(np.arange(20), 20), np.tile(np.linspace(0, 1, 20), 20)
+    of_wall = lambda low, high, *more: r.uniform(low, high, (20, *more))[walls]
+    F = 0.3 * (of_wall(0, 1, 6) * (1 - along[:, None]) + of_wall(0, 1, 6) * along[:, None])
+    E = of_wall(0.2, 0.6) * (1 - along) + of_wall(0.2, 0.6) * along
+    L = of_wall(0.3, 0.8) * (E + F @ np.array(light, float)) * (1 + r.normal(0, uneven, 20)[walls] * (along - 0.5)) * (1 + r.normal(0, 0.03, 400))
+    T = tiles(np.zeros((1600, 6), np.float32), 4, np.tile(L[:, None], (1, 3)), walls, np.zeros(400, bool), np.zeros((400, 3)), np.zeros((400, 3)))
+    sides = np.concatenate([np.insert(r.uniform(0.2, 0.8, (8, 2)), k // 2, k % 2, 1) for k in range(6)])
+    return T, transport(np.tile(E[:, None], (1, 3)), F, 6, 0, 0, (1, 1, 1)), (np.zeros(3), np.ones(3)), {"p": sides, "c": np.zeros((48, 3))}, np.full(6, 50.0)
+
+
+def test_simple_light_where_the_walls_cannot_tell():
+    """Uneven paint can look like light. If light that explains it predicts other tiles better by chance only, the estimate
+    does without it. Where the walls do tell of light it stays, and the range is the same in any case."""
+    found = {}
+    for name, light, uneven in (("light", [0, 0, 2.0, 0, 0, 0], 0.0), ("none", [0] * 6, 0.5)):
+        found[name] = []
+        for seed in range(5):
+            T, a, hull, g, limit = box(np.random.default_rng(seed), light, uneven)
+            out = []
+            for simpler in (0.0, 1.0):
+                m = consistent_light(T, a, 1, limit, tile_accuracy(T, a, hull, g, limit, simpler=simpler))
+                x = m.estimate(variation(a, hull, g, 1))
+                out.append((x.sum(), m.extremes(np.ones(6))[:2]))
+            (best, range0), (simple, range1) = out
+            assert np.allclose(range0, range1, rtol=1e-6) and simple <= best + 1e-6, (name, seed, out)
+            found[name].append((best, simple))
+    light, none = np.array(found["light"]), np.array(found["none"])
+    assert np.allclose(light[:, 0], light[:, 1]) and (light > 1.5).all(), light
+    assert none[:, 0].max() > 1 and none[:, 1].max() < 0.01, none
 
 
 def wall(color_of, spacing=0.04):

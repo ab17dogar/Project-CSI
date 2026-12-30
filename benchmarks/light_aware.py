@@ -242,16 +242,16 @@ class study:
         tol = st["tolerance", c]
         accuracy = tol.mean
         m = consistent_light(T, a, c, limit, tol, use=None if paper else ~T.known, **kw)
-        m.estimate(variation(a, st["hull"], st["g"], c))
-        w = self.weight
-        out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ m.x) / t, "K": K, "G": G, "truth": t}
-        for key, x in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ m.x)):
-            out[key] = self.per_object(np.abs(x - self.truth[:, c])) / t
+        x = m.estimate(variation(a, st["hull"], st["g"], c))
+        out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ x) / t, "K": K, "G": G, "truth": t}
+        for key, light in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ x)):
+            out[key] = self.per_object(np.abs(light - self.truth[:, c])) / t
         if ranges:
             e = [m.extremes(g) for g in G]
             out["lo"] = np.array([K[k] + v[0] for k, v in enumerate(e)]) / t * (1 - accuracy)
             out["hi"] = np.array([K[k] + v[1] for k, v in enumerate(e)]) / t * (1 + accuracy)
             out["worst"] = [(v[2], v[3]) for v in e]
+            out["estimate"] = np.clip(out["estimate"], out["lo"], out["hi"])  # it may be simpler than the range allows
         return out
 
 

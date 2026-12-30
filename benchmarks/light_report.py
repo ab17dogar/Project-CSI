@@ -399,6 +399,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
         dark, bright, x0, x1 = m.extremes(G)
         known[c], best[c] = K[c], K[c] + G @ x
         low[c], high[c] = (K[c] + dark) * (1 - accuracy), (K[c] + bright) * (1 + accuracy)
+        best[c] = np.clip(best[c], low[c], high[c])  # it may be simpler than the range allows
         if c == 1:
             model, doubt = m, G * np.abs(x1 - x0)
     # The places that matter, and what settling them would leave.

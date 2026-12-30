@@ -71,7 +71,8 @@ class shots:
         K, G = b.known.mean(0)[1], b.response.mean(0)
         estimate = K + G @ m.estimate(variation(a, st["hull"], st["g"], 1))
         dark, bright, x0, x1 = m.extremes(G)
-        q = {"known": K / t, "estimate": estimate / t, "lo": (K + dark) * (1 - tol.mean) / t, "hi": (K + bright) * (1 + tol.mean) / t, "accuracy": tol.mean, "tiles": len(T.segment)}
+        low, high = (K + dark) * (1 - tol.mean), (K + bright) * (1 + tol.mean)
+        q = {"known": K / t, "estimate": np.clip(estimate, low, high) / t, "lo": low / t, "hi": high / t, "accuracy": tol.mean, "tiles": len(T.segment)}
         return {**q, "holds": int(q["lo"] <= 1 <= q["hi"])}, {"model": m, "K": np.array([K]), "G": G[None], "worst": [(x0, x1)]}
 
 

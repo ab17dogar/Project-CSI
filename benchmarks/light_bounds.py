@@ -236,6 +236,11 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
 # The light consistent with the capture, and what it can do to an object
 # --------------------------------------------------------------------------
 
+# The estimate is the simplest light that predicts other tiles as well as the best one does, within so many standard errors. 0: the
+# best one itself, as in all results so far.
+SIMPLER = 0.0
+
+
 @dataclass
 class tolerance:
     """How far the tiles may be off, relative to the light they receive."""
@@ -244,6 +249,7 @@ class tolerance:
     tail: float = np.inf      # what they exceed it by may average this
     measured: float = np.inf  # for a tile of known albedo
     fit: float = np.inf       # mean error at which the simplest light predicts other tiles best
+    simple: float = None      # the largest one at which it predicts them as well (SIMPLER); it may be above `mean`
 
 
 class consistent_light:
@@ -380,6 +386,20 @@ class consistent_light:
         return None if h.getModelStatus() == done[1] else np.array(h.getSolution().col_value)
 
     def estimate(self, edges):
+        """The consistent light that predicts best (self.x, for the range and
+        the planner), or, if the tolerance has one, the simplest light that
+        predicts as well: where the walls cannot tell, they do not speak for
+        more light. That one need not be consistent."""
+        t = self.tol
+        if t.simple is None or t.simple == t.fit < t.mean:
+            return self._best(edges)
+        start = self.level.copy()
+        x = self.simplest(edges, budget=tolerance(t.simple, measured=t.measured) if t.simple >= t.mean else tolerance(t.simple, t.knee, t.tail, t.measured))
+        self.level, self.basis = start, None
+        best = self._best(edges)
+        return best if x is None else x
+
+    def _best(self, edges):
         """The consistent light that predicts best: the simplest at the error
         that did so in cross-validation. The tolerance itself is looser, as it
         has to admit the true light, and the simplest light within it is too
@@ -437,21 +457,30 @@ class consistent_light:
         return float(np.dot(g, out[0])), float(np.dot(g, out[1])), out[0], out[1]
 
     def held_out(self, T, a, channel, use):
-        """e_k / t_k, at most 1, of the simplest light for other tiles of
-        segments whose albedo at least two tiles tell."""
+        """tile: e_k / t_k, at most 1, of the simplest light for other tiles
+        of segments whose albedo at least two tiles tell."""
         seg_of = {T.segment[i]: j for i, j in zip(self.index, self.seg) if np.sum(self.seg == j) > 1}
         k = np.array([i for i in np.nonzero(use)[0] if T.segment[i] in seg_of and T.radiance[i, channel] > 1e-4], int)
         s = self.s[[seg_of[T.segment[i]] for i in k]]
         t = np.maximum(a.known[k, channel] + a.response[k] @ self.x, self.floor)
         r = s * T.radiance[k, channel] / t - 1
-        return np.minimum(np.where(T.suspect[k], np.maximum(-r, 0), np.abs(r)), 1)
+        return dict(zip(k.tolist(), np.minimum(np.where(T.suspect[k], np.maximum(-r, 0), np.abs(r)), 1)))
 
 
-def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, **kw):
+def standard_error(d, wall):
+    """Of the mean of d, whose values are alike within a wall."""
+    d, wall = np.asarray(d, float), np.unique(wall, return_inverse=True)[1]
+    sums = np.bincount(wall, d - d.mean())
+    return float(np.sqrt((sums ** 2).sum() * len(sums) / max(len(sums) - 1, 1)) / len(d))
+
+
+def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, simpler=None, **kw):
     """How well light explains tiles it was not fitted to: the simplest light
     is found from half of the tiles and tested on the other half, at several
     budgets. Returns the errors of the best prediction as a tolerance. The
-    true light should do at least as well."""
+    true light should do at least as well. simpler: how many standard errors
+    worse than the best the light of the estimate may predict (SIMPLER)."""
+    simpler = SIMPLER if simpler is None else simpler
     fold = np.random.default_rng(seed).permutation(len(T.segment)) % folds
     V = variation(a, hull, g, channel)
     held = {}
@@ -461,13 +490,19 @@ def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, **k
             if m.simplest(V, passes=1 if k else 3, budget=budget) is None:
                 break
             held.setdefault(budget, []).append(m.held_out(T, a, channel, (fold == f) & ~T.known))
-    pooled = {k: np.concatenate(v) for k, v in held.items() if len(v) == folds and sum(map(len, v))}
+    pooled = {k: {i: e for half in v for i, e in half.items()} for k, v in held.items() if len(v) == folds and sum(map(len, v))}
     if not pooled:  # nothing explains this capture, or no two tiles of one paint are left to test it on
         return tolerance(1.0, 1.0, 1.0, 2.0)
-    best = min(pooled, key=lambda k: pooled[k].mean())
-    e = pooled[best]
+    best = min(pooled, key=lambda k: np.mean(list(pooled[k].values())))
+    e = np.array(list(pooled[best].values()))
     large = float(np.percentile(e, knee))
-    return tolerance(float(e.mean()), large, float(np.maximum(e - large, 0).mean()), 2 * float(e.mean()), best)
+
+    def as_good(budget):
+        both = sorted(pooled[budget].keys() & pooled[best].keys())
+        worse = np.array([pooled[budget][i] - pooled[best][i] for i in both])
+        return worse.mean() <= simpler * standard_error(worse, T.segment[both])
+
+    return tolerance(float(e.mean()), large, float(np.maximum(e - large, 0).mean()), 2 * float(e.mean()), best, max(filter(as_good, pooled)) if simpler else None)
 
 
 def variation(a, hull, g, channel):
