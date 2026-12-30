@@ -27,7 +27,7 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)). LightHarmony3D and AIR, both from December 2026, read the walls as we do.
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [ ] A learned baseline: DiffusionLight-Turbo paints a chrome ball into each of the four photos of the table, and the objects are lit by what it mirrors
-      (`benchmarks/learned_light.py`, also with a real mirror ball for comparison). Ready to run; the painting needs a GPU.
+      (`benchmarks/learned_light.py`, also with a real mirror ball for comparison). The real mirror ball is done (30 December 2026): 7% error, 28% at worst. The painting is ready to run and needs a GPU.
 - [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
 - [ ] The venue's template and page limit. Candidates: Eurographics short papers (4 pages, 22 January 2027,
       [dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027)), 3DV, ISMAR (capture guidance).

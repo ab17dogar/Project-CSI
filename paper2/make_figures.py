@@ -108,7 +108,7 @@ def fig_subject(rows):
     a.plot([], [], marker="_", color=INK, ms=12, mew=1.4, ls="none", label="as captured")
     a.legend(frameon=False, fontsize=6.8, loc="upper right", handlelength=1.6)
     fig.tight_layout(pad=0.4, w_pad=1.2)
-    fig.savefig(FIG / "subject.pdf")
+    fig.savefig(FIG / "subject.pdf", metadata={"CreationDate": None})
 
 
 def fig_plan(hdr, clipped, name="plan", worst=0.19, start="4 photos of the subject and a sheet of paper"):
@@ -137,7 +137,7 @@ def fig_plan(hdr, clipped, name="plan", worst=0.19, start="4 photos of the subje
         ax.grid(axis="y", color=GRID, lw=0.5)
         ax.tick_params(length=0)
     fig.tight_layout(pad=0.4, w_pad=1.2)
-    fig.savefig(FIG / f"{name}.pdf")
+    fig.savefig(FIG / f"{name}.pdf", metadata={"CreationDate": None})
 
 
 CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off",
@@ -177,7 +177,7 @@ def fig_stress(rows):
     axes[1].plot([], [], "o", ms=2.6, color=INK, label="estimate")
     axes[1].legend(frameon=False, fontsize=6.6, loc="upper right", handlelength=1.4, labelspacing=0.7)
     fig.tight_layout(pad=0.4, w_pad=1.0)
-    fig.savefig(FIG / "stress.pdf")
+    fig.savefig(FIG / "stress.pdf", metadata={"CreationDate": None})
 
 
 def write_table(name, header, body, align):
@@ -362,7 +362,7 @@ def draw_teaser(room="room_panels"):
         ax.set_title(t, fontsize=6.8, pad=3)
         ax.axis("off")
     fig.subplots_adjust(0.002, 0.01, 0.998, 0.86, wspace=0.03)
-    fig.savefig(FIG / "teaser.pdf", dpi=400)
+    fig.savefig(FIG / "teaser.pdf", dpi=400, metadata={"CreationDate": None})
     return {k: mean(k) for k in ("known", "estimate", "darkest", "brightest")}
 
 
@@ -543,6 +543,12 @@ def main():
                 bias = by_room(q, lambda g: col(g, "estimate_" + key).mean() - 1)
                 f.write(f"\\newcommand{{\\Set{key.capitalize()}{tag}}}{{{100 * by_room(q, lambda g: off(g, 'estimate_' + key)):.0f}}}\n"
                         f"\\newcommand{{\\SetBias{key.capitalize()}{tag}}}{{{abs(100 * bias):.0f}}}\n")
+        # The objects lit by what a ball mirrors (learned_light.py): a real one, and those that a diffusion model paints
+        balls = load("light_learned")
+        for method, name in (("mirror ball", "Ball"), ("DiffusionLight-Turbo", "Learned")):
+            if q := [r for r in balls if r["method"] == method]:
+                e = 100 * np.abs(col(q, "brightness") - 1)
+                f.write(f"\\newcommand{{\\{name}Error}}{{{e.mean():.0f}}}\n\\newcommand{{\\{name}Worst}}{{{e.max():.0f}}}\n")
     chosen, others = load_trained(), load_trained("light_trained_test")
     if chosen[0]:
         trained_table([("Lamps, window", *chosen)] + [("Ceiling panels, partition, glowing ceiling", *others)] * bool(others[0]))

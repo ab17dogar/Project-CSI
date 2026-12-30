@@ -28,7 +28,8 @@ Bars: everything the walls allow. Dots: our estimate. Black: the capture as it i
 
 Fig.~\ref{fig:subject} and Table~\ref{tab:subject} show the main result. Four photos of the table light the objects with an error of
 \KnownErrHdrFour\%, and \KnownErrClipFour\% if the photos clip. The estimate from the \emph{same} photos and one of a sheet of paper is off by \EstHdrFourPaper\% and
-\EstClipFourPaper\%; averaged over $2$ to $24$ photos, by \EstFewHdr\% and \EstFewClip\%. It is not always an improvement. In the lamp room with full dynamic range, one lamp is already in the photos, little is missing, and
+\EstClipFourPaper\%; averaged over $2$ to $24$ photos, by \EstFewHdr\% and \EstFewClip\%. For comparison, the reflection in a real mirror ball~\cite{Debevec1998} at the place of the objects, photographed with full dynamic range, lights them with an error of \BallError\%
+(\BallWorst\% at worst): it shows all of the light, but only as it arrives at one point. Our estimate is not always an improvement. In the lamp room with full dynamic range, one lamp is already in the photos, little is missing, and
 the estimate adds light that is not there (\LampsKnown\% becomes \LampsEst\%). More photos of the subject do not solve the problem: with all $24$, the capture still misses \KnownHdrTwentyFour\% and \KnownClipTwentyFour\% of the
 light, because it is not where the camera points. The estimate is not limited to the mean brightness. For blocks of $13 \times 13$ pixels, which include reflections and
 shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%, and from \KnownBlocksClipFour\% to \EstBlocksClipFourPaper\%.
