@@ -505,6 +505,7 @@ relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired s
 - The smoother the objects, the less there is to gain, because BSDF rays find the lamps themselves. With all three objects of the same material (`benchmarks/results/materials`), ours has this many times less error than
   BSDF sampling in `lamps` and in the lecture room: matte 345 and 88, plastic of roughness 0.35 248 and 42, metal of roughness 0.5 106 and 13, of 0.25 18 and 3.6, and of 0.1, nearly a mirror, 1.8 and 1.5. Down to 0.25 no other method
   has less error. At 0.1 lamps by threshold have 0.63x our error in `lamps` and the same in the lecture room.
+- The gain hardly depends on how long a render takes (`benchmarks/results/convergence`): from 0.5 to 32 s ours has 99 to 154 times less error than BSDF sampling in `lamps` and 15 to 22 times in the lecture room.
 - One mixture reaches some decimetres: fitted to the light 0.25 or 0.5 m beside the objects, it changes the error by at most 2% on average. At 1 m the error is 14% higher, at 1.5 m 25% (`benchmarks/results/reach`).
 
 The earlier runs `rooms_sampling`, `rooms_sampling_uplight`, `kappa` and `kappa_uplight` had one weight per

@@ -238,6 +238,9 @@ claim("materials: ours beats BSDF sampling with all five, in both captures", len
 claim("materials: down to a roughness of 0.25 no other method has a lower error", all(y[2] >= 1 and y[0] > 0.95 for (_, k), x in v.items() if k != "metal_0.1" for y in x.values()), {"/".join(k): round(min(y[0] for y in x.values()), 2) for k, x in sorted(v.items())})
 claim("materials: at 0.1 thresholded emitters are as good in the lecture room and better in Lamps", v["hall", "metal_0.1"]["emitters_ray"][1] < 1 < v["hall", "metal_0.1"]["emitters_ray"][2] and below(v["Lamps", "metal_0.1"]["emitters_ray"]),
       {k: np.round(v[k, "metal_0.1"]["emitters_ray"], 2).tolist() for k in ("Lamps", "hall")})
+over_time = m.errors_in_parts("convergence")
+v = {s: {a: m.compare(over_time, (s,), a, OURS) for a in {k[1] for k in over_time} - {OURS}} for s in {k[0] for k in over_time}}
+claim("0.5 to 32 s per render: ours has the lowest error at each of the four times in both captures", len(v) == 8 and all(above(x) for w in v.values() for x in w.values()), {s.split("/")[0]: round(min(x[1] for x in w.values()), 2) for s, w in v.items()})
 claim("reach: up to half a metre the error changes by a few percent at most on average, then it rises", all(abs(gmeans[d] - 1) < 0.03 for d in (0.25, 0.5)) and 1.05 < gmeans[1] < gmeans[1.5], gmeans)
 power = [mean[s, POWER] / mean[s, OURS] for s in {k[0] for k in mean}]
 claim("reach: on average a mixture from 1.5 m away is still better than selection by power", gmeans[1.5] < np.exp(np.mean(np.log(power))), round(float(np.exp(np.mean(np.log(power)))), 2))

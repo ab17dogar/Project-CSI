@@ -1203,21 +1203,40 @@ BSDF sampling & 1.00 &  & 1.00 & 645 & 1.00 &  & 1.00 & 2782 \\
 \end{tabular}
 \end{center}
 \begin{center}\footnotesize
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrrrrrrr@{}}
 \toprule
- & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos, 0.5\,s} \\
- & \multicolumn{4}{c}{BSDF sampling: relMSE 11} \\
-\cmidrule(lr){2-5}
- & equal time & 95\% interval & equal samples & spp \\
+ & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos, 0.5\,s} & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos, 2\,s} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 11} & \multicolumn{4}{c}{BSDF sampling: relMSE 1.88} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
 \midrule
-BSDF sampling & 1.00 &  & 1.00 & 2 \\
-\multicolumn{5}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
-\quad power & 1.22 & 0.90--1.55 & 1.07 & 2 \\
-\quad power, one of 16 samples & 0.56 & 0.33--0.88 & 0.32 & 2 \\
-\multicolumn{5}{@{}l}{\emph{MIS, one weight per ray}} \\
-\quad \textbf{ours} & 0.045 & 0.030--0.067 & 0.039 & 2 \\
-\multicolumn{5}{@{}l}{\emph{MIS, directions from maps of the light}} \\
-\quad one map per object & 0.27 & 0.22--0.33 & 0.23 & 2 \\
+BSDF sampling & 1.00 &  & 1.00 & 2 & 1.00 &  & 1.00 & 13 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 1.22 & 0.90--1.55 & 1.07 & 2 & 1.17 & 1.05--1.31 & 0.93 & 10 \\
+\quad power, one of 16 samples & 0.56 & 0.33--0.88 & 0.32 & 2 & 0.49 & 0.43--0.54 & 0.32 & 9 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{ours} & 0.045 & 0.030--0.067 & 0.039 & 2 & 0.067 & 0.052--0.086 & 0.049 & 10 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.27 & 0.22--0.33 & 0.23 & 2 & 0.26 & 0.21--0.30 & 0.22 & 12 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos, 8\,s} & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos, 32\,s} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.42} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.10} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 64 & 1.00 &  & 1.00 & 271 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 1.14 & 1.04--1.23 & 0.89 & 50 & 1.07 & 0.98--1.14 & 0.83 & 211 \\
+\quad power, one of 16 samples & 0.46 & 0.41--0.51 & 0.31 & 43 & 0.45 & 0.42--0.47 & 0.29 & 179 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{ours} & 0.068 & 0.062--0.077 & 0.047 & 43 & 0.058 & 0.053--0.063 & 0.041 & 191 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.24 & 0.22--0.28 & 0.21 & 53 & 0.22 & 0.21--0.24 & 0.19 & 229 \\
 \bottomrule
 \end{tabular}
 \end{center}

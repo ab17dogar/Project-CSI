@@ -159,7 +159,7 @@ def fig_overview():
              *((name, color, marker, {s: {m: r for (*x, m), r in rows.items() if tuple(x) == s} for s in dict.fromkeys(k[:2] for k in rows)}, lambda s: s[1] == "complete-hdr")
                for name, color, marker, rows in (("trained", ORANGE, "s", trained), ("real rooms", GREEN, "^", real)))]
     shown = {"mis_power": "power,\nstandard MIS", "mis_power_M16": "power,\nresampled", "mis_tree": "light tree", "emitters_ray": "emitters by\nthreshold", "map_ray": "maps at\nthe objects", POWER: "compensated,\nper ray", OURS: "ours"}
-    fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.7), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.45), sharey=True)
     for ax, hdr in zip(axes, (True, False)):
         some = [(color, marker, rows[s]) for _, color, marker, rows, is_hdr in kinds for s in rows if is_hdr(s) == hdr]
         for i, m in enumerate(shown):
@@ -381,7 +381,7 @@ def fig_places():
         return print("no results at other places; skipping their figure")
     shown = {"mis_power": "power, standard MIS", "mis_power_M16": "power, resampled", "emitters_ray": "emitters by threshold", "map_ray": "maps at the objects", POWER: "compensated, one\nweight per ray", OURS: "ours"}
     look = dict(zip(REAL, ((BLUE, "o"), (ORANGE, "s"), (GREEN, "^"))))
-    fig, ax = plt.subplots(figsize=(3.4, 1.95))
+    fig, ax = plt.subplots(figsize=(3.4, 1.75))
     for i, m in enumerate(shown):
         for j, s in enumerate(spots):
             color, marker = look[s.split("/")[0]]
@@ -791,6 +791,12 @@ def study_numbers():
         room, name = "Lamps" if s.startswith("room_lamps/") else "Hall", {"matte": "Matte", "metal_0.25": "Smooth", "metal_0.1": "Mirror"}
         if m == ours and (kind := next((n for k, n in name.items() if s.endswith("_" + k)), None)):
             out[f"Material{room}{kind}"] = times(1 / compare(errors_in_parts("materials"), (s,), ours, "bsdf")[0])
+
+    # Shorter and longer renders
+    if times_of := errors_in_parts("convergence"):
+        for name, room in (("Lamps", "room_lamps"), ("Hall", "real_lectureroom")):
+            v = [1 / compare(times_of, (s,), ours, "bsdf")[0] for s in dict.fromkeys(k[0] for k in times_of) if room in s]
+            out |= {f"Convergence{name}Low": times(min(v)), f"Convergence{name}High": times(max(v))}
 
     # Resampling with our compensation and 4, 16 or 64 candidates, relative to ours, in the captures that are finished
     if tries := candidate_errors():

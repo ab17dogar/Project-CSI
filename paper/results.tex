@@ -62,8 +62,7 @@ power selection in every capture, but evaluating its probabilities for every Gau
 number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in two of the four
 clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
 $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. With one weight per Gaussian it then beats
-selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), where small lights are at different
-distances, but with one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$).
+selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), but with one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$).
 
 \emph{Where light samples go} matters less here than in trained captures. Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that light samples find it anyway. Training does not (Sec.~\ref{sec:real}).
 Selection by arriving light instead of emitted power changes the error by $\ArrivalLow$--$\ArrivalHigh\times$. Our mixture, weighed at every point, lowers the error per sample in all nine captures ($\ThirdSampleLow$--$\ThirdSampleHigh\times$), but it takes more time.
@@ -91,8 +90,7 @@ parallax~\cite{Ruppert2020}, by distances that have to be estimated. In a mixtur
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
 BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfter$ over the four rooms that we clip.
 
-\emph{Stochastic transparency} does not pay here. It renders only \StochasticSamples\% more samples in the same time, and picking one Gaussian of a ray instead of blending all of them
-adds noise. With it, our error is $\StochasticLow$--$\StochasticHigh\times$ as high, and $\HybridLow$--$\HybridHigh\times$ with stochastic bounce rays alone.
+\emph{Stochastic transparency} does not pay here. To pick one Gaussian of a ray instead of blending all of them adds noise and renders only \StochasticSamples\% more samples in the same time, so that our error is $\StochasticLow$--$\StochasticHigh\times$ as high.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
 
 The value of $\kappa$ is not critical, as long as it is not below $1$ (supplement): from $1$ to $4$ the error changes by at most $6\%$, at $8$ it
@@ -187,8 +185,7 @@ $\RealRayLow$--$\RealRayHigh\times$, and drawing directions from the mixture $\R
 \emph{Emitted power misleads.} In the lecture room, selection by power leaves \ThinPower\% of the light from bright directions to where light samples are rarer than BSDF samples,
 and our mixture \ThinOurs\%. Without the third step our method would be only \RealPowerGainLow{} to \RealPowerGainHigh{} times better than BSDF sampling. To choose the same Gaussians by the light that arrives from them, measured with as many rays, goes part of the way: the error falls to
 $\RealArrivalLow$--$\RealArrivalHigh$ times that of selection by power. Drawing directions from the mixture lowers it to $\RealEvenLow$--$\RealEvenHigh$ times that again, because light samples then reach the rims of the lamps, too, and a ray adds up
-\RealTermsLow{} to \RealTermsHigh{} densities instead of \RealTermsArrivalLow{} to \RealTermsArrivalHigh{}. And weighing the mixture at every point lowers it once more, to $\RealWeighLow$--$\RealWeighHigh$ times, because light samples prefer the lamps
-that matter most there and hardly ever go below the horizon of a surface. Nearly all of this is due to the cosine~\cite{Lelyakin2025} ($\RealCosineLow$--$\RealCosineHigh\times$). The distance adds almost nothing ($\RealDistanceLow$--$\RealDistanceHigh\times$), because the shares were measured at the objects, which are small against their distance to the lamps. It counts once a light is near: with a lamp $24$\,cm above one of the objects it lowers the error to $\NearLampDistanceLow\times$ that with the cosine alone, and with a window $13$\,cm beside them to $\NearWindowDistanceLow\times$. Thresholded emitters are selected by
+\RealTermsLow{} to \RealTermsHigh{} densities instead of \RealTermsArrivalLow{} to \RealTermsArrivalHigh{}. And weighing the mixture at every point lowers it once more, to $\RealWeighLow$--$\RealWeighHigh$ times. Nearly all of this is due to the cosine~\cite{Lelyakin2025} ($\RealCosineLow$--$\RealCosineHigh\times$), with which light samples hardly ever go below the horizon of a surface. The distance adds almost nothing ($\RealDistanceLow$--$\RealDistanceHigh\times$), because the shares were measured at the objects, which are small against their distance to the lamps. It counts once a light is near: with a lamp $24$\,cm above one of the objects it lowers the error to $\NearLampDistanceLow\times$ that with the cosine alone, and with a window $13$\,cm beside them to $\NearWindowDistanceLow\times$. Thresholded emitters are selected by
 power as well, so a perfect mask of the lamps does not help: our error is $\RealEmittersLow$--$\RealEmittersHigh$ times theirs. Maps of the light at the objects have \RealMapLow{} to \RealMapHigh{} times our error.
 
 \emph{Resampling} divides the error of standard MIS by \RealResampledStandardLow{} to \RealResampledStandardHigh{} here, because with $16$ candidates light samples get more of the weight. But the candidates are judged by what they would bring if nothing stood in the way, and
@@ -205,6 +202,8 @@ BSDF sampling there, \PlacesGainMean{} times on (geometric) average, and no othe
 
 \emph{Other materials.} We repeat the comparison in \emph{Lamps} and in the lecture room with all three objects of the same material. Our error is $\MaterialLampsMatte$ and $\MaterialHallMatte$ times lower than that of BSDF sampling when they are matte, $\MaterialLampsSmooth$ and $\MaterialHallSmooth$ times
 with metal of roughness $0.25$, and still $\MaterialLampsMirror$ and $\MaterialHallMirror$ times at a roughness of $0.1$, where BSDF rays find the lamps themselves. Down to a roughness of $0.25$ no other method has a lower error. At $0.1$ thresholded emitters are as good in the lecture room and better in \emph{Lamps}.
+
+\emph{Shorter and longer renders} change little (supplement). From $0.5$ to $32$\,s per render, our error is \ConvergenceLampsLow{} to \ConvergenceLampsHigh{} times lower than that of BSDF sampling in \emph{Lamps}, and \ConvergenceHallLow{} to \ConvergenceHallHigh{} times in the lecture room.
 
 \emph{How far one mixture reaches.} We fit the mixture to the light at a point beside the objects instead of at them, in four directions and in \ReachCaptures{} captures. At $0.25$ and $0.5$\,m our error changes by at most \ReachNear\% on average. At $1$\,m it is \ReachOne\% higher and at $1.5$\,m \ReachMore\%
 (at worst \ReachMoreWorst{} times as high), while that of selection by power is \ReachPower{} times as high. An object that moves by some decimetres needs no new mixture, and a larger one could share a few.
