@@ -2,7 +2,7 @@
 """How well does learned light estimation light the objects? A baseline for light_aware.py.
 
     python3 benchmarks/learned_light.py photos       # the input, in captures/learned: four ordinary photos of the table in each of six rooms
-    # on a GPU: DiffusionLight-Turbo for every photo; its chrome balls go to balls/<room>_<photo>_ev{0,-25,-50}.png, those of DiffusionLight to balls_original/
+    # chrome_balls.py: DiffusionLight-Turbo paints a chrome ball into every photo, balls/<room>_<photo>_ev{0,-25,-50}.png; those of DiffusionLight would go to balls_original/
     python3 benchmarks/learned_light.py evaluate     # the objects lit by these balls, against the truth
 
 DiffusionLight (Phongthawee et al. 2024, Chinchuthakun et al. 2025) paints a
