@@ -485,6 +485,13 @@ def real_rooms(rows):
     write_table("real", "".join(rf"& \multicolumn{{5}}{{c}}{{{x}}} " for x in names) + r"\\ " + "".join(rf"\cmidrule(lr){{{2 + 5 * k}-{6 + 5 * k}}}" for k in range(len(names))) + "\n" +
                 "& \\multicolumn{2}{c}{error (\\%)} & \\multicolumn{2}{c}{range} & " * len(names) + r"\\" + "\n" + ("& capt. & est. & -- & paper & holds " * len(names)).rstrip(), body, "l" + "rrrrr" * len(names))
     out["RealHolds"], out["RealAll"] = coverage(rows)
+    sheet, missed = pick(rows, paper=1), [r for r in rows if not r["holds"]]
+    out["RealPaperHolds"], out["RealPaperAll"] = coverage(sheet)
+    out |= {"RealBetter": sum(abs(r["estimate"] - 1) < abs(r["known"] - 1) for r in sheet), "RealOwnMean": pct(by_room(rows, lambda g: col(g, "accuracy").mean())),
+            "RealMissedWord": ("no", "one", "two", "three", "four", "five")[len(missed)], "RealMissLow": pct(min(col(missed, "lo")) - 1), "RealMissHigh": pct(max(col(missed, "lo")) - 1)}
+    for n, count in ((4, "Four"), (12, "Twelve")):  # where the estimate fails: the lecture room with full dynamic range
+        hall = pick(sheet, room="lectureroom", kind="hdr", photos=n)
+        out |= {f"RealHallKnown{count}": pct(off(hall, "known")), f"RealHallEst{count}": pct(off(hall, "estimate"))}
     out |= {"RealPlaces": len({(r["room"], r["place"]) for r in rows}), "RealOwnLow": pct(min(col(rows, "accuracy"))), "RealOwnHigh": pct(max(col(rows, "accuracy")))}
     # The truth: how much its lamps were scaled to send the photos' light back to their cameras, does it agree with the trained captures, and does the object see holes in it?
     scaled = [json.loads(f.read_text())["lamps_scaled"] for f in sorted((RESULTS / "light_real").glob("*.json"))]

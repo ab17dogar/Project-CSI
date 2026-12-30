@@ -84,6 +84,22 @@ Clipped windows and lamps, and walls that are uneven by centimetres, make these 
 if the lights are in them: photos of a table show half of the ceiling. Photograph the ceiling, too, and give the training distances if you can
 ([why](CAPTURES.md#walls-need-distances)).
 
+**Real photos.** Three rooms that others photographed with exposure series (`benchmarks/real_light.py`, [results](../benchmarks/results/light_real), 30 December 2026): a classroom, a conference room and a lecture room of 16 x 11 m.
+A white cube at 14 places, 4 or 12 photos that show the place, and all photos of the room (99 to 278) as the truth. The range holds in 253 of 256 cases, with a sheet of paper in 128 of 128. Average over the rooms, with a sheet of paper:
+
+| Photos of the place | As captured | estimate | range |
+|---|---:|---:|---:|
+| 4, ordinary | 57% | **16%** | 14.8 |
+| 12, ordinary | 48% | **14%** | 7.3 |
+| 4, HDR | 36% | **28%** | 8.4 |
+| 12, HDR | 17% | **21%** | 4.1 |
+
+- With ordinary photos the estimate helps in every room (54% to 20%, 47% to 10%, 69% to 19% with four). **Use it for these.**
+- With HDR photos it helps in the two smaller rooms (52% to 15%, 37% to 8%) and does harm in the lecture room (19% to 60%), where the photos already show most of the light. To explain the walls it adds a few very bright lamps that no photo of the
+  place shows, often where there are none.
+- The ranges are wide, because these captures explain their own walls to within 13% only (5% in the synthetic rooms). Without a sheet of paper three of them start above the truth.
+- The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
+
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
 measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
 rays aimed at every unseen patch (no gain). Two limits to keep in mind: the range assumes hidden light spread over patches of at least 0.6 m,
@@ -103,8 +119,8 @@ positions in the capture's coordinates instead.) The report says how bright a wh
 it could be, and what to photograph next ("stand where you took IMG_012 and turn 48 degrees up"). `map.png` shows
 the places from above.
 
-**The tool has been tested on two trained captures of synthetic rooms** (from rendered photos, eight ways of training each) and on synthetic captures that were
-rotated, rescaled, sRGB-encoded and clipped as real ones are. A room captured with a real camera is still to come, see the protocol below.
+**The tool has been tested** on trained captures of five synthetic rooms (from rendered photos), on synthetic captures that were rotated, rescaled, sRGB-encoded and clipped as real ones are, and, with photos as they are, in three real rooms
+(above). A room with real objects and a real sheet of paper is still to come, see the protocol below.
 
 ### Protocol for a room of your own
 
@@ -160,5 +176,5 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 - Nothing unseen stands between known light and the object.
 - The capture's geometry is right where it exists.
 
-The first two are tested by breaking them; the range held in every case we tried. The range covers light the
+The first two are tested by breaking them; the range held in every case we tried. In real rooms it held with a sheet of paper, and in all but three cases without. The range covers light the
 capture is *missing*. Errors in what it does show are covered only on average, through the tolerance.

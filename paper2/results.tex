@@ -120,6 +120,38 @@ where windows and lamps clip, the estimates stay off by \TrEstCompleteDepth\% an
 from photos of the table, plain 3DGS does as well (\TrEstCasualPlain\% and \TeEstCasualPlain\%). The second is roughness. Trained walls are uneven by centimeters, and the captures admit it: they explain their own walls to within \TaOwnLow--\TaOwnHigh\%,
 against \AccBaseFour\% for the fused captures above, and their ranges are wider.
 
+\subsection{Real photographs}\label{sec:real}
+
+\begin{table*}[t]
+\centering\footnotesize\setlength{\tabcolsep}{2.6pt}
+\input{tables/real}
+\caption{Real photographs of three rooms: a white cube on a table or at another place, lit by what $4$ or $12$ photos of that place show. The light that all photos of the room show together stands in for the truth.
+Error of the cube's brightness as captured (capt.) and as estimated with a sheet of paper (est.), the range without (--) and with the paper, and how many ranges hold the truth.}
+\label{tab:real}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{real}
+\caption{Every case in the real rooms with a sheet of paper: the brightness of the white cube as captured, as estimated, and everything that the walls allow. The groups are places in a room.}
+\label{fig:real}
+\end{figure*}
+
+So far every photo was rendered. We now take three rooms that others have photographed from a tripod, with exposure brackets, and published with the poses of the camera: a classroom and a conference room~\cite{FIPT2023}, and a lecture room of
+$16 \times 11$\,m~\cite{EAGPT2026}, with $278$, $190$ and $99$ photos. A white cube stands on a table or at another free place, \RealPlaces{} places in all. A capture is made of $4$ or $12$ of the photos that show the place, drawn at random three times (once in the lecture room),
+either with full dynamic range or clipped at white, as ordinary photos are. How far away the surfaces are comes from a capture that was trained on all photos of the room. Two rules are owed to these photographs: clipped surfaces that face up are no lamps (Sec.~\ref{sec:unknown}), and walls that are $3$ to $4$\,cm rough still count as flat. We chose the
+second one by how many tiles it gives and how well they agree, not by the error. All other settings are the ones above.
+
+Nobody measured the light in these rooms. What \emph{all} photos of a room show together stands in for the truth. We fuse them, scale the lamps (by \RealLampsLow--\RealLampsHigh) so that they send the light of the photos back to their cameras,
+and path trace the light that arrives at the cube. The light in the trained capture of the same photos differs from this by \RealTrained\% on average. No sheet of paper lay in the rooms, so we compute its color from the truth, too.
+
+\emph{The range} holds the truth in \RealHolds{} of \RealAll{} cases, and with a sheet of paper in \RealPaperHolds{} of \RealPaperAll{} (Table~\ref{tab:real}, Fig.~\ref{fig:real}). In the \RealMissedWord{} exceptions, full-range photos of the lecture room without a sheet, it starts \RealMissLow--\RealMissHigh\% above the truth. But the ranges are wide. These captures
+explain their own walls to within \RealOwnMean\% on average, against \AccBaseFour\% for the fused ones, and with the sheet the brightest possible cube is still \RealRangePaperFourHdr{} times as bright as the darkest for four photos with full range and \RealRangePaperFourClip{} times for ordinary ones (with twelve photos \RealRangePaperTwelveHdr{} and \RealRangePaperTwelveClip{} times).
+
+\emph{The estimate} helps where it is needed most, with ordinary photos. With a sheet of paper it reduces the error in every room, on average from \RealKnownFourClip\% to \RealEstFourClip\% for four photos and from \RealKnownTwelveClip\% to \RealEstTwelveClip\% for twelve. With full dynamic range it does so in the two smaller rooms, but not in the lecture room.
+There the light in the photos is off by only \RealHallKnownFour\% and \RealHallKnownTwelve\%, and the estimate by \RealHallEstFour\% and \RealHallEstTwelve\%: to explain the walls it adds a few very bright lamps where these photos do not look, often in places where the other photos of the room show none. As in the lamp room of Fig.~\ref{fig:subject}, an estimate can do harm where little is missing. In \RealBetter{} of \RealPaperAll{} cases it is closer to the
+truth than the capture as it is.
+
 \subsection{Ablation}
 
 \begin{table}[t]

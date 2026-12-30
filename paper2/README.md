@@ -21,8 +21,9 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
       settings were chosen on two rooms and then fixed for three others.
 - [ ] **A real room, captured twice.** Everything here is synthetic. The [protocol](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)
       takes an afternoon, a camera and a GPU for training. This decides whether the paper stands.
-- [ ] Until then, real photographs of three public rooms (`benchmarks/real_light.py`): a few of them that show a table are the casual capture, and all of them together the truth.
-      `benchmarks/real_plan.py` lets the planner choose more of them.
+- [x] Until then, real photographs of three public rooms (`benchmarks/real_light.py`, 30 December 2026): a few of them that show a table are the casual capture, and all of them together the truth. The range holds in 253 of 256 cases, with a
+      sheet of paper in all. The estimate helps with ordinary photos in every room (57% to 16% error on average), and does harm with HDR photos of the lecture room.
+- [ ] The planner on the same photographs (`benchmarks/real_plan.py`): it runs after the last studies of paper 1.
 - [x] Compare every sentence about related work with the full texts (26 December 2026,
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)). LightHarmony3D and AIR, both from December 2026, read the walls as we do.
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
