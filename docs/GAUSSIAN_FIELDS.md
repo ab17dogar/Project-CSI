@@ -542,7 +542,7 @@ One in twenty 95% intervals misses 1 even without a bias, and here one does. The
 `benchmarks/point_check.py` is much sharper, for matte surfaces lit directly by the capture. A white square of 1 cm takes the place of the objects, and its light with our method is compared with the sum over pictures of the capture
 that are taken from there in all directions, which need no light sampling (`benchmarks/results/bias_points`). At 36 points on the objects in six captures the two differ by at most 0.04%. The standard error is
 0.03% or less at all but three points of the lecture room (0.05% at two, 0.15% at one). A point where the two differ by more than three standard errors, or where that error is above 0.1%, is measured again with new random numbers, more pictures and more renders
-(`benchmarks/results/bias_points_again`): one in the conference room (0.9996, 3.6 standard errors) and the one with 0.15% in the lecture room.
+(`benchmarks/results/bias_points_again`). This happened to one in the conference room (0.9996, 3.6 standard errors; again: 0.9998, 1.7 standard errors) and to the one with 0.15% in the lecture room (again: 1.0001, with 0.04%).
 
 ## Baselines in the same renderer
 

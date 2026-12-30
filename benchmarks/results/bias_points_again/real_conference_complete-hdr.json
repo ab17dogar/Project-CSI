@@ -1,0 +1,29 @@
+{
+  "method": "mixture",
+  "spp": 25,
+  "renders": 32,
+  "pictures": 6,
+  "width": 512,
+  "most_close_ups": 24,
+  "renderer_commit": "2e30294",
+  "places": [
+    {
+      "place": "plastic, (-1, 0.5, 0.3)",
+      "at": [
+        -0.5328,
+        1.0364,
+        0.1018
+      ],
+      "facing": [
+        -0.8639,
+        0.4319,
+        0.2592
+      ],
+      "close_ups": 24,
+      "pictures": 1.1361000326164301,
+      "pictures_error": 5.01052657890589e-05,
+      "ours": 1.1358888917619736,
+      "ours_error": 0.00011453608817618307
+    }
+  ]
+}
