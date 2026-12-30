@@ -34,6 +34,8 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
 - [x] Compare the bibliography with arXiv, Crossref and the publishers (27 December 2026, new references 29 December).
 - [x] Check the method for bias in whole captures, against BSDF sampling, which shares none of its light sampling
       ([what came out](../docs/GAUSSIAN_FIELDS.md#check-for-bias-in-whole-captures)).
+- [x] Questions that a reviewer may ask, measured on 29 and 30 December 2026: other materials from matte to nearly a mirror and a dragon of 871k triangles (`material_study.py`), renders from 0.5 to 32 s, resampling with
+      the best number of candidates in every capture, lights right beside the objects (`near_study.py`), the light at single points (`point_check.py`).
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
 - [x] The layout of Eurographics (`egsr.tex`), and a draft of the poster abstract for Eurographics 2027 (`poster.tex`), due on 27 February

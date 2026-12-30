@@ -411,7 +411,7 @@ relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 co
 - Resampling (one of 16 light samples is traced) helps standard MIS where the nearest of several small lamps matters most (0.36-0.41x in `lamps` and `panels`) and raises its error elsewhere (up to 2.17x).
   Together with compensation, and with the best of 4, 16 and 64 light samples in each capture (`benchmarks/results/resampling_settings`), it comes closest to ours here: 0.75x our error in the clipped `panels` (4 samples),
   0.92-1.05x in `panels` (16), `uplight` and the clipped `lamps` and `window` (4), and 1.2-1.6x in `lamps` (16), `window`, `glow` and the clipped `uplight` (4). Where Gaussians pile up it falls far behind: 2.9x our error in the
-  conference room and 4.4x in the classroom (16), 5.8x in the lecture room and 28x with 1000 overlapping Gaussians (64).
+  conference room and 4.4x in the classroom (16), 5.8x in the lecture room (64), 16x and 3.3x in `lamps` and `window` trained from HDR photos (64 and 4), and 28x with 1000 overlapping Gaussians (64).
 - Lamps found by a perfect threshold are as good a choice where lamps or a window light the objects (ours has 0.66-1.66x their error), and have more than three times our error where a bright patch
   of ceiling does (`uplight`).
 - Maps of the light at the objects are about as good where the sources are large or clipped (1.30x our error in `glow`, 1.03x in `window`, 1.02x in `uplight`, 0.94-1.04x in the clipped captures), and far behind

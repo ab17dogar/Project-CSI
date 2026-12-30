@@ -586,6 +586,7 @@ def study_numbers():
     lamps, panels, window, uplight, glow = hdr
     rows, seeds = sampling_rows(), seed_errors()
     ratio = lambda s, a, b="bsdf": compare(seeds, (s,), a, b)[0]
+    best = {s: min(v.values()) for s, v in candidate_errors().items()}  # resampling with our compensation and the best number of candidates, relative to ours
     out = {}
 
     def span(name, a, b, scenes=(*hdr, *ldr)):
@@ -695,9 +696,9 @@ def study_numbers():
     # For every capture: is it from HDR photos, and is the whole interval of our error below that of BSDF sampling?
     trained_scenes = scenes
     won = [(s in hdr, compare(seed_errors(), (s,), ours, "bsdf")[2] < 1) for s in hdr + ldr] + [(s[1] == "complete-hdr", compare(trained, s, ours, "bsdf")[2] < 1) for s in scenes]
-    # Against the other approaches: one of 16 light samples (the best of its three versions), maps of the light at the objects
+    # Against the other approaches: resampling (the best of its versions), maps of the light at the objects
     if (*bright[0], "comp_power_M16") in trained:
-        out["TrResampledBest"] = times(min(compare(trained, s, m, ours)[0] for s in bright for m in ("mis_power_M16", "emitters_M16", "comp_power_M16")))
+        out["TrResampledBest"] = times(min([compare(trained, s, m, ours)[0] for s in bright for m in ("mis_power_M16", "emitters_M16", "comp_power_M16")] + [v for s, v in best.items() if "/room_" in s]))
         out |= {name + ROOMS[s[0]]: about(compare(trained, s, m, ours)[0]) for s in scenes if s[1] == "complete-hdr" for name, m in (("TrMap", "map_ray"), ("TrEmitters", "emitters_ray"))}
         v = [compare(trained, s, "map_ray", ours)[0] for s in ordinary]
         out |= {"TrMapOrdinaryLow": two(min(v)), "TrMapOrdinaryHigh": two(max(v))}
@@ -799,8 +800,7 @@ def study_numbers():
             v = [1 / compare(times_of, (s,), ours, "bsdf")[0] for s in dict.fromkeys(k[0] for k in times_of) if room in s]
             out |= {f"Convergence{name}Low": times(min(v)), f"Convergence{name}High": times(max(v))}
 
-    # Resampling with our compensation and the best of 4, 16 and 64 candidates in each capture, relative to ours. The groups are named in the text; check_claims.py tests them.
-    best = {s: min(v.values()) for s, v in candidate_errors().items()}
+    # Resampling at its best in each capture. The groups are named in the text; check_claims.py tests them.
     even, behind = [best[s] for s in (panels, uplight, ldr[0], ldr[2])], [best[s] for s in (lamps, window, glow, ldr[3])]
     out |= {"ResampledBestAhead": two(best[ldr[1]]), "ResampledBestEvenLow": two(min(even)), "ResampledBestEvenHigh": two(max(even)), "ResampledBestBehindLow": times(min(behind)), "ResampledBestBehindHigh": times(max(behind)),
             "RealResampledBest": times(min([v for s, v in best.items() if "real_" in s] + [compare(real, s, "emitters_M16", ours)[0] for s in dict.fromkeys(k[:2] for k in real) if s[1] == "complete-hdr"])),

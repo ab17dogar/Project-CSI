@@ -95,7 +95,7 @@ best = {s: min(v.values()) for s, v in tries.items()}
 even = [HDR[1], HDR[3], LDR[0], LDR[2]]
 claim("resampling with our compensation and the best number of candidates: ahead of ours in clipped Panels, about as good in Panels, Uplighter and clipped Lamps and Window, behind in the other four",
       set(ALL) < set(best) and best[LDR[1]] < 0.9 and all(0.9 < best[s] < 1.1 for s in even) and all(best[s] > 1.15 for s in ALL if s not in (*even, LDR[1])), {s[:24]: {n: round(float(x), 2) for n, x in v.items()} for s, v in tries.items()})
-claim("where Gaussians pile up it falls far behind", best["lamps_1000/hdr"] > 10 and all(v > 2 for s, v in best.items() if "real_" in s) and sum("real_" in s for s in best) == 3, {s[-24:]: round(float(v), 1) for s, v in best.items() if s not in ALL})
+claim("where Gaussians pile up it falls far behind", best["lamps_1000/hdr"] > 10 and all(v > 2 for s, v in best.items() if "complete-hdr" in s) and sum("complete-hdr" in s for s in best) == 5, {s[-24:]: round(float(v), 1) for s, v in best.items() if s not in ALL})
 closest = {a: np.exp(np.mean([np.log(x[0]) for x in versus(a, OURS).values()])) for a in ("mis_power", "mis_power_M16", "mis_tree", "emitters_ray", "map_ray")}
 claim("it comes closest to our method of the other approaches", np.exp(np.mean([np.log(best[s]) for s in ALL])) < min(closest.values()), {**{a: round(float(x), 2) for a, x in closest.items()}, "best resampled": round(float(np.exp(np.mean([np.log(best[s]) for s in ALL]))), 2)})
 v = versus("map_ray", OURS, HDR[:2])
