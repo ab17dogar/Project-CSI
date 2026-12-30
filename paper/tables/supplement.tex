@@ -1158,6 +1158,69 @@ BSDF sampling & 1.00 &  & 1.00 & 70 & 1.00 &  & 1.00 & 72 \\
 \bottomrule
 \end{tabular}
 \end{center}
+\Needspace{9cm}
+\section{Shorter and longer renders}
+
+\noindent 6 paired seeds.
+
+\begin{center}\includegraphics[width=0.62\textwidth]{convergence}\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lamps}, HDR capture, 0.5\,s} & \multicolumn{4}{c}{\emph{Lamps}, HDR capture, 2\,s} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 1.12} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.19} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 29 & 1.00 &  & 1.00 & 172 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.053 & 0.042--0.063 & 0.038 & 22 & 0.050 & 0.045--0.057 & 0.040 & 138 \\
+\quad power, one of 16 samples & 0.014 & 0.013--0.015 & 0.007 & 14 & 0.017 & 0.014--0.020 & 0.008 & 78 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{ours} & 0.007 & 0.005--0.009 & 0.004 & 16 & 0.010 & 0.007--0.015 & 0.005 & 83 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.059 & 0.046--0.072 & 0.045 & 23 & 0.063 & 0.055--0.074 & 0.051 & 140 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lamps}, HDR capture, 8\,s} & \multicolumn{4}{c}{\emph{Lamps}, HDR capture, 32\,s} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0498} & \multicolumn{4}{c}{BSDF sampling: relMSE 0.0117} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+ & equal time & 95\% interval & equal samples & spp & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 645 & 1.00 &  & 1.00 & 2782 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 0.050 & 0.045--0.056 & 0.039 & 505 & 0.055 & 0.051--0.059 & 0.039 & 2018 \\
+\quad power, one of 16 samples & 0.018 & 0.016--0.020 & 0.008 & 281 & 0.019 & 0.017--0.021 & 0.008 & 1156 \\
+\multicolumn{9}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{ours} & 0.009 & 0.008--0.011 & 0.004 & 292 & 0.009 & 0.008--0.009 & 0.004 & 1213 \\
+\multicolumn{9}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.064 & 0.056--0.074 & 0.049 & 505 & 0.072 & 0.065--0.080 & 0.052 & 2026 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{\emph{Lecture room}, HDR photos, 0.5\,s} \\
+ & \multicolumn{4}{c}{BSDF sampling: relMSE 11} \\
+\cmidrule(lr){2-5}
+ & equal time & 95\% interval & equal samples & spp \\
+\midrule
+BSDF sampling & 1.00 &  & 1.00 & 2 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per Gaussian}} \\
+\quad power & 1.22 & 0.90--1.55 & 1.07 & 2 \\
+\quad power, one of 16 samples & 0.56 & 0.33--0.88 & 0.32 & 2 \\
+\multicolumn{5}{@{}l}{\emph{MIS, one weight per ray}} \\
+\quad \textbf{ours} & 0.045 & 0.030--0.067 & 0.039 & 2 \\
+\multicolumn{5}{@{}l}{\emph{MIS, directions from maps of the light}} \\
+\quad one map per object & 0.27 & 0.22--0.33 & 0.23 & 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
 \section{How far one mixture reaches}
 \noindent 16 paired seeds and 3\,s per render in the idealized captures, 5 paired seeds and 8\,s per render in the real rooms. relMSE at equal time relative to that with the mixture fitted at the objects: the mean of four directions, and the lowest and the highest of them.
 \begin{center}\footnotesize

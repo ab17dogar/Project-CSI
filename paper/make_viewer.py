@@ -16,6 +16,7 @@ RESULTS = HERE.parent / "benchmarks" / "results"
 METHODS = {"bsdf": "BSDF sampling", "mis_power": "Selection by power, standard MIS", "mis_power_M16": "Power, resampled (one of 16 samples)", "mis_tree": "Light hierarchy, standard MIS",
            "emitters_ray": "Emitters by threshold, one weight per ray", "map_ray": "Maps of the light at the objects", "comp_power_ray": "Compensated, one weight per ray", "mixture": "Ours", "reference": "Reference"}
 CAPTURES = {"real_classroom_complete-hdr": "Classroom (photographs)", "real_conference_complete-hdr": "Conference room (photographs)", "real_lectureroom_complete-hdr": "Lecture room (photographs)",
+            "real_lectureroom_complete-hdr_dragon": "Lecture room, dragon",
             "room_lamps_complete-hdr": "Lamps (rendered photos)", "room_window_complete-hdr": "Window (rendered photos)", "room_uplight_hdr": "Uplighter (idealized)"}
 
 PAGE = r"""<!DOCTYPE html>
@@ -63,7 +64,7 @@ Keys: 1 to 9 choose the method on the right, with Shift the one on the left, C t
 <input class="divider" id="divider" type="range" min="0" max="100" step="0.5" value="50" aria-label="Where the left picture ends and the right one begins">
 <div class="sides"><section><h2 id="left-title">Left</h2><div class="methods" role="group" aria-labelledby="left-title" id="left-methods"></div></section>
 <section><h2 id="right-title">Right</h2><div class="methods" role="group" aria-labelledby="right-title" id="right-methods"></div></section></div>
-<p class="note">All pictures of a capture have the same exposure and are shown without interpolation. The captures of the real rooms were trained from photographs of the EAG-PT data set, CC BY 4.0.</p>
+<p class="note">All pictures of a capture have the same exposure and are shown without interpolation. The captures of the real rooms were trained from photographs of the EAG-PT data set, CC BY 4.0./*DRAGON*/</p>
 </main>
 <script>
 const DATA = /*DATA*/, METHODS = /*METHODS*/;
@@ -128,7 +129,8 @@ def main():
         data[folder] = {"name": name, "errors": {m: errors[m] for m in METHODS if m in errors},
                         "pictures": {m: "data:image/png;base64," + base64.b64encode((d / f"{m}.png").read_bytes()).decode() for m in METHODS}}
     out = HERE / "supplement_images.html"
-    out.write_text(PAGE.replace("/*COUNT*/", str(len(data))).replace("/*DATA*/", json.dumps(data)).replace("/*METHODS*/", json.dumps(METHODS)))
+    dragon = " The dragon is a model of the Stanford Computer Graphics Laboratory." if any("dragon" in k for k in data) else ""
+    out.write_text(PAGE.replace("/*COUNT*/", str(len(data))).replace("/*DRAGON*/", dragon).replace("/*DATA*/", json.dumps(data)).replace("/*METHODS*/", json.dumps(METHODS)))
     print(f"wrote {out}: {len(data)} captures, {out.stat().st_size / 1e6:.1f} MB")
 
 

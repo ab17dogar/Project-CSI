@@ -370,7 +370,8 @@ Physically accurate BRDF with:
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details. That does not cover the scanned models `assets/bunny.obj` and `assets/dragon.obj`: they come from the
+[Stanford 3D Scanning Repository](https://graphics.stanford.edu/data/3Dscanrep/) of the Stanford Computer Graphics Laboratory, which allows research and free redistribution with this credit, but no commercial use.
 
 ---
 

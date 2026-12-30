@@ -154,6 +154,9 @@ OBJECTS = "\n".join([sphere((-0.36, 0.95, 0.05), 0.2, "ins_plastic"), sphere((0.
                      box((-0.09, 0.75, 0.05), (0.15, 0.99, 0.29), "ins_clay")])
 OBJECT_CENTER = (0.0, 0.92, 0.05)
 OBJECT_MIDDLES = [(-0.36, 0.95, 0.05), (0.38, 0.93, -0.08), (0.03, 0.87, 0.17)]
+# One object with many folds in their place: the Stanford dragon (871,306 triangles, assets/dragon.obj), 75 cm long, of the plastic
+DRAGON = ('<Mesh><Position x="-0.02" y="0.9622" z="0.04"/><Scale x="0.75" y="0.75" z="0.75"/><Rotation x="0" y="1.5708" z="0"/><Material name="ins_plastic"/>'
+          '<File name="dragon.obj"/></Mesh>')
 
 
 def scene_xml(materials, objects, width=160, depth=8):

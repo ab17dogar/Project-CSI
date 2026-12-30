@@ -339,30 +339,36 @@ def fig_insertion():
 
 
 def fig_real():
-    """Fig. 1, the real rooms side by side: a photo, the capture with the objects, and what each method gives after the same time (real_rooms.py --steps pictures)."""
-    rooms = [r for r in REAL if (RESULTS / "real_mixture" / r / "relit.png").is_file()]
-    if not rooms:
-        return print("no pictures of real rooms; skipping them")
-    noise = {"bsdf": "BSDF sampling", "mis_power": "power", "mis_power_M16": "resampled", OURS: "ours"}
-    shape = lambda f: (lambda s: s[0] / s[1])(plt.imread(f).shape)
-    folder = lambda room: RESULTS / "noise_images" / f"real_{room}_complete-hdr"
+    """Fig. 1, the real rooms side by side: the capture with the dragon, a photo, and what three methods give after the same time (real_rooms.py --steps pictures --dragon)."""
+    pictures, noise = RESULTS / "real_mixture", lambda room: RESULTS / "noise_images" / f"real_{room}_complete-hdr_dragon"
+    if not all((pictures / r / "relit_dragon.png").is_file() and (noise(r) / "errors.json").is_file() for r in REAL):
+        return print("no pictures of the dragon in the real rooms; keeping Fig. 1")
+    shown = {"bsdf": "BSDF", "mis_power": "standard MIS", OURS: "ours"}
     gap, between, title = 0.025, 0.09, 0.15  # inches
-    w = (7.1 - 2 * between - 3 * gap) / 6
-    high, low = w * shape(RESULTS / "real_mixture" / rooms[0] / "relit.png"), w * shape(folder(rooms[0]) / "bsdf.png")
-    height = title + high + 2 * low + 2 * gap
+    wide = (7.1 - 2 * between) / 3
+    w = (wide - (len(shown) - 1) * gap) / len(shown)
+    high, low = 0.61 * wide, 0.75 * w
+    height = title + high + gap + low
     fig = plt.figure(figsize=(7.1, height))
-    for i, room in enumerate(rooms):
-        d, left = folder(room), i * (2 * w + gap + between)
-        errors = json.loads((d / "errors.json").read_text())
-        cells = [(RESULTS / "real_mixture" / room / "photo.png", "photograph", 0, 0), (RESULTS / "real_mixture" / room / "relit.png", "capture with objects", 0, 1)]
-        cells += [(d / f"{m}.png", f"{label} {errors[m]:#.2g}", 1 + k // 2, k % 2) for k, (m, label) in enumerate(noise.items())]
-        for path, text, row, col in cells:
-            h = high if row == 0 else low
-            top = title + (high + gap + (row - 1) * (low + gap) if row else 0)
-            ax = fig.add_axes([(left + col * (w + gap)) / 7.1, 1 - (top + h) / height, w / 7.1, h / height])
-            ax.imshow(plt.imread(path), interpolation="nearest", aspect="auto")
-            ax.set_axis_off()
-            ax.text(0.98, 0.04, text, transform=ax.transAxes, ha="right", fontsize=5.8, color="white", bbox=dict(facecolor="black", alpha=0.5, lw=0, pad=0.9))
+
+    def cell(path, x, y, w, h, text="", frame=False, part=0.5):
+        """A picture, cut to its place. part: how much of what is cut away goes from the top"""
+        ax = fig.add_axes([x / 7.1, 1 - (y + h) / height, w / 7.1, h / height], xticks=[], yticks=[])
+        image = plt.imread(path)
+        rows, cols = image.shape[:2]
+        r, c = min(rows, round(cols * h / w)), min(cols, round(rows * w / h))
+        top, left = round((rows - r) * part), (cols - c) // 2
+        ax.imshow(image[top:top + r, left:left + c], interpolation="antialiased", aspect="auto")
+        ax.spines[:].set(visible=frame, color="white", linewidth=1)
+        if text:
+            ax.text(0.98, 0.03, text, transform=ax.transAxes, ha="right", fontsize=5.8, color="white", bbox=dict(facecolor="black", alpha=0.5, lw=0, pad=0.9))
+
+    for i, room in enumerate(REAL):
+        errors, left = json.loads((noise(room) / "errors.json").read_text()), i * (wide + between)
+        cell(pictures / room / "relit_dragon.png", left, title, wide, high)
+        cell(pictures / room / "photo.png", left + 0.72 * wide - 0.04, title + high - 0.21 * wide - 0.04, 0.28 * wide, 0.21 * wide, "photograph", frame=True)
+        for k, (m, label) in enumerate(shown.items()):
+            cell(noise(room) / f"{m}.png", left + k * (w + gap), title + high + gap, w, low, f"{label} {errors[m]:#.2g}")
         fig.text(left / 7.1, 1 - 0.105 / height, REAL[room], fontsize=7.5, color=INK, va="center")
     fig.savefig(FIG / "real.png", dpi=450)
 

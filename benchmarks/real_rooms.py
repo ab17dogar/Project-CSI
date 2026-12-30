@@ -20,7 +20,7 @@ https://huggingface.co/datasets/XijieYang/EAG-PT into DIR.
            drawn at random from where there is room for them and a free view
   look     what the captures are like: PSNR, and their light as the path tracer sees it
   pictures the objects in the room, which is relit as in insertion_study.py, and what each method
-           gives after the same time (noise_images.py)
+           gives after the same time (noise_images.py); with --dragon the Stanford dragon in their place
 """
 import argparse
 import json
@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 
 import common
-from capture_rooms import CAMERA, OBJECT_MATERIALS, OBJECT_MIDDLES, OBJECTS, OUT, scene_xml
+from capture_rooms import CAMERA, DRAGON, OBJECT_MATERIALS, OBJECT_MIDDLES, OBJECTS, OUT, scene_xml
 from trained_rooms import kind, load_photos, srgb
 
 ROOMS = {"classroom": "FR/classroom", "conference": "FR/conference", "lectureroom": "SelfCaptured/lectureroom"}
@@ -155,12 +155,12 @@ def field_xml(room, name, folder=".", place=None):
 
 
 def scenes(room, args):
-    """The scene files next to each capture, with the objects and without."""
-    out = []
+    """The scene files next to each capture, with the objects, or with the dragon in their place, and without."""
+    out, dragon = [], getattr(args, "dragon", False)
     for name in args.captures:
         d = OUT / f"real_{room}" / args.folder / name
-        out.append(d / f"real_{room}_{name}.xml")
-        out[-1].write_text(scene_xml(OBJECT_MATERIALS, field_xml(room, name) + OBJECTS))
+        out.append(d / f"real_{room}_{name}{'_dragon' * dragon}.xml")
+        out[-1].write_text(scene_xml(OBJECT_MATERIALS, field_xml(room, name) + (DRAGON if dragon else OBJECTS)))
         (d / f"real_{room}_{name}_empty.xml").write_text(scene_xml("", field_xml(room, name)))
     return out
 
@@ -267,7 +267,7 @@ def show(room, args):
 
 def save_picture(x, path):
     from PIL import Image
-    Image.fromarray((255 * srgb(np.clip(x, 0, 1)) + 0.5).astype(np.uint8)).resize((400, 300), Image.LANCZOS).save(path, optimize=True)
+    Image.fromarray((255 * srgb(np.clip(x, 0, 1)) + 0.5).astype(np.uint8)).save(path, optimize=True)
 
 
 def pictures(room, args):
@@ -277,25 +277,25 @@ def pictures(room, args):
     # The light on the capture is wanted with and without the objects, with the same choice of lights: measured where they stand.
     ours = [*OURS, "--field-sampler", "mixture", *(x for p in OBJECT_MIDDLES for x in ("--field-aim-at", ",".join(map(str, p))))]
     name, renderer = args.captures[0], common.find_renderer(None)
-    (scene,), out = scenes(room, argparse.Namespace(captures=[name], folder=args.folder)), common.RESULTS_DIR / args.name / room
+    (scene,), out = scenes(room, argparse.Namespace(captures=[name], folder=args.folder, dragon=args.dragon)), common.RESULTS_DIR / args.name / room
     out.mkdir(parents=True, exist_ok=True)
     pfm = scene.with_name("picture.pfm")
 
     def render(file, *more):
-        subprocess.run([str(x) for x in (renderer, "--scene", file, "--width", 400, "--no-denoise", "--quiet", "--out", pfm.with_suffix(".png"), "--pfm", pfm, *ours, *more)], check=True, capture_output=True)
+        subprocess.run([str(x) for x in (renderer, "--scene", file, "--width", args.picture_width, "--no-denoise", "--quiet", "--out", pfm.with_suffix(".png"), "--pfm", pfm, *ours, *more)], check=True, capture_output=True)
         return read_pfm(pfm)
 
     image = render(scene, "--samples", args.picture_samples)
     render(scene, "--samples", 1, "--geometry-out", pfm.with_name("picture"))
     objects = read_pfm(pfm.with_name("picture_depth.pfm"))[..., 0] > 0
     light = lambda file: np.median([render(file, "--samples", args.relight_samples, "--seed", 100 + k, "--field-receivers", "--receiver-clear", 0.1) @ LUM for k in range(5)], 0)
-    e1, e0 = light(scene), light(scene.with_name(f"{scene.stem}_empty.xml"))
+    e1, e0 = light(scene), light(scene.with_name(f"real_{room}_{name}_empty.xml"))
     floor = max(0.02 * float(np.median(e0)), 1e-6)
     relit = np.where(objects[..., None], image, image * ((e1 + floor) / (e0 + floor))[..., None])
     exposure = 0.24 / float(np.median(image @ LUM))
     photo = {"photo": show(room, args)} if room in PHOTO else {}
     for label, x in {**photo, "objects": image, "relit": relit}.items():
-        save_picture(x * exposure, out / f"{label}.png")
+        save_picture(x * exposure, out / f"{label}{'_dragon' * (args.dragon and label != 'photo')}.png")
     subprocess.run([sys.executable, str(Path(__file__).with_name("noise_images.py")), str(scene), "--white", "1", "--time", str(args.time), "--ref-time", "600"], check=True)
 
 
@@ -365,12 +365,16 @@ def main():
     ap.add_argument("--time", type=float, default=10, help="seconds per render of the noise study")
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--ref-time", type=float, default=600)
-    ap.add_argument("--picture-samples", type=int, default=384, help="per pixel, for the picture of the objects")
-    ap.add_argument("--relight-samples", type=int, default=24, help="per pixel, for each of the ten pictures of the light that the capture receives")
+    ap.add_argument("--picture-width", type=int, default=640)
+    ap.add_argument("--picture-samples", type=int, default=160, help="per pixel, for the picture of the objects")
+    ap.add_argument("--relight-samples", type=int, default=40, help="per pixel, for each of the ten pictures of the light that the capture receives")
+    ap.add_argument("--dragon", action="store_true", help="pictures: with the Stanford dragon in place of the three objects")
     ap.add_argument("--name", default="real_mixture")
     ap.add_argument("--places-name", default="real_places")
     ap.add_argument("--find-only", action="store_true", help="places: only find them")
     args = ap.parse_args()
+    if args.dragon and args.steps != ["pictures"]:
+        ap.error("--dragon is for --steps pictures; material_study.py --variants dragon measures the noise")
     args.folder = "trained"
     for step in args.steps:
         for room in args.rooms:
