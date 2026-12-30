@@ -42,6 +42,8 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
       ([dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027)). Put the real room into both, and use the templates of the
       submission system once an account is there.
 - [ ] Make the repository private, or take the papers out of it, before the first submission: the review is anonymous.
+- [ ] Code for the reviewers: `python3 paper/make_code_archive.py` packs the renderer, the experiments and the numbers, with [CODE.md](CODE.md) as its README, and stops if a name
+      or a path tells who wrote it. To do: build and try it from the unpacked archive, and run it again after the last results.
 - [x] Rerun the study of the fused captures on a machine without other load (`benchmarks/results/rooms_rays`, 27 December 2026). The first
       run, on a shared cloud machine with another processor, is in `rooms_rays_intel`: our error relative to BSDF sampling differs by at most 9%.
 - [ ] Disclose the use of AI tools as the venue and the university require.
