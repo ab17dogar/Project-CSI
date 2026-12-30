@@ -24,8 +24,8 @@
 \teaser{
  \includegraphics[width=\linewidth]{real}
  \centering
- \caption{Objects in captures of three real rooms, trained by 3DGS from HDR photographs. Top: a photograph of the table, and the capture with the objects, relit around them. Below: the objects path traced for the
- same time with each method, and their relMSE. BSDF sampling meets the lights only by chance, and standard light sampling helps little. Photographs: data set of EAG-PT~\cite{EAGPT2026}, CC BY 4.0.}
+ \caption{The Stanford dragon in captures of three real rooms, trained by 3DGS from HDR photographs (insets). The capture lights it and receives its shadow. Below: the dragon path traced for the same time by BSDF sampling, by
+ standard light sampling (MIS) and by our method, with the relMSE. Photographs: EAG-PT~\cite{EAGPT2026}, CC BY 4.0. Dragon: Stanford Computer Graphics Laboratory.}
 \label{fig:teaser}
 }
 \maketitle
@@ -72,14 +72,14 @@ a light. Path guiding draws directions from Gaussians in space that are fitted t
 Light samples are drawn from this mixture, and its density becomes $p_L$. The light itself is still collected from the capture, so the estimator is unbiased.
 
 \begin{figure}[t]\centering
-\includegraphics[width=0.82\columnwidth]{densities}
+\includegraphics[width=0.74\columnwidth]{densities}
 \caption{A lamp made of 1000 overlapping Gaussians. The density of all light samples is far above that of BSDF sampling, but hardly reaches the rim, and that of nearly every single Gaussian is below it. Our mixture covers the lamp evenly.}
 \label{fig:densities}
 \end{figure}
 
 \section{Results}
 We insert three objects into idealized captures of five path-traced rooms, into captures of four of them trained by 3DGS from rendered HDR photos, and into captures of three real rooms trained from published
-HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}, Fig.~\ref{fig:teaser}).
+HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}; Fig.~\ref{fig:teaser} has a more complex object).
 
 \emph{Real rooms.} On a table in each room, our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
 Standard light sampling gains little, and a light tree is worse than sampling no lights at all. With the objects at \PlacesCount{} other places in these rooms, our error is \PlacesGainLow{} to \PlacesGainHigh{} times lower,

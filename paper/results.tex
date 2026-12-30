@@ -167,7 +167,7 @@ exposure brackets and published as linear HDR photos with poses: a classroom and
 $99$ photos, $540\times360$ pixels). Panels and strips of light on their ceilings are up to \RealBrightest{} times as bright as white, which we set so that a tenth of all pixels is
 brighter. We train as before, from the HDR photos and from ordinary ones that are clipped at white, except that new Gaussians need a larger gradient ($5\cdot10^{-4}$), because photographs have more detail, and put the same three objects on a table. The captures have
 \RealGaussLow k--\RealGaussHigh k Gaussians, reach \RealPsnrLow--\RealPsnrHigh\,dB on photos that were held out, and send out \RealLightLow--\RealLightHigh{} times the light of their photos.
-Table~\ref{tab:real} and Fig.~\ref{fig:real} show the noise of each method.
+Table~\ref{tab:real} shows the noise of each method.
 
 \begin{table*}[t]\centering\footnotesize
 \caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects. The HDR columns were measured on the machine of Table~\ref{tab:sampling}, the others on that of Table~\ref{tab:trained}.\DraftReal}
@@ -198,7 +198,7 @@ in these lamps the lights themselves do. Even with a perfect mask of the lamps, 
 \emph{Other places.} So far the objects stood on one table per room. Figure~\ref{fig:places} repeats the comparison at \PlacesCount{} other places, on tables and on the floor, drawn at random from where they fit. The error of our method is \PlacesGainLow{} to \PlacesGainHigh{} times lower than that of
 BSDF sampling there, \PlacesGainMean{} times on (geometric) average, and no other method has a lower one at any of them. Of the other approaches maps of the light come closest, with \PlacesMapMean{} times our error on average.
 
-\emph{Other objects.} The Stanford dragon ($871$k triangles), in their place, hides the lamps from parts of itself, which our light samples do not know. Our error is still \DragonRealLow{} to \DragonRealHigh{} times lower than that of BSDF sampling in the real rooms and \DragonLamps{} times in \emph{Lamps}. The material matters more. With all three objects
+\emph{Other objects.} The Stanford dragon of Fig.~\ref{fig:real} ($871$k triangles) hides the lamps from parts of itself, which our light samples do not know. Our error is still \DragonRealLow{} to \DragonRealHigh{} times lower than that of BSDF sampling in the real rooms and \DragonLamps{} times in \emph{Lamps}. The material matters more. With all three objects
 of the same one, our error is $\MaterialHallMatte$ times lower in the lecture room and $\MaterialLampsMatte$ times in \emph{Lamps} when they are matte, $\MaterialHallSmooth$ and $\MaterialLampsSmooth$ times with metal of roughness $0.25$, and $\MaterialHallMirror$ and $\MaterialLampsMirror$ times at a roughness of $0.1$, where BSDF rays find the lamps themselves.
 Down to $0.25$ no other method has a lower error. At $0.1$ thresholded emitters are as good in the lecture room and better in \emph{Lamps}.
 

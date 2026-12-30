@@ -343,7 +343,7 @@ def fig_real():
     pictures, noise = RESULTS / "real_mixture", lambda room: RESULTS / "noise_images" / f"real_{room}_complete-hdr_dragon"
     if not all((pictures / r / "relit_dragon.png").is_file() and (noise(r) / "errors.json").is_file() for r in REAL):
         return print("no pictures of the dragon in the real rooms; keeping Fig. 1")
-    shown = {"bsdf": "BSDF", "mis_power": "standard MIS", OURS: "ours"}
+    shown = {"bsdf": "BSDF", "mis_power": "MIS", OURS: "ours"}
     gap, between, title = 0.025, 0.09, 0.15  # inches
     wide = (7.1 - 2 * between) / 3
     w = (wide - (len(shown) - 1) * gap) / len(shown)
