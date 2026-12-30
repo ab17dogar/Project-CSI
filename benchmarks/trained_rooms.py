@@ -250,16 +250,16 @@ def noise_study(room, args):
             xml.write_text(scene_xml(OBJECT_MATERIALS, f'<GaussianField file="point_cloud.ply" transfer="{transfer}"/>' + OBJECTS))
             scenes.append(str(xml))
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *scenes, "--white", "1", "--time", "10", "--seeds", "10",
-                    "--ref-time", "600", "--name", f"{args.folder}_mixture/{room}", f"--extra=--threads {args.threads}"], check=True)
+                    "--ref-time", "600", "--name", f"{args.name}/{room}", f"--extra=--threads {args.threads}"], check=True)
     from overlap_study import look_at_lights, what_arrives
     lights = {Path(x).parent.name: {**look_at_lights(x), **what_arrives(x)} for x in scenes}
     print(f"{room}: light samples: {lights}", flush=True)
-    (common.RESULTS_DIR / f"{args.folder}_mixture" / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
+    (common.RESULTS_DIR / args.name / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
 
 
 def look(room, args):
     """What the captures are like, without the light report: captures.json next to the results of the noise step."""
-    out = common.RESULTS_DIR / f"{args.folder}_mixture" / room
+    out = common.RESULTS_DIR / args.name / room
     out.mkdir(parents=True, exist_ok=True)
     path = out / "captures.json"
     info = json.loads(path.read_text()) if path.is_file() else {}
@@ -303,14 +303,16 @@ def main():
     ap.add_argument("--steps", nargs="+", choices=list(STEPS), default=["photos", "train", "report"])
     ap.add_argument("--captures", nargs="+", default=[b + o for o in ("", "-hdr", "-nodepth", "-plain") for b in ("casual", "complete")])
     ap.add_argument("--folder", default="trained")
+    ap.add_argument("--name", help="noise, look: the folder of their results (default FOLDER_mixture)")
     ap.add_argument("--iterations", type=int, default=15000)
     ap.add_argument("--width", type=int, default=640)
     ap.add_argument("--spp", type=int, default=64)
     ap.add_argument("--photos", type=int, nargs=2, help="number of photos of the table and of the rest (default 80 160)")
     ap.add_argument("--points", type=int, default=30000, help="starting points for the training")
     ap.add_argument("--threads", type=int, default=8)
-    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: only for testing this program")
+    ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"], help="cpu: needs g++, and about an hour per capture instead of minutes")
     args = ap.parse_args()
+    args.name = args.name or f"{args.folder}_mixture"
     for room in args.rooms:
         if not (OUT / room / "capture.json").is_file():
             write_room(room)
