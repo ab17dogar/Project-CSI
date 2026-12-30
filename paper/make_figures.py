@@ -787,6 +787,12 @@ def study_numbers():
         if m == ours and (kind := next((n for k, n in name.items() if s.endswith("_" + k)), None)):
             out[f"Material{room}{kind}"] = times(1 / compare(errors_in_parts("materials"), (s,), ours, "bsdf")[0])
 
+    # The dragon in their place
+    if dragon := errors_in_parts("dragon"):
+        gain_of = {s: 1 / compare(dragon, (s,), ours, "bsdf")[0] for s in dict.fromkeys(k[0] for k in dragon)}
+        there = [v for s, v in gain_of.items() if s.startswith("real_")]
+        out |= {"DragonLamps": times(next(v for s, v in gain_of.items() if s.startswith("room_lamps"))), "DragonRealLow": times(min(there)), "DragonRealHigh": times(max(there))}
+
     # Shorter and longer renders
     if times_of := errors_in_parts("convergence"):
         for name, room in (("Lamps", "room_lamps"), ("Hall", "real_lectureroom")):

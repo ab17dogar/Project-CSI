@@ -92,7 +92,7 @@ BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfte
 \emph{Stochastic transparency} does not pay here. To pick one Gaussian of a ray instead of blending all of them adds noise and renders only \StochasticSamples\% more samples in the same time, so that our error is $\StochasticLow$--$\StochasticHigh\times$ as high.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
 
-\emph{Our settings} are not critical (supplement). With $\kappa$ from $1$ to $4$ the error changes by at most $6\%$. At $8$ it is a third higher in \emph{Uplighter}, and at $0.5$ $1.1$ to $1.8$ times as high. We keep $\kappa=1$, as MIS compensation suggests.
+\emph{Our settings} are not critical (supplement). With $\kappa$ from $1$ to $4$ the error changes by at most $6\%$. At $8$ it is a third higher in \emph{Uplighter}, and with $0.5$ it is $1.1$ to $1.8$ times as high. We keep $\kappa=1$, as MIS compensation suggests.
 With $256$ or $1024$ Gaussians in the mixture the error is $\SettingsSizeLow$--$\SettingsSizeHigh\times$ that with $512$, but $1.4\times$ with only $64$ in a real room, and with $2^{14}$ or $2^{18}$ rays to look for the light $\SettingsRaysLow$--$\SettingsRaysHigh\times$.
 
 \begin{table}[t]\centering\footnotesize
@@ -198,10 +198,11 @@ in these lamps the lights themselves do. Even with a perfect mask of the lamps, 
 \emph{Other places.} So far the objects stood on one table per room. Figure~\ref{fig:places} repeats the comparison at \PlacesCount{} other places, on tables and on the floor, drawn at random from where they fit. The error of our method is \PlacesGainLow{} to \PlacesGainHigh{} times lower than that of
 BSDF sampling there, \PlacesGainMean{} times on (geometric) average, and no other method has a lower one at any of them. Of the other approaches maps of the light come closest, with \PlacesMapMean{} times our error on average.
 
-\emph{Other materials.} We repeat the comparison in \emph{Lamps} and in the lecture room with all three objects of the same material. Our error is $\MaterialLampsMatte$ and $\MaterialHallMatte$ times lower than that of BSDF sampling when they are matte, $\MaterialLampsSmooth$ and $\MaterialHallSmooth$ times
-with metal of roughness $0.25$, and still $\MaterialLampsMirror$ and $\MaterialHallMirror$ times at a roughness of $0.1$, where BSDF rays find the lamps themselves. Down to a roughness of $0.25$ no other method has a lower error. At $0.1$ thresholded emitters are as good in the lecture room and better in \emph{Lamps}.
+\emph{Other objects.} The Stanford dragon ($871$k triangles), in their place, hides the lamps from parts of itself, which our light samples do not know. Our error is still \DragonRealLow{} to \DragonRealHigh{} times lower than that of BSDF sampling in the real rooms and \DragonLamps{} times in \emph{Lamps}. The material matters more. With all three objects
+of the same one, our error is $\MaterialHallMatte$ times lower in the lecture room and $\MaterialLampsMatte$ times in \emph{Lamps} when they are matte, $\MaterialHallSmooth$ and $\MaterialLampsSmooth$ times with metal of roughness $0.25$, and $\MaterialHallMirror$ and $\MaterialLampsMirror$ times at a roughness of $0.1$, where BSDF rays find the lamps themselves.
+Down to $0.25$ no other method has a lower error. At $0.1$ thresholded emitters are as good in the lecture room and better in \emph{Lamps}.
 
-\emph{Shorter and longer renders} change little (supplement). From $0.5$ to $32$\,s per render, our error is \ConvergenceLampsLow{} to \ConvergenceLampsHigh{} times lower than that of BSDF sampling in \emph{Lamps}, and \ConvergenceHallLow{} to \ConvergenceHallHigh{} times in the lecture room.
+\emph{Render time} matters little (supplement). From $0.5$ to $32$\,s per render, our error is \ConvergenceHallLow{} to \ConvergenceHallHigh{} times lower than that of BSDF sampling in the lecture room and \ConvergenceLampsLow{} to \ConvergenceLampsHigh{} times in \emph{Lamps}.
 
 \emph{How far one mixture reaches.} We fit the mixture to the light at a point beside the objects instead of at them, in four directions and in \ReachCaptures{} captures. At $0.25$ and $0.5$\,m our error changes by at most \ReachNear\% on average. At $1$\,m it is \ReachOne\% higher and at $1.5$\,m \ReachMore\%
 (at worst \ReachMoreWorst{} times as high), while that of selection by power is \ReachPower{} times as high. An object that moves by some decimetres needs no new mixture, and a larger one could share a few.

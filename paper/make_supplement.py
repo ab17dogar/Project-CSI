@@ -181,6 +181,7 @@ def main():
     tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room, groups=(lambda s: "_compensated" not in s, lambda s: "_compensated" in s))
     material = lambda s: next(k for k in MATERIALS if s.endswith(k))
     tables("Other materials: all three objects matte, of plastic, or of metal", "materials", lambda s: f"{capture(s)}, {MATERIALS[material(s)]}", lambda s: (by_room(s)[1], list(MATERIALS).index(material(s))))
+    tables("A complex object: the Stanford dragon in place of the three objects", "dragon", capture, by_room)
     seconds = lambda s: float(re.search(r"-([\d.]+)s/", s)[1])
     tables("Shorter and longer renders", "convergence", lambda s: rf"{capture(s)}, {seconds(s):g}\,s", lambda s: (by_room(s)[1], seconds(s)), setup="6 paired seeds", figure="convergence")
     reach()
