@@ -24,7 +24,6 @@ not yet with a real camera.
 """
 import argparse
 import json
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,10 +31,9 @@ import numpy as np
 
 from capture_rooms import fuse, scene_xml, write_ply
 from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
-from light_bounds import (BINARY, LUM, clusters, consistent_light, lamps, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
-                          variation, with_paper)
+from light_bounds import (HEIGHT, LUM, WIDTH, consistent_light, lamps, make_tiles, photograph, run_transport, same_light, tile_accuracy, tiles,
+                          unseen_cells, variation, with_paper)
 
-WIDTH, HEIGHT = 160, 120
 CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
 
 
@@ -62,27 +60,6 @@ def load_cameras(path):
             ty = tx * get("h", 3) / get("w", 4) if get("fl_y") is None else 0.5 * get("h") / get("fl_y")
             out.append((Path(f["file_path"]).name, M[:3, 3], M[:3, 0], M[:3, 1], -M[:3, 2], tx, ty))
     return out
-
-
-def photograph(work, ply, transfer, cameras, threads, size=(WIDTH, HEIGHT)):
-    """The capture seen from its own cameras: radiance, points, validity. size: width and height in pixels."""
-    W, H = size
-    (work / "field.xml").write_text(scene_xml("", f'<GaussianField file="{Path(ply).resolve()}" transfer="{transfer}"/>'))
-    cams = np.array([np.concatenate([e, f, r * tx, u * ty]) for _, e, r, u, f, tx, ty in cameras], np.float32)
-    cams.astype("<f4").tofile(work / "cams.f32")
-    subprocess.run([BINARY, "--photos", str(work / "cams.f32"), "--field", str(work / "field.xml"), "--width", str(W), "--height",
-                    str(H), "--threads", str(threads), "--out", str(work / "view")], check=True)
-    d = np.fromfile(work / "view_photos.f32", "<f4").reshape(len(cams), H, W, 5).astype(float)
-    x = 2 * (np.arange(W) + 0.5) / W - 1
-    y = 1 - 2 * (np.arange(H) + 0.5) / H
-    views = []
-    for c, v in zip(cams.astype(float), d):
-        ray = c[3:6] + x[None, :, None] * c[6:9] + y[:, None, None] * c[9:12]
-        ray /= np.linalg.norm(ray, axis=-1, keepdims=True)
-        # The tool divides by the opacity. A photo, and a path that gets there, sees the product.
-        views.append({"rgb": np.maximum(v[..., :3], 0) * v[..., 4:5], "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5, "opacity": v[..., 4],
-                      "eye": c[:3], "ray": ray})
-    return views
 
 
 def point_at(work, ply, transfer, cameras, path, name, x, y):
@@ -182,30 +159,6 @@ def rebuild(views, clipping):
     return {k: np.concatenate([q[k] for q in parts]) for k in parts[0]}
 
 
-def same_light(g, views, cameras, work, threads):
-    """Cells make small lamps larger. So photograph what was rebuilt, and scale
-    each light source to send the light into the photos that it sent before."""
-    from scipy.spatial import cKDTree
-    lum = g["c"] @ LUM
-    source = clusters(g["p"], (lum > 3 * np.median(lum)).astype(float), 3.5 * VOXEL)
-    if source.max(initial=-1) < 0:
-        return g
-    write_ply(work / "state.ply", g, VOXEL)
-    tree, sent, mixed = cKDTree(g["p"]), [], any(v.get("short") for v in views)
-    for group in (views, photograph(work, work / "state.ply", "linear", cameras, threads, views[0]["valid"].shape[::-1])):
-        flux = np.zeros(source.max() + 1)
-        for v, own in zip(group, views):
-            ok = v["valid"] & own["valid"] if mixed else v["valid"]
-            k, rgb = source[tree.query(v["p"][ok])[1]], v["rgb"][ok]
-            if mixed and not own.get("short"):
-                rgb = np.minimum(rgb, 1)  # as this photo saw it
-            flux += np.bincount(k[k >= 0], (rgb @ LUM)[k >= 0], len(flux))
-        sent.append(flux)
-    scale = np.clip(sent[0] / np.maximum(sent[1], 1e-9), 0.2, 2.0)
-    g["c"] = g["c"] * np.where(source >= 0, scale[source], 1.0)[:, None]
-    return g
-
-
 def room_frame(views, ups):
     """Rotation to room axes (rows): y up, x and z along the walls. Up is
     where the cameras' tops point on average, corrected to the nearest
@@ -250,7 +203,7 @@ class frame:
 def fused(views, cameras, work, clipping, threads=4):
     """The views as one set of Gaussians, also in work/state.xml."""
     views = settle(views) if clipping else views
-    g = same_light(rebuild(views, clipping), views, cameras, work, threads)
+    g = same_light(rebuild(views, clipping), views, cameras, work, threads, VOXEL)
     write_ply(work / "state.ply", g, VOXEL)
     (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
     return g

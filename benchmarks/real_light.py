@@ -95,7 +95,7 @@ class real_room:
     def seen(self, ply):
         """What the cameras of all photos see of a capture in the room's frame, where the photos show something."""
         views = photograph(self.work / "all", ply, "linear", self.turned, self.threads, self.views[0]["valid"].shape[::-1])
-        return np.concatenate([v["rgb"][w["valid"]] for v, w in zip(views, self.views)]).mean(1)
+        return np.concatenate([v["solid"][w["valid"]] for v, w in zip(views, self.views)]).mean(1)
 
     def look(self, chosen, shrink, clip):
         """Some photos at a fraction of their size, as ordinary ones if they are to clip, with the distances of the trained capture."""

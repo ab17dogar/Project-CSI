@@ -25,15 +25,18 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 
 import highspy
 import numpy as np
 
 import common
+from capture_rooms import scene_xml, write_ply
 
 LUM = np.array([0.2126, 0.7152, 0.0722])
 RHO_MIN, RHO_MAX = 0.03, 0.95
 BINARY = os.environ.get("LIGHT_TRANSPORT", str(common.ROOT / "build" / "light_transport"))
+WIDTH, HEIGHT = 160, 120
 
 
 # --------------------------------------------------------------------------
@@ -184,6 +187,57 @@ def unseen_cells(views, lo, hi, n):
             c = c[((c >= 0) & (c < n)).all(1)]
             seen[c[:, 0], c[:, 1], c[:, 2]] = True
     return ~seen.transpose(2, 1, 0).reshape(-1)
+
+
+# --------------------------------------------------------------------------
+# The capture seen from its own cameras
+# --------------------------------------------------------------------------
+
+def photograph(work, ply, transfer, cameras, threads, size=(WIDTH, HEIGHT)):
+    """The capture seen from its own cameras (name, position, right, up, forward, half extents of the picture at distance
+    1): radiance, points, validity. size: width and height in pixels."""
+    W, H = size
+    (work / "field.xml").write_text(scene_xml("", f'<GaussianField file="{Path(ply).resolve()}" transfer="{transfer}"/>'))
+    cams = np.array([np.concatenate([e, f, r * tx, u * ty]) for _, e, r, u, f, tx, ty in cameras], np.float32)
+    cams.astype("<f4").tofile(work / "cams.f32")
+    subprocess.run([BINARY, "--photos", str(work / "cams.f32"), "--field", str(work / "field.xml"), "--width", str(W), "--height",
+                    str(H), "--threads", str(threads), "--out", str(work / "view")], check=True)
+    d = np.fromfile(work / "view_photos.f32", "<f4").reshape(len(cams), H, W, 5).astype(float)
+    x = 2 * (np.arange(W) + 0.5) / W - 1
+    y = 1 - 2 * (np.arange(H) + 0.5) / H
+    views = []
+    for c, v in zip(cams.astype(float), d):
+        ray = c[3:6] + x[None, :, None] * c[6:9] + y[:, None, None] * c[9:12]
+        ray /= np.linalg.norm(ray, axis=-1, keepdims=True)
+        # The tool divides by the opacity. A photo sees the product; for light_transport a surface is there or not (solid).
+        light, opacity = np.maximum(v[..., :3], 0), v[..., 4:5]
+        views.append({"rgb": light * opacity, "solid": light * (opacity > 0.5), "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5,
+                      "opacity": v[..., 4], "eye": c[:3], "ray": ray})
+    return views
+
+
+def same_light(g, views, cameras, work, threads, spacing, white=1.0):
+    """Cells make small lamps larger. So photograph what was rebuilt from the views, and scale each light source to send the
+    light into the photos that it sent before. white: what the brightest pixel of a photo stands for."""
+    from scipy.spatial import cKDTree
+    lum = g["c"] @ LUM
+    source = clusters(g["p"], (lum > 3 * np.median(lum)).astype(float), 3.5 * spacing)
+    if source.max(initial=-1) < 0:
+        return g
+    write_ply(work / "state.ply", g, spacing)
+    tree, sent, mixed = cKDTree(g["p"]), [], any(v.get("short") for v in views)
+    for group, key in ((views, "rgb"), (photograph(work, work / "state.ply", "linear", cameras, threads, views[0]["valid"].shape[::-1]), "solid")):
+        flux = np.zeros(source.max() + 1)
+        for v, own in zip(group, views):
+            ok = v["valid"] & own["valid"] if mixed else v["valid"]
+            k, rgb = source[tree.query(v["p"][ok])[1]], v[key][ok]
+            if mixed and not own.get("short"):
+                rgb = np.minimum(rgb, white)  # as this photo saw it
+            flux += np.bincount(k[k >= 0], (rgb @ LUM)[k >= 0], len(flux))
+        sent.append(flux)
+    scale = np.clip(sent[0] / np.maximum(sent[1], 1e-9), 0.2, 2.0)
+    g["c"] = g["c"] * np.where(source >= 0, scale[source], 1.0)[:, None]
+    return g
 
 
 # --------------------------------------------------------------------------

@@ -5,7 +5,7 @@
     python3 benchmarks/light_aware.py plan      room_partition          # which photo next? (--clipped: ordinary photos)
     python3 benchmarks/light_aware.py elsewhere room_panels             # objects anywhere in the room
     python3 benchmarks/light_aware.py stress    room_lamps-patterned    # one assumption broken
-    python3 benchmarks/light_aware.py ablation | materials | tolerance  room_uplight
+    python3 benchmarks/light_aware.py ablation | materials | tolerance | estimates  room_uplight
 
 A room (capture_rooms.py) is photographed partly, the photos are fused into
 Gaussians, and light_bounds.py works out which light is consistent with them.
@@ -16,6 +16,7 @@ in captures/<room>/planning. Writes benchmarks/results/light_<experiment>/<room>
 import argparse
 import csv
 import subprocess
+from dataclasses import replace
 
 import numpy as np
 
@@ -23,8 +24,8 @@ import common
 from capture_planning import room as photo_room
 from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
                            write_room)
-from light_bounds import (BINARY, LUM, clusters, consistent_light, lamps, make_tiles, run_transport, tile_accuracy, tiles, unseen_cells,
-                          variation, with_paper)
+from light_bounds import (BINARY, consistent_light, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, variation,
+                          with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.3
 FINE = 0.12  # a lamp smaller than this could hide in space counted as seen
@@ -65,68 +66,14 @@ def object_rows(work, block=13):
     return rows, np.array(owner)
 
 
-def lamp_scale(g, views, poses, spacing, reach, fov, bright=3.0, sigma=0.62, opacity=0.95):
-    """Per Gaussian: factor that makes small bright surfaces send out the light
-    the photos recorded. One disc per occupied voxel enlarges a small lamp;
-    a trained capture would not, because it is fitted to the photos. For
-    each bright cluster: its projected area in the photos over that of its
-    discs, cut at half opacity as light_transport does."""
-    lum = g["c"] @ LUM
-    label = clusters(g["p"], (lum > bright * np.median(lum)).astype(float), reach)
-    factor = np.ones(len(lum))
-    if label.max() < 0:
-        return factor
-    seen, drawn = np.zeros(label.max() + 1), np.zeros(label.max() + 1)
-    radius = sigma * spacing * np.sqrt(2 * np.log(2 * opacity))
-    start = 0
-    for v, (eye, at) in zip(views, poses):
-        H, W = v["valid"].shape
-        idx = np.full((H, W), -1)
-        k = v["valid"].sum()
-        idx[v["valid"]] = label[g["inv"][start:start + k]]
-        start += k
-        fwd = (np.asarray(at, float) - eye) / np.linalg.norm(np.asarray(at, float) - eye)
-        d = v["p"] - v["eye"]
-        dist = np.linalg.norm(d, axis=-1)
-        cos = (d @ fwd) / np.maximum(dist, 1e-9)
-        dw = (2 * np.tan(np.radians(fov) / 2) / H) ** 2 * cos ** 3
-        border = np.zeros((H, W), bool)
-        border[[0, -1]] = border[:, [0, -1]] = True
-        for c in np.unique(idx[idx >= 0]):
-            m = idx == c
-            if m.sum() < 6 or (m & border).any():
-                continue
-            q, nq = g["p"][label == c], g["n"][label == c]
-            w = v["eye"] - q.mean(0)
-            r = np.linalg.norm(w)
-            w /= r
-            facing = nq @ w > 0.05
-            if not facing.any():
-                continue
-            # Union of the discs' projections, on a grid.
-            a = np.cross(w, (0, 1, 0) if abs(w[1]) < 0.9 else (1, 0, 0))
-            a /= np.linalg.norm(a)
-            b = np.cross(w, a)
-            h = spacing / 8
-            x = (q[facing] - q.mean(0)) @ np.stack([a, b], 1)
-            nn = nq[facing] @ np.stack([a, b, w], 1)
-            lo = x.min(0) - radius
-            n = np.ceil((x.max(0) + radius - lo) / h).astype(int) + 1
-            grid = np.zeros(n, bool)
-            o = np.arange(-int(radius / h) - 1, int(radius / h) + 2)
-            ox, oy = (o_.ravel() * h for o_ in np.meshgrid(o, o))
-            # A point (ox, oy) of the projection lies on the disc if its lift is within the radius.
-            z = -(nn[:, :1] * ox + nn[:, 1:2] * oy) / np.maximum(nn[:, 2:], 1e-3)
-            on = ox ** 2 + oy ** 2 + z ** 2 <= radius ** 2
-            i = np.floor((x[:, None, :] + np.stack([ox, oy], -1)[None] - lo) / h).astype(int)
-            i = i[on]
-            i = i[((i >= 0) & (i < n)).all(1)]
-            grid[i[:, 0], i[:, 1]] = True
-            seen[c] += (dw * dist ** 2)[m].sum()
-            drawn[c] += grid.sum() * h * h
-    ratio = np.where(drawn > 0, seen / np.maximum(drawn, 1e-12), 1.0)
-    factor[label >= 0] = np.clip(ratio, 0.3, 1.2)[label[label >= 0]]
-    return factor
+def camera(pose, fov=75.0, aspect=4 / 3):
+    """Of a photo from pose (position, point in the middle), as light_bounds.photograph wants it."""
+    e, at = (np.asarray(v, float) for v in pose)
+    f = (at - e) / np.linalg.norm(at - e)
+    r = np.cross(f, (0, 1, 0))
+    r /= np.linalg.norm(r)
+    t = np.tan(np.radians(fov) / 2)
+    return "", e, r, np.cross(r, f), f, t * aspect, t
 
 
 PAPER_AT = (0.0, 0.7505, 0.05)  # on the table, where the objects will stand
@@ -206,8 +153,9 @@ class study:
             count = np.bincount(inv[use], minlength=n)
             g["c"] = np.stack([np.bincount(inv[use], value[use][:, k], n) for k in range(3)], 1) / count[:, None]
             g["share"] = share * ~resolved
-        g["c"] = g["c"] * lamp_scale(g, vs, [self.poses[i] for i in photos], VOXEL, 3.5 * VOXEL, 75.0)[:, None]
-        return g
+        if clipped:
+            vs = [{**v, "rgb": v["rgb"] if i in short else np.minimum(v["rgb"], self.white), "short": i in short} for i, v in zip(photos, vs)]
+        return same_light(g, vs, [camera(self.poses[i]) for i in photos], self.dir, self.threads, VOXEL, self.white)
 
     def simulate(self, g, photos, rays=512, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0,
                  tiles_at_most=900):
@@ -281,12 +229,15 @@ def show(rows, head):
                             (f" [{r['lo']:.2f}, {r['hi']:.2f}]{'' if r['holds'] else ' MISSES'}" if "lo" in r else "") for r in rows), flush=True)
 
 
+def subject_cases(s):
+    """Number of photos, number of the set, and the photos: 2 to 24 of the subject, and all."""
+    return [(n, i, p) for n, reps in ((2, 1), (4, 3), (8, 1), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))] + [(len(s.views), 0, list(range(len(s.views))))]
+
+
 def run_subject(s, args):
     """E1: what do the walls add to a few photos of the subject?"""
     rows = []
-    cases = [(n, i, p) for n, reps in ((2, 1), (4, 3), (8, 1), (24, 1)) for i, p in enumerate(subject_sets(s, n, reps))]
-    cases.append((len(s.views), 0, list(range(len(s.views)))))
-    for n, i, photos in cases:
+    for n, i, photos in subject_cases(s):
         for clipped in (False, True):
             st = s.simulate(s.capture(photos, clipped), photos)
             for paper in (False, True):
@@ -667,8 +618,31 @@ def run_tolerance(s, args):
     return rows
 
 
+def run_estimates(s, args):
+    """E8: how closely does the simplest light have to fit? Within the whole tolerance, as closely as the light that predicts other
+    tiles best, or less closely as long as it predicts them as well within one, two or three standard errors. The captures of E1."""
+    rows = []
+    for n, i, photos in subject_cases(s):
+        for clipped in (False, True):
+            st = s.simulate(s.capture(photos, clipped), photos)
+            first = s.light(st)
+            lo, hi, limit, tol = first["lo"], first["hi"], first["model"].limit, first["tolerance"]
+            rules = {"tolerance": replace(tol, fit=np.inf, simple=None)}
+            for k, word in enumerate(("best", "one", "two", "three")):
+                rules[word] = tile_accuracy(st["tiles"], st["a"], st["hull"], st["g"], limit, simpler=k)
+            q = [{"room": s.name, "photos": n, "set": i, "input": "clipped" if clipped else "hdr", "object": o, "known": first["known"][k]} for k, o in enumerate(s.names)]
+            for word, rule in rules.items():
+                st["tolerance", 1] = rule
+                e = np.clip(s.light(st, ranges=False)["estimate"], lo, hi)
+                for k, r in enumerate(q):
+                    r[f"estimate_{word}"] = e[k]
+            rows += q
+            print(f"{s.name:14s} {n:3d} photos #{i} {'clipped' if clipped else 'hdr':8s}" + "  ".join(f"{k[9:] or k} {np.mean([r[k] for r in q]):.2f}" for k in q[0] if k.startswith(("known", "estimate"))), flush=True)
+    return rows
+
+
 EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress, "ablation": run_ablation,
-               "materials": run_materials, "tolerance": run_tolerance}
+               "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates}
 
 
 def main():
