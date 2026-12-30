@@ -30,36 +30,12 @@ from pathlib import Path
 import numpy as np
 
 from capture_rooms import fuse, scene_xml, write_ply
+from capture_views import HEIGHT, WIDTH, load_cameras, photograph, to_linear
 from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
-from light_bounds import (HEIGHT, LUM, WIDTH, consistent_light, lamps, make_tiles, photograph, run_transport, same_light, tile_accuracy, tiles,
-                          unseen_cells, variation, with_paper)
+from light_bounds import (LUM, consistent_light, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, variation,
+                          with_paper)
 
 CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
-
-
-def to_linear(v):
-    v = np.asarray(v, float)
-    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
-
-
-def load_cameras(path):
-    """Name, position, and unit right / up / forward with the half extents of
-    the image plane at distance 1."""
-    data = json.loads(Path(path).read_text())
-    out = []
-    if isinstance(data, list):  # reference implementation: x right, y down, z forward
-        for c in data:
-            R = np.array(c["rotation"], float)
-            out.append((c["img_name"], np.array(c["position"], float), R[:, 0], -R[:, 1], R[:, 2],
-                        0.5 * c["width"] / c["fx"], 0.5 * c["height"] / c["fy"]))
-    else:  # nerfstudio: x right, y up, z backward
-        for f in data["frames"]:
-            get = lambda k, d=None: f.get(k, data.get(k, d))
-            M = np.array(f["transform_matrix"], float)
-            tx = np.tan(get("camera_angle_x") / 2) if get("fl_x") is None else 0.5 * get("w") / get("fl_x")
-            ty = tx * get("h", 3) / get("w", 4) if get("fl_y") is None else 0.5 * get("h") / get("fl_y")
-            out.append((Path(f["file_path"]).name, M[:3, 3], M[:3, 0], M[:3, 1], -M[:3, 2], tx, ty))
-    return out
 
 
 def point_at(work, ply, transfer, cameras, path, name, x, y):

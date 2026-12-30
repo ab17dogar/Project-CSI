@@ -24,9 +24,10 @@ import numpy as np
 
 import common
 from capture_rooms import OUT, scene_xml, write_ply
+from capture_views import load_cameras, photograph
 from light_aware import VOXEL
 from light_bounds import LUM, no_surfaces, run_transport, tiles
-from light_report import ROUGH, analyse, assemble, load_cameras, photograph, white_cube
+from light_report import ROUGH, analyse, assemble, white_cube
 from overlap_study import read_gaussians
 from real_rooms import ROOMS, seen_through, spot_of, table_height
 

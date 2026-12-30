@@ -22,21 +22,18 @@ This module holds the pieces; light_aware.py runs the experiments and
 light_report.py applies them to a capture of your own.
 """
 import json
-import os
 import subprocess
 from dataclasses import dataclass
-from pathlib import Path
 
 import highspy
 import numpy as np
 
 import common
-from capture_rooms import scene_xml, write_ply
+from capture_rooms import write_ply
+from capture_views import BINARY, photograph
 
 LUM = np.array([0.2126, 0.7152, 0.0722])
 RHO_MIN, RHO_MAX = 0.03, 0.95
-BINARY = os.environ.get("LIGHT_TRANSPORT", str(common.ROOT / "build" / "light_transport"))
-WIDTH, HEIGHT = 160, 120
 
 
 # --------------------------------------------------------------------------
@@ -190,31 +187,8 @@ def unseen_cells(views, lo, hi, n):
 
 
 # --------------------------------------------------------------------------
-# The capture seen from its own cameras
+# Lamps
 # --------------------------------------------------------------------------
-
-def photograph(work, ply, transfer, cameras, threads, size=(WIDTH, HEIGHT)):
-    """The capture seen from its own cameras (name, position, right, up, forward, half extents of the picture at distance
-    1): radiance, points, validity. size: width and height in pixels."""
-    W, H = size
-    (work / "field.xml").write_text(scene_xml("", f'<GaussianField file="{Path(ply).resolve()}" transfer="{transfer}"/>'))
-    cams = np.array([np.concatenate([e, f, r * tx, u * ty]) for _, e, r, u, f, tx, ty in cameras], np.float32)
-    cams.astype("<f4").tofile(work / "cams.f32")
-    subprocess.run([BINARY, "--photos", str(work / "cams.f32"), "--field", str(work / "field.xml"), "--width", str(W), "--height",
-                    str(H), "--threads", str(threads), "--out", str(work / "view")], check=True)
-    d = np.fromfile(work / "view_photos.f32", "<f4").reshape(len(cams), H, W, 5).astype(float)
-    x = 2 * (np.arange(W) + 0.5) / W - 1
-    y = 1 - 2 * (np.arange(H) + 0.5) / H
-    views = []
-    for c, v in zip(cams.astype(float), d):
-        ray = c[3:6] + x[None, :, None] * c[6:9] + y[:, None, None] * c[9:12]
-        ray /= np.linalg.norm(ray, axis=-1, keepdims=True)
-        # The tool divides by the opacity. A photo sees the product; for light_transport a surface is there or not (solid).
-        light, opacity = np.maximum(v[..., :3], 0), v[..., 4:5]
-        views.append({"rgb": light * opacity, "solid": light * (opacity > 0.5), "p": c[:3] + v[..., 3:4] * ray, "valid": v[..., 4] > 0.5,
-                      "opacity": v[..., 4], "eye": c[:3], "ray": ray})
-    return views
-
 
 def same_light(g, views, cameras, work, threads, spacing, white=1.0):
     """Cells make small lamps larger. So photograph what was rebuilt from the views, and scale each light source to send the

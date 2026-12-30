@@ -162,7 +162,7 @@ def traced_light(room, name, args):
     trained on: light of everything darker than white (mean, median, error)
     and of what is brighter, opacity, and how far its surfaces are from the
     true ones in metres (median and 90th percentile, over 16 photos)."""
-    from light_report import HEIGHT, WIDTH, load_cameras, photograph, to_linear
+    from capture_views import HEIGHT, WIDTH, load_cameras, photograph, to_linear
     from train_gaussians import read_image
     d, hdr = OUT / room / args.folder / name, kind(name)[1]["linear"]
     (d / "report").mkdir(exist_ok=True)
@@ -194,7 +194,8 @@ def traced_light(room, name, args):
 def report_all(room, args):
     from light_aware import PAPER_AT, paper_radiance
     from light_bounds import BINARY, no_surfaces
-    from light_report import analyse, load_cameras, white_cube
+    from capture_views import load_cameras
+    from light_report import analyse, white_cube
     white, work = white_of(room), OUT / room / args.folder
     (OUT / room / "planning").mkdir(exist_ok=True)
     paper = paper_radiance(room, {"room_uplight": 4096}.get(room, 512)) / white

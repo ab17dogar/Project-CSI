@@ -67,7 +67,7 @@ def object_rows(work, block=13):
 
 
 def camera(pose, fov=75.0, aspect=4 / 3):
-    """Of a photo from pose (position, point in the middle), as light_bounds.photograph wants it."""
+    """Of a photo from pose (position, point in the middle), as capture_views.photograph wants it."""
     e, at = (np.asarray(v, float) for v in pose)
     f = (at - e) / np.linalg.norm(at - e)
     r = np.cross(f, (0, 1, 0))
