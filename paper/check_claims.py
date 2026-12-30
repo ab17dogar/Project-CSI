@@ -90,12 +90,14 @@ claim("at equal time it pays off in Glow, Panels and Lamps, HDR, and costs more 
       {HDR[0], HDR[1], HDR[4]} <= set(where(v, below)) and where(v, above) == [HDR[2], LDR[1]], show(v))
 v = versus("mis_power_M16", "mis_power")
 claim("resampling improves standard MIS in Lamps and Panels, HDR, and raises its error elsewhere", where(v, below)[:2] == HDR[:2] and bool(where(v, above)), show(v))
-v = versus(OURS, "comp_power_M16")
-claim("resampling with our compensation is as good as ours in Panels, better in clipped Panels, and behind in the others",
-      v[HDR[1]][1] <= 1 <= v[HDR[1]][2] and above(v[LDR[1]]) and v[LDR[1]][0] < 1.15 and all(below(v[s]) for s in ALL if s not in (HDR[1], LDR[1])), show(v))
 tries = m.candidate_errors()
-claim("so it is with the best of 4, 16 and 64 candidates, which are 4 in clipped Panels", min(tries[LDR[1]], key=tries[LDR[1]].get) == 4 and tries[LDR[1]][4] < 0.9 and 0.9 < min(tries[HDR[1]].values()) < 1.1
-      and all(min(v.values()) > 1 for s, v in tries.items() if s not in (HDR[1], LDR[1])), {s[:24]: {n: round(x, 2) for n, x in v.items()} for s, v in tries.items()})
+best = {s: min(v.values()) for s, v in tries.items()}
+even = [HDR[1], HDR[3], LDR[0], LDR[2]]
+claim("resampling with our compensation and the best number of candidates: ahead of ours in clipped Panels, about as good in Panels, Uplighter and clipped Lamps and Window, behind in the other four",
+      set(ALL) < set(best) and best[LDR[1]] < 0.9 and all(0.9 < best[s] < 1.1 for s in even) and all(best[s] > 1.15 for s in ALL if s not in (*even, LDR[1])), {s[:24]: {n: round(float(x), 2) for n, x in v.items()} for s, v in tries.items()})
+claim("where Gaussians pile up it falls far behind", best["lamps_1000/hdr"] > 10 and all(v > 2 for s, v in best.items() if "real_" in s) and sum("real_" in s for s in best) == 3, {s[-24:]: round(float(v), 1) for s, v in best.items() if s not in ALL})
+closest = {a: np.exp(np.mean([np.log(x[0]) for x in versus(a, OURS).values()])) for a in ("mis_power", "mis_power_M16", "mis_tree", "emitters_ray", "map_ray")}
+claim("it comes closest to our method of the other approaches", np.exp(np.mean([np.log(best[s]) for s in ALL])) < min(closest.values()), {**{a: round(float(x), 2) for a, x in closest.items()}, "best resampled": round(float(np.exp(np.mean([np.log(best[s]) for s in ALL]))), 2)})
 v = versus("map_ray", OURS, HDR[:2])
 claim("maps of the light: far behind ours with small sources (Lamps, Panels)", all(x[1] > 2 for x in v.values()), show(v))
 v = versus("maps_ray", "map_ray", HDR[:2])

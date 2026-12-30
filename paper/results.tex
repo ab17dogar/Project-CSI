@@ -68,16 +68,15 @@ selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$
 Selection by arriving light instead of emitted power changes the error by $\ArrivalLow$--$\ArrivalHigh\times$. Our mixture, weighed at every point, lowers the error per sample in all nine captures ($\ThirdSampleLow$--$\ThirdSampleHigh\times$), but it takes more time.
 At equal time it pays off where light comes from all sides or from several lamps ($\ThirdGlow\times$ in \emph{Glow}, $\ThirdPanels\times$ in \emph{Panels}, $\ThirdLamps\times$ in \emph{Lamps}), and costs more than it brings in \emph{Window} ($\ThirdWindow\times$) and clipped \emph{Panels} ($\ThirdClippedPanels\times$), where a ray adds up the densities of \TermsClippedPanels{} of its Gaussians instead of \TermsClippedPanelsPower{} lights.
 
-\emph{Resampling}~\cite{Talbot2005}, the basis of ReSTIR~\cite{Bitterli2020}, is another way to adapt to the point. Of $16$ light samples it traces one, picked in proportion to what each would bring if nothing stood in the way. With one weight
-per Gaussian a candidate is cheap, because its density has a closed form. This lowers the error of standard MIS to $\ResampledSmallLow$--$\ResampledSmallHigh\times$ in \emph{Lamps} and \emph{Panels}, where the nearest of several small
-lamps matters most, but raises it to up to $\ResampledHigh\times$ elsewhere. Combined with our compensation, it is as good as our method in \emph{Panels} ($\ResampledCompPanels\times$ our error) and better in clipped \emph{Panels} ($\ResampledCompClippedPanels\times$, and $\ResampledFourClippedPanels\times$ with four candidates). In the others our error is $\ResampledCompOtherLow$--$\ResampledCompOtherHigh$ times its error.
+\emph{Resampling}~\cite{Talbot2005}, the basis of ReSTIR~\cite{Bitterli2020}, is another way to adapt to the point. Of $16$ light samples, which are cheap with one weight per Gaussian, it traces one, picked in proportion to what each would bring if nothing stood in the way. This lowers the error of standard MIS to $\ResampledSmallLow$--$\ResampledSmallHigh\times$ in \emph{Lamps} and \emph{Panels}, where the nearest of several small
+lamps matters most, but raises it to up to $\ResampledHigh\times$ elsewhere. Combined with our compensation, and with the best of $4$, $16$ and $64$ candidates in each capture (supplement), it comes closest to our method here: it is ahead in clipped \emph{Panels} ($\ResampledBestAhead\times$ our error), about as good in \emph{Panels}, \emph{Uplighter} and clipped
+\emph{Lamps} and \emph{Window} ($\ResampledBestEvenLow$--$\ResampledBestEvenHigh\times$), and behind in the other four ($\ResampledBestBehindLow$--$\ResampledBestBehindHigh\times$). Where Gaussians pile up, it falls far behind (Secs.~\ref{sec:overlap} and~\ref{sec:real}).
 
 \emph{Emitter thresholding} light-samples only Gaussians at or above the radiance at which the photographs clip. This
 stands for methods that segment lamps, with a perfect mask, and we give it one weight per ray as well. Where lamps or a
 window light the objects, either can be ahead: our error is $\EmittersLow$--$\EmittersHigh$ times theirs. When the objects see
 only a bright patch of ceiling (\emph{Uplighter}), it is less than a third ($\EmittersUplighter\times$, clipped
-$\EmittersClippedUplighter\times$), because the patch is not a lamp. Compensation decides from the radiance alone and needs
-neither a mask nor a threshold.
+$\EmittersClippedUplighter\times$), because the patch is not a lamp.
 
 \emph{Maps of the light} do not need to know where lights are. Path guiding~\cite{Mueller2017} learns for each region of a scene from which directions light comes, and what our own
 rays find (Sec.~\ref{sec:arrival}) could be stored by direction as well. We give such maps ideal conditions: one for each object, measured in advance from points all over its surface with eight times as many
@@ -93,9 +92,8 @@ BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfte
 \emph{Stochastic transparency} does not pay here. To pick one Gaussian of a ray instead of blending all of them adds noise and renders only \StochasticSamples\% more samples in the same time, so that our error is $\StochasticLow$--$\StochasticHigh\times$ as high.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
 
-The value of $\kappa$ is not critical, as long as it is not below $1$ (supplement): from $1$ to $4$ the error changes by at most $6\%$, at $8$ it
-is a third higher in \emph{Uplighter}, and at $0.5$ it is $1.1$ to $1.8$ times as high. We keep $\kappa=1$, as MIS compensation suggests. Neither is the size of the mixture ($\SettingsSizeLow$--$\SettingsSizeHigh\times$ with $256$ or $1024$ Gaussians, but $1.4\times$ with only $64$ in a real room), nor
-the number of rays that look for the light ($\SettingsRaysLow$--$\SettingsRaysHigh\times$ with $2^{14}$ or $2^{18}$).
+\emph{Our settings} are not critical (supplement). With $\kappa$ from $1$ to $4$ the error changes by at most $6\%$. At $8$ it is a third higher in \emph{Uplighter}, and at $0.5$ $1.1$ to $1.8$ times as high. We keep $\kappa=1$, as MIS compensation suggests.
+With $256$ or $1024$ Gaussians in the mixture the error is $\SettingsSizeLow$--$\SettingsSizeHigh\times$ that with $512$, but $1.4\times$ with only $64$ in a real room, and with $2^{14}$ or $2^{18}$ rays to look for the light $\SettingsRaysLow$--$\SettingsRaysHigh\times$.
 
 \begin{table}[t]\centering\footnotesize
 \caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
@@ -189,7 +187,7 @@ $\RealArrivalLow$--$\RealArrivalHigh$ times that of selection by power. Drawing 
 power as well, so a perfect mask of the lamps does not help: our error is $\RealEmittersLow$--$\RealEmittersHigh$ times theirs. Maps of the light at the objects have \RealMapLow{} to \RealMapHigh{} times our error.
 
 \emph{Resampling} divides the error of standard MIS by \RealResampledStandardLow{} to \RealResampledStandardHigh{} here, because with $16$ candidates light samples get more of the weight. But the candidates are judged by what they would bring if nothing stood in the way, and
-in these lamps the lights themselves do. Even with compensation or a perfect mask of the lamps on its side, it has at least \RealResampledBest{} times our error.
+in these lamps the lights themselves do. Even with a perfect mask of the lamps, or with compensation and the best of $4$, $16$ and $64$ candidates, it has at least \RealResampledBest{} times our error.
 
 \begin{figure}[t]\centering
 \includegraphics[width=\columnwidth]{places}

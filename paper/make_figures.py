@@ -615,12 +615,8 @@ def study_numbers():
     v = [float(rows[s, ours]["per_sample"]) / float(rows[s, POWER]["per_sample"]) for s in (*hdr, *ldr)]
     out |= {"ThirdSampleLow": two(min(v)), "ThirdSampleHigh": two(max(v))}
     if (lamps, "mis_power_M16") in seeds:
-        for name, some in (("", (*hdr, *ldr)), ("Small", (lamps, panels)), ("Other", [s for s in (*hdr, *ldr) if s not in (panels, ldr[1])])):
-            span("Resampled" + name, "mis_power_M16", "mis_power", some)
-            span("ResampledOurs" + name, ours, "mis_power_M16", some)
-            span("ResampledComp" + name, ours, "comp_power_M16", some)
-            span("ResampledEmitters" + name, ours, "emitters_M16", some)
-        out |= {"ResampledComp" + n: two(ratio(s, "comp_power_M16", ours)) for n, s in (("Panels", panels), ("ClippedPanels", ldr[1]))}
+        span("Resampled", "mis_power_M16", "mis_power")
+        span("ResampledSmall", "mis_power_M16", "mis_power", (lamps, panels))
     out["RayPlainLamps"] = two(ratio(ldr[0], "mis_power_ray", "mis_power"))
     out["TreeGlow"] = two(ratio(glow, "mis_tree"))
     out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
@@ -717,15 +713,14 @@ def study_numbers():
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
         for name, a, b, some in (("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
-                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealEven", EVEN, ARRIVAL, bright), ("RealWeigh", ours, EVEN, bright), ("RealResampled", ours, "mis_power_M16", bright), ("RealResampledGain", "mis_power_M16", "bsdf", bright), ("RealResampledEmitters", ours, "emitters_M16", bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
+                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealEven", EVEN, ARRIVAL, bright), ("RealWeigh", ours, EVEN, bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
                                  ("RealStochastic", ours + "_sto", ours, bright)):
             v = [compare(real, s, a, b)[0] for s in some if (*s, a) in real and (*s, b) in real]
             if v:
                 out |= {name + "Low": two(min(v)), name + "High": two(max(v))}
         if (*bright[0], "mis_power_M16") in real:
             v = gain("mis_power_M16", "mis_power", bright)
-            out |= {"RealResampledStandardLow": times(min(v)), "RealResampledStandardHigh": times(max(v)),
-                    "RealResampledBest": times(min(gain(ours, m, bright)[i] for m in ("mis_power_M16", "emitters_M16", "comp_power_M16") for i in range(len(bright))))}
+            out |= {"RealResampledStandardLow": times(min(v)), "RealResampledStandardHigh": times(max(v))}
         won += [(s in bright, compare(real, s, ours, "bsdf")[2] < 1) for s in scenes]
         if ordinary:
             for name, a in (("", ours), ("Standard", "mis_power"), ("Map", "map_ray")):
@@ -798,12 +793,12 @@ def study_numbers():
             v = [1 / compare(times_of, (s,), ours, "bsdf")[0] for s in dict.fromkeys(k[0] for k in times_of) if room in s]
             out |= {f"Convergence{name}Low": times(min(v)), f"Convergence{name}High": times(max(v))}
 
-    # Resampling with our compensation and 4, 16 or 64 candidates, relative to ours, in the captures that are finished
-    if tries := candidate_errors():
-        out["ResampledFourClippedPanels"] = two(tries[ldr[1]][4])
-        rest = [min(v.values()) for s, v in tries.items() if s in (*hdr, *ldr) and s not in (panels, ldr[1])]
-        out |= {"ResampledBestOtherLow": two(1 / max(rest)), "ResampledBestOtherHigh": two(1 / min(rest)),
-                "RealResampledBestNumber": times(min(min(v.values()) for s, v in tries.items() if "real_" in s)), "OverlapResampledMany": two(candidate_errors("bsdf")[thousand][64])}
+    # Resampling with our compensation and the best of 4, 16 and 64 candidates in each capture, relative to ours. The groups are named in the text; check_claims.py tests them.
+    best = {s: min(v.values()) for s, v in candidate_errors().items()}
+    even, behind = [best[s] for s in (panels, uplight, ldr[0], ldr[2])], [best[s] for s in (lamps, window, glow, ldr[3])]
+    out |= {"ResampledBestAhead": two(best[ldr[1]]), "ResampledBestEvenLow": two(min(even)), "ResampledBestEvenHigh": two(max(even)), "ResampledBestBehindLow": times(min(behind)), "ResampledBestBehindHigh": times(max(behind)),
+            "RealResampledBest": times(min([v for s, v in best.items() if "real_" in s] + [compare(real, s, "emitters_M16", ours)[0] for s in dict.fromkeys(k[:2] for k in real) if s[1] == "complete-hdr"])),
+            "OverlapResampledMany": two(candidate_errors("bsdf")[thousand][64])}
 
     # How much the size of the mixture and the number of rays that look for the light matter, and what the distance adds to the cosine
     if settings := errors_in_parts("mixture_settings"):
