@@ -23,7 +23,7 @@ light_report.py applies them to a capture of your own.
 """
 import json
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import highspy
 import numpy as np
@@ -229,8 +229,8 @@ class transport:
 
 
 def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows=None, cluster=None, share=None,
-                  unseen=None, refine=1, rays=1024, light_samples=64, spp=128, threads=4, seed=1):
-    """light_transport for tiles, for object pixels, or both."""
+                  unseen=None, refine=1, rays=1024, light_samples=64, spp=128, threads=4, seed=1, through=False):
+    """light_transport for tiles, for object pixels, or both. through: for pixels of objects that captured surfaces hide, too."""
     cmd = [BINARY, "--field", field_xml, "--hull", *hull[0], *hull[1], "--cell", cell, "--out", work / "lt", "--rays", rays,
            "--light-samples", light_samples, "--spp", spp, "--threads", threads, "--seed", seed]
     if tiles_ is not None:
@@ -238,7 +238,7 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
         cmd += ["--receivers", work / "recv_in.f32"]
     if rows is not None:
         rows.astype("<i4").tofile(work / "rows.i32")
-        cmd += ["--scene", scene_xml, "--rows", work / "rows.i32"]
+        cmd += ["--scene", scene_xml, "--rows", work / "rows.i32"] + ["--through"] * through
     if cluster is not None and cluster.max(initial=-1) >= 0:
         cluster.astype("<i4").tofile(work / "cluster.i32")
         share.astype("<f4").tofile(work / "share.f32")
@@ -590,3 +590,20 @@ def variation(a, hull, g, channel):
         edge(offset + k, None, 0.05)
     D = coo_matrix((vals, (rows, cols)), shape=(count, a.response.shape[1])).tocsr()
     return D, np.array(value), np.array(weight)
+
+
+def in_color(T, a, hull, g, limit, tol):
+    """The estimate in red, green and blue, and the three programs. Every channel has walls of its own to explain and alone
+    would find lamps of its own, in odd colors. So green goes first, and the others get its light in one color: only what
+    the green light, times one free factor, does not have counts as variation in them. Green is what it is without them.
+    The factor is one more unknown in the programs of red and blue, the last one."""
+    from scipy.sparse import csr_matrix, hstack
+    edges, models, X = variation(a, hull, g, 1), [None, consistent_light(T, a, 1, limit, tol), None], np.zeros((3, len(limit)))
+    X[1] = models[1].estimate(edges)
+    lamps_only = csr_matrix((edges[0] @ X[1] - edges[1])[:, None])
+    wider = replace(a, response=np.hstack([a.response, np.zeros((len(a.known), 1))]))  # the factor lights nothing by itself
+    for c in (0, 2):
+        D, value, weight = variation(a, hull, g, c)
+        models[c] = consistent_light(T, wider, c, np.append(limit, 100.0), tol)
+        X[c] = models[c].estimate((hstack([D, -lamps_only]).tocsr(), value, weight))[:-1]
+    return X, models

@@ -165,6 +165,35 @@ def wall(color_of, spacing=0.04):
     return p, np.tile([0.0, 0.0, 1.0], (len(p), 1)), color_of(p)
 
 
+def test_lamps_have_one_color():
+    """The walls of each channel have noise of their own. Alone, each finds other lamps; linked, all find the same ones in one color."""
+    from dataclasses import replace
+    import light_bounds
+    n_edges, before = lambda a: a.response.shape[1], light_bounds.variation
+    from scipy.sparse import eye
+    light_bounds.variation = lambda a, hull, g, c: (eye(n_edges(a), format="csr"), np.zeros(n_edges(a)), np.ones(n_edges(a)))
+    color, stray, alone = np.array([1.4, 1.0, 0.6]), [], []
+    try:
+        for seed in range(12):
+            r = np.random.default_rng(seed)
+            T, a, x = random_room(r)
+            paint = T.radiance[:, 1] / (a.known[:, 1] + a.response @ x)
+            seen = paint[:, None] * (a.known + np.outer(a.response @ x, color)) * (1 + r.normal(0, 0.03, a.known.shape))
+            tol, limit, T = tolerance(0.06, 0.12, 0.02, 0.12), np.full(n_edges(a), 100.0), replace(T, radiance=seen)
+            X, _ = light_bounds.in_color(T, a, None, None, limit, tol)
+            green = consistent_light(T, a, 1, limit, tol).estimate(light_bounds.variation(a, None, None, 1))
+            assert np.allclose(X[1], green), "linking the others changed the green channel"
+            for c in (0, 2):
+                single = consistent_light(T, a, c, limit, tol).estimate(light_bounds.variation(a, None, None, c))
+                for y, out in ((X[c], stray), (single, alone)):
+                    if X[1].sum() > 0 and y.sum() > 0:
+                        out.append(np.abs(y / y.sum() - X[1] / X[1].sum()).sum() / 2)  # the part of the light that shines elsewhere than in green
+    finally:
+        light_bounds.variation = before
+    assert np.mean(stray) < 0.5 * np.mean(alone), f"{np.mean(stray):.3f} of the light has another place than in green, {np.mean(alone):.3f} without the link"
+    print(f"light in other places than in green: {100 * np.mean(stray):.0f}% with the link, {100 * np.mean(alone):.0f}% without")
+
+
 def test_paint_not_light_cuts_segments():
     noise = np.random.default_rng(1).normal(1, 0.03, (3750, 3))
     gradient = lambda p: np.tile((0.1 + 0.2 * p[:, :1]), (1, 3)) * noise  # one paint, light grows sevenfold

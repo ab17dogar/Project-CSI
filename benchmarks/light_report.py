@@ -32,8 +32,7 @@ import numpy as np
 from capture_rooms import fuse, scene_xml, write_ply
 from capture_views import HEIGHT, WIDTH, load_cameras, photograph, to_linear
 from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
-from light_bounds import (LUM, consistent_light, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, variation,
-                          with_paper)
+from light_bounds import LUM, in_color, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, with_paper
 
 CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
 
@@ -322,11 +321,10 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     tol = tile_accuracy(T, a, hull, g, limit)
     accuracy = tol.mean
     known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
-    for c in range(3):
-        m = consistent_light(T, a, c, limit, tol)
-        x = m.estimate(variation(a, hull, g, c))
-        dark, bright, x0, x1 = m.extremes(G)
-        known[c], best[c] = K[c], K[c] + G @ x
+    X, models = in_color(T, a, hull, g, limit, tol)
+    for c, m in enumerate(models):
+        dark, bright, x0, x1 = m.extremes(np.append(G, np.zeros(m.X - len(G))))
+        known[c], best[c] = K[c], K[c] + G @ X[c]
         low[c], high[c] = (K[c] + dark) * (1 - accuracy), (K[c] + bright) * (1 + accuracy)
         best[c] = np.clip(best[c], low[c], high[c])  # it may be simpler than the range allows
         if c == 1:
