@@ -1,0 +1,83 @@
+{
+  "complete-hdr": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 200376,
+    "psnr_held_out": 26.190446737751454,
+    "psnr_trained": 26.55013999798247,
+    "light_ratio": 0.9615950524806977,
+    "opacity": 0.9990874369939168,
+    "rays": true,
+    "linear": true,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 2562,
+    "device": "cpu",
+    "gpu": null,
+    "gpu_memory_gb": null,
+    "traced": {
+      "mean": 0.9484991301859098,
+      "median": 0.9586037806026855,
+      "error": 0.06704747926977658,
+      "bright": 1.0028910045000636,
+      "opacity": 0.9994489179244523,
+      "off_median_m": 0.02025572471492377,
+      "off_90_m": 0.05365661498846971
+    }
+  },
+  "complete": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 123495,
+    "psnr_held_out": 30.11366890597399,
+    "psnr_trained": 30.47748505984569,
+    "light_ratio": 0.9649513165156046,
+    "opacity": 0.9990779161453247,
+    "rays": true,
+    "linear": false,
+    "resets": false,
+    "depth_samples": 29968,
+    "seconds": 3035,
+    "device": "cpu",
+    "gpu": null,
+    "gpu_memory_gb": null,
+    "traced": {
+      "mean": 0.9578666330243448,
+      "median": 0.9630818751629002,
+      "error": 0.06608267225069345,
+      "bright": 1.00348596312077,
+      "opacity": 0.9993576900678325,
+      "off_median_m": 0.020163007500469857,
+      "off_90_m": 0.05290168154556031
+    }
+  },
+  "complete-plain": {
+    "photos": 210,
+    "held_out": 30,
+    "iterations": 15000,
+    "gaussians": 111711,
+    "psnr_held_out": 30.09001968413586,
+    "psnr_trained": 30.468242574110477,
+    "light_ratio": 0.9701360722382864,
+    "opacity": 0.9949446300665538,
+    "rays": false,
+    "linear": false,
+    "resets": true,
+    "depth_samples": 0,
+    "seconds": 2658,
+    "device": "cpu",
+    "gpu": null,
+    "gpu_memory_gb": null,
+    "traced": {
+      "mean": 0.964167525289415,
+      "median": 0.9686803131436542,
+      "error": 0.0652394846701537,
+      "bright": 1.003728117037793,
+      "opacity": 0.9931045841582526,
+      "off_median_m": 0.04028741904724909,
+      "off_90_m": 0.1134893766028641
+    }
+  }
+}
