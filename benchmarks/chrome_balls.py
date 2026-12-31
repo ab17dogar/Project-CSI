@@ -18,6 +18,7 @@ Writes <photo>_ev0.png, _ev-25.png and _ev-50.png, cut to the ball. Downloads ab
 minute per photo on a GPU, and about 20 minutes on four cores of a CPU that multiplies matrices (AMX).
 """
 import argparse
+import gc
 import time
 from pathlib import Path
 
@@ -49,11 +50,18 @@ def square(path):
     return out
 
 
+def embed(texts, device, dtype):
+    """What the network gets to see of each prompt. The text encoders are not needed again and do not stay in memory."""
+    from diffusers import StableDiffusionXLPipeline
+    pipe = StableDiffusionXLPipeline.from_pretrained(SDXL, unet=None, vae=None, variant="fp16", torch_dtype=dtype, use_safetensors=True).to(device)
+    return [[v for v in pipe.encode_prompt(text, device=device, num_images_per_prompt=1, do_classifier_free_guidance=False) if v is not None] for text in texts]
+
+
 def load(device, dtype):
     from diffusers import AutoencoderKL, ControlNetModel, StableDiffusionXLControlNetInpaintPipeline, UniPCMultistepScheduler
     parts = dict(torch_dtype=dtype, use_safetensors=True)
-    pipe = StableDiffusionXLControlNetInpaintPipeline.from_pretrained(SDXL, controlnet=ControlNetModel.from_pretrained(CONTROL, variant="fp16", **parts),
-                                                                     vae=AutoencoderKL.from_pretrained(VAE, **parts), variant="fp16", **parts)
+    pipe = StableDiffusionXLControlNetInpaintPipeline.from_pretrained(SDXL, controlnet=ControlNetModel.from_pretrained(CONTROL, variant="fp16", **parts), vae=AutoencoderKL.from_pretrained(VAE, **parts),
+                                                                     text_encoder=None, text_encoder_2=None, tokenizer=None, tokenizer_2=None, variant="fp16", **parts)
     pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config)
     for name in ("Turbo", "Exposure"):
         pipe.load_lora_weights(f"DiffusionLight/{name}LoRA", adapter_name=name)
@@ -92,9 +100,10 @@ def main():
     if not todo:
         return
     pictures = [square(p) for p in todo]
-    depths, pipe, mask = depth_with_ball(pictures), load(device, dtype), disc(BALL + 2 * MARGIN)
-    encode = lambda text: [v for v in pipe.encode_prompt(text, device=device, num_images_per_prompt=1, do_classifier_free_guidance=False) if v is not None]
-    (bright, bright_all), (dark, dark_all), (without, without_all) = encode(BRIGHT), encode(DARK), encode(NEGATIVE)
+    depths, mask = depth_with_ball(pictures), disc(BALL + 2 * MARGIN)
+    (bright, bright_all), (dark, dark_all), (without, without_all) = embed((BRIGHT, DARK, NEGATIVE), device, dtype)
+    gc.collect()
+    pipe = load(device, dtype)
     noise = torch.randn((1, 4, SIZE // 8, SIZE // 8), generator=torch.Generator("cpu").manual_seed(args.seed), dtype=torch.float16)
 
     def swap(pipe, step, t, values):
