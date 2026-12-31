@@ -26,7 +26,7 @@ And on whole objects it converges to the same light as BSDF sampling, which shar
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
-is better). Bold: the best method and those whose 95\% interval reaches it. The supplement has all intervals, the errors at equal sample counts, and more variants of the methods, also for the other tables.}
+is better). Bold: the best method and those that the 95\% intervals do not tell from it. The supplement has all intervals, the errors at equal sample counts, and more variants of the methods, also for the other tables.}
 \label{tab:sampling}
 \input{tables/sampling}
 \end{table*}
@@ -104,7 +104,7 @@ that the ray of a light sample meets, and the relMSE relative to BSDF sampling, 
 \end{table}
 
 \begin{table*}[t]\centering\footnotesize
-\caption{Captures trained by 3DGS: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.\DraftTrained}
+\caption{Captures trained by 3DGS: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.}
 \label{tab:trained}
 \setlength{\tabcolsep}{\ifdefined\widegap\widegap\else5.2pt\fi}
 \input{tables/trained}
@@ -171,7 +171,7 @@ brighter. We train as before, from the HDR photos and from ordinary ones that ar
 Table~\ref{tab:real} shows the noise of each method.
 
 \begin{table*}[t]\centering\footnotesize
-\caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects. The columns of ordinary photos were measured on another machine than all other tables.\DraftReal}
+\caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects.}
 \label{tab:real}
 \setlength{\tabcolsep}{\ifdefined\widegap\widegap\else5.2pt\fi}
 \input{tables/real}
@@ -208,11 +208,11 @@ Down to $0.25$ no other method has a lower error. At $0.1$ thresholded emitters 
 \emph{How far one mixture reaches.} We fit the mixture to the light at a point beside the objects instead of at them, in four directions and in \ReachCaptures{} captures. At $0.25$ and $0.5$\,m our error changes by at most \ReachNear\% on average. At $1$\,m it is \ReachOne\% higher and at $1.5$\,m \ReachMore\%
 (at worst \ReachMoreWorst{} times as high), while that of selection by power is \ReachPower{} times as high. An object that moves by some decimetres needs no new mixture, and a larger one could share a few.
 
-\emph{Stochastic transparency} does not pay off in these rooms ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos,
+\emph{Stochastic transparency} does not pay off with HDR photos of these rooms ($\RealStochasticBsdfLow$--$\RealStochasticBsdfHigh\times$ for BSDF sampling, $\RealStochasticLow$--$\RealStochasticHigh\times$ for ours), unlike in captures trained from rendered photos,
 because the Gaussians on one ray differ more in brightness.
 
-\emph{Ordinary photographs} of these rooms leave nothing to find. Every panel is clipped at white, and light comes from everywhere. Light samples still lower the error per sample ($\RealOrdinarySampleLow$--$\RealOrdinarySampleHigh\times$), but by less than they cost. At equal time our error is
-$\RealOrdinaryLow$--$\RealOrdinaryHigh$ times that of BSDF sampling, that of standard MIS $\RealOrdinaryStandardLow$--$\RealOrdinaryStandardHigh$ times, and even maps gain at most a tenth ($\RealOrdinaryMapLow$--$\RealOrdinaryMapHigh\times$). In such captures a path tracer may as well leave light sampling away.
+\emph{Ordinary photographs} of these rooms leave little to gain. Every panel is clipped at white, and light comes from everywhere. Light samples lower the error per sample ($\RealOrdinarySampleLow$--$\RealOrdinarySampleHigh\times$), but most or all of that is spent on their cost. At equal time our error is
+$\RealOrdinaryLow$--$\RealOrdinaryHigh$ times that of BSDF sampling, that of maps, which cost less, $\RealOrdinaryMapLow$--$\RealOrdinaryMapHigh$ times, and that of standard MIS, which gains nothing here, $\RealOrdinaryStandardLow$--$\RealOrdinaryStandardHigh$ times.
 
 \subsection{Where insertion error comes from}\label{sec:sources}
 

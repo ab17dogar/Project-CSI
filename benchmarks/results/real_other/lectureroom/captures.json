@@ -2,21 +2,21 @@
   "complete": {
     "photos": 87,
     "held_out": 12,
-    "gaussians": 226470,
-    "psnr_held_out": 22.379071303966658,
-    "light_ratio": 1.0646788477897644,
-    "light": 1.0968201007491047,
-    "error": 0.1749509445987462,
+    "gaussians": 227088,
+    "psnr_held_out": 22.567518617170133,
+    "light_ratio": 1.0617109835147858,
+    "light": 1.0945217360673547,
+    "error": 0.16557450976467042,
     "brightest": 1.0
   },
   "complete-plain": {
     "photos": 87,
     "held_out": 12,
-    "gaussians": 212871,
-    "psnr_held_out": 22.357600109791818,
-    "light_ratio": 1.0685154795646667,
-    "light": 1.1019257580226072,
-    "error": 0.17862316105248285,
+    "gaussians": 213636,
+    "psnr_held_out": 22.40091062956314,
+    "light_ratio": 1.0683282613754272,
+    "light": 1.0995838926051087,
+    "error": 0.17538129649012976,
     "brightest": 1.0
   },
   "brightest": 1.0

@@ -198,6 +198,6 @@ error than BSDF sampling in the HDR captures of lamps, panels and window, and le
 **The fourth run** (`--steps noise`, `benchmarks/results/trained_mixture`, the one in the paper) weighs the mixture at every point, in captures that were trained again: 13 to 136 times less error, and less in all twelve
 ([table](GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). Lamps found by a perfect threshold have 1.2 to 5.7 times its error there.
 
-**Real rooms** (`benchmarks/real_rooms.py`): 7.7 to 23 times less error with HDR photos, and nothing gained with ordinary photos, which clip every lamp.
+**Real rooms** (`benchmarks/real_rooms.py`): 7.7 to 23 times less error with HDR photos, and little gained with ordinary photos, which clip every lamp (0.89-1.03x the error of BSDF sampling).
 
 `lights.json` next to the results tells how many light-sampled Gaussians the ray of a light sample meets, which is what one weight per Gaussian suffers from.

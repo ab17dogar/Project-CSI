@@ -332,14 +332,14 @@ What the two steps bring at equal time (95% intervals; the studies of the tables
 | Glow, trained from ordinary photos | 0.88 [0.86, 0.90] | 0.64 [0.59, 0.68] |
 | Glow, trained from plain photos | 0.88 [0.83, 0.93] | 0.66 [0.65, 0.67] |
 | Classroom, HDR photos | 0.81 [0.79, 0.83] | 0.85 [0.81, 0.89] |
-| Classroom, ordinary photos | 1.00 [0.98, 1.01] | to come |
-| Classroom, plain photos | 0.97 [0.95, 0.99] | to come |
+| Classroom, ordinary photos | 1.02 [0.96, 1.08] | 0.84 [0.79, 0.88] |
+| Classroom, plain photos | 0.96 [0.92, 1.00] | 0.80 [0.77, 0.84] |
 | Conference room, HDR photos | 0.81 [0.78, 0.83] | 0.80 [0.78, 0.83] |
-| Conference room, ordinary photos | 1.01 [1.00, 1.02] | to come |
-| Conference room, plain photos | 1.00 [0.99, 1.02] | to come |
+| Conference room, ordinary photos | 1.02 [0.97, 1.06] | 0.95 [0.87, 1.05] |
+| Conference room, plain photos | 1.07 [1.01, 1.14] | 0.91 [0.87, 0.96] |
 | Lecture room, HDR photos | 0.68 [0.65, 0.71] | 0.80 [0.76, 0.83] |
-| Lecture room, ordinary photos | 1.07 [1.05, 1.09] | to come |
-| Lecture room, plain photos | 1.08 [1.06, 1.10] | to come |
+| Lecture room, ordinary photos | 1.10 [1.01, 1.21] | 0.93 [0.84, 1.02] |
+| Lecture room, plain photos | 1.07 [1.01, 1.13] | 0.95 [0.93, 0.98] |
 
 The cosine alone, which path guiding has added to such mixtures before ([notes](LITERATURE_REVIEW.md#guiding-by-the-place-that-light-comes-from-29-december-2026)), changes the error to 0.65-1.04x that of the unweighed
 mixture in the fused rooms and to 0.74-0.85x in the real ones. The distance adds almost nothing there (0.94-1.06x and 0.98-1.02x), because the lamps are
@@ -475,34 +475,34 @@ relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired s
 | Method | classroom, HDR | classroom, ordinary | classroom, plain | conference room, HDR | conference room, ordinary | conference room, plain | lecture room, HDR | lecture room, ordinary | lecture room, plain |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | BSDF sampling | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| BSDF sampling, stochastic rays | 1.31 | 1.13 | 1.08 | 1.23 | 1.04 | 1.01 | 1.64 | 1.47 | 1.52 |
-| MIS, one weight per Gaussian, power (stage 2a) | 0.72 | 1.21 | 1.23 | 0.88 | 1.08 | 1.09 | 1.09 | 1.06 | 1.07 |
-| the same, one of 16 light samples (resampling) | 0.23 | 1.53 | 1.62 | 0.44 | 1.37 | 1.40 | 0.46 | 1.18 | 1.17 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 1.82 | 2.19 | 2.22 | 1.24 | 1.50 | 1.49 | 1.39 | 1.31 | 1.31 |
-| MIS, one weight per Gaussian, lamps by threshold | 0.62 | 1.14 | 1.21 | 0.80 | 1.05 | 1.08 | 1.12 | 1.04 | 1.05 |
-| the same, one of 16 light samples | 0.20 | 1.28 | 1.35 | 0.38 | 1.30 | 1.34 | 0.45 | 1.07 | 1.03 |
-| MIS, one weight per Gaussian, compensated | 0.54 | 1.18 | 1.24 | 0.77 | 1.07 | 1.08 | 1.09 | 1.05 | 1.06 |
-| the same, one of 16 light samples | 0.18 | 1.49 | 1.47 | 0.38 | 1.37 | 1.36 | 0.44 | 1.13 | 1.08 |
-| MIS, one weight per Gaussian, compensated + tree | 0.45 | 1.47 | 1.53 | 0.73 | 1.24 | 1.26 | 0.76 | 1.14 | 1.17 |
-| MIS, one weight per ray, power | 0.21 | 1.44 | 1.46 | 0.39 | 1.30 | 1.31 | 0.67 | 1.25 | 1.19 |
-| MIS, one weight per ray, light tree | 2.28 | 3.08 | 3.15 | 0.72 | 2.17 | 2.19 | 1.43 | 1.66 | 1.75 |
-| MIS, one weight per ray, lamps by threshold | 0.13 | 1.16 | 1.26 | 0.29 | 1.11 | 1.19 | 0.57 | 0.99 | 1.03 |
-| MIS, one weight per ray, compensated | 0.11 | 1.13 | 1.23 | 0.28 | 1.13 | 1.20 | 0.56 | 1.09 | 1.09 |
-| MIS, one weight per ray, compensated + tree | 0.12 | 1.82 | 2.08 | 0.35 | 1.46 | 1.62 | 0.50 | 1.34 | 1.40 |
-| MIS, one weight per ray, compensated, by arriving light | 0.064 | 1.09 | 1.15 | 0.20 | 1.04 | 1.07 | 0.12 | 0.98 | 0.97 |
-| MIS, directions from the mixture, the same everywhere | 0.052 | 1.09 | 1.12 | 0.16 | 1.05 | 1.07 | 0.078 | 1.05 | 1.05 |
-| **MIS, directions from the mixture, weighed at every point** | **0.044** | to come | to come | **0.13** | to come | to come | **0.063** | to come | to come |
-| same, stochastic bounce rays (`hybrid`) | 0.054 | to come | to come | 0.15 | to come | to come | 0.11 | to come | to come |
-| same, stochastic bounce and shadow rays (`stochastic`) | 0.064 | to come | to come | 0.16 | to come | to come | 0.12 | to come | to come |
-| MIS, directions from one map per object | 0.12 | 0.91 | 0.92 | 0.27 | 0.96 | 0.97 | 0.23 | 0.97 | 0.96 |
-| MIS, directions from eight maps per object | 0.17 | 0.94 | 0.95 | 0.35 | 0.94 | 0.96 | 0.28 | 0.93 | 0.93 |
+| BSDF sampling, stochastic rays | 1.31 | 1.09 | 1.17 | 1.23 | 0.94 | 0.97 | 1.64 | 1.39 | 1.48 |
+| MIS, one weight per Gaussian, power (stage 2a) | 0.72 | 1.15 | 1.30 | 0.88 | 1.10 | 1.08 | 1.09 | 1.03 | 1.08 |
+| the same, one of 16 light samples (resampling) | 0.23 | 1.50 | 1.60 | 0.44 | 1.39 | 1.38 | 0.46 | 1.18 | 1.16 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 1.82 | 1.89 | 2.06 | 1.24 | 1.57 | 1.43 | 1.39 | 1.36 | 1.26 |
+| MIS, one weight per Gaussian, lamps by threshold | 0.62 | 1.06 | 1.18 | 0.80 | 1.04 | 0.98 | 1.12 | 1.02 | 1.06 |
+| the same, one of 16 light samples | 0.20 | 1.20 | 1.40 | 0.38 | 1.40 | 1.30 | 0.45 | 1.01 | 1.05 |
+| MIS, one weight per Gaussian, compensated | 0.54 | 1.11 | 1.23 | 0.77 | 1.04 | 1.05 | 1.09 | 1.04 | 1.03 |
+| the same, one of 16 light samples | 0.18 | 1.44 | 1.53 | 0.38 | 1.34 | 1.32 | 0.44 | 1.06 | 1.11 |
+| MIS, one weight per Gaussian, compensated + tree | 0.45 | 1.37 | 1.59 | 0.73 | 1.18 | 1.23 | 0.76 | 1.10 | 1.17 |
+| MIS, one weight per ray, power | 0.21 | 1.37 | 1.44 | 0.39 | 1.30 | 1.34 | 0.67 | 1.16 | 1.23 |
+| MIS, one weight per ray, light tree | 2.28 | 2.68 | 2.96 | 0.72 | 2.09 | 2.18 | 1.43 | 1.61 | 1.69 |
+| MIS, one weight per ray, lamps by threshold | 0.13 | 1.12 | 1.26 | 0.29 | 1.19 | 1.19 | 0.57 | 1.00 | 1.01 |
+| MIS, one weight per ray, compensated | 0.11 | 1.06 | 1.26 | 0.28 | 1.13 | 1.18 | 0.56 | 1.04 | 1.08 |
+| MIS, one weight per ray, compensated + tree | 0.12 | 1.67 | 2.02 | 0.35 | 1.56 | 1.65 | 0.50 | 1.36 | 1.36 |
+| MIS, one weight per ray, compensated, by arriving light | 0.064 | 1.05 | 1.16 | 0.20 | 1.07 | 1.06 | 0.12 | 0.93 | 0.96 |
+| MIS, directions from the mixture, the same everywhere | 0.052 | 1.07 | 1.11 | 0.16 | 1.08 | 1.13 | 0.078 | 1.02 | 1.02 |
+| **MIS, directions from the mixture, weighed at every point** | **0.044** | **0.90** | **0.89** | **0.13** | **1.03** | **1.03** | **0.063** | **0.95** | **0.97** |
+| same, stochastic bounce rays (`hybrid`) | 0.054 | 0.98 | 1.03 | 0.15 | 0.93 | 1.06 | 0.11 | 1.24 | 1.33 |
+| same, stochastic bounce and shadow rays (`stochastic`) | 0.064 | 0.95 | 1.01 | 0.16 | 0.97 | 0.98 | 0.12 | 1.24 | 1.41 |
+| MIS, directions from one map per object | 0.12 | 0.88 | 0.92 | 0.27 | 1.01 | 1.00 | 0.23 | 0.93 | 0.92 |
+| MIS, directions from eight maps per object | 0.17 | 0.89 | 0.95 | 0.35 | 0.95 | 0.96 | 0.28 | 0.91 | 0.91 |
 
 - With HDR photos all steps count, and ours has the lowest error in all three rooms, below that of every other row with a 95% interval: 7.7 to 23 times less than BSDF sampling. Plain MIS gains at most 1.4 times.
 - The rays that measure the arriving light take 0.1 to 1.8 s before the rendering and are not part of the 10 s.
 - Stochastic rays do not pay off here. They save about as much time as in the captures above, but the Gaussians on one ray differ more in brightness: one sample of BSDF
   sampling gets 34 to 72% noisier, against 1 to 6% there.
-- **With ordinary photos of real rooms there is nothing to gain.** Their lamps are clipped at white and light comes from everywhere. Light samples cost more than they save: ours has 1.05-1.12x the error of BSDF sampling, plain MIS
-  1.06-1.23x. Use `--integrator bsdf` for such captures, or better: take HDR photos.
+- **With ordinary photos of real rooms there is little to gain.** Their lamps are clipped at white and light comes from everywhere. Ours has 0.89-1.03x the error of BSDF sampling, one map per object 0.88-1.01x, and plain MIS
+  1.03-1.30x. Better: take HDR photos.
 - At 12 other places in the three rooms (HDR, `benchmarks/results/real_places`) ours has 3.3 to 33 times less error than BSDF sampling.
 - The smoother the objects, the less there is to gain, because BSDF rays find the lamps themselves. With all three objects of the same material (`benchmarks/results/materials`), ours has this many times less error than
   BSDF sampling in `lamps` and in the lecture room: matte 345 and 88, plastic of roughness 0.35 248 and 42, metal of roughness 0.5 106 and 13, of 0.25 18 and 3.6, and of 0.1, nearly a mirror, 1.8 and 1.5. Down to 0.25 no other method

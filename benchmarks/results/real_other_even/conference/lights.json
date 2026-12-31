@@ -1,0 +1,30 @@
+{
+  "complete": {
+    "per_ray": 42.304,
+    "lit": 75098,
+    "gaussians": 204249,
+    "hidden": 0.879308,
+    "thin": 0,
+    "terms": 46.6959,
+    "hidden_arrival": 0.706323,
+    "thin_arrival": 0,
+    "terms_arrival": 34.7864,
+    "thin_ours": 0,
+    "terms_ours": 63.7626,
+    "aim_seconds": 0.644876
+  },
+  "complete-plain": {
+    "per_ray": 71.159,
+    "lit": 55948,
+    "gaussians": 193083,
+    "hidden": 0.923924,
+    "thin": 0,
+    "terms": 77.6761,
+    "hidden_arrival": 0.751135,
+    "thin_arrival": 0,
+    "terms_arrival": 51.57,
+    "thin_ours": 0,
+    "terms_ours": 63.2879,
+    "aim_seconds": 0.631099
+  }
+}

@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_mixture,trained_mixture,trained_mixture_even,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
+Reads benchmarks/results/{rooms_mixture,rooms_rays,trained_mixture,trained_mixture_even,real_mixture,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -40,51 +40,15 @@ MAPS = {"map_ray": "one map per object", "maps_ray": "eight maps per object"}  #
 CHEAPER = {f"{OURS}_hybrid": "ours, stochastic bounce rays", f"{OURS}_sto": "ours, stochastic rays"}
 # In the tables of the paper. The supplement has all.
 SHOWN = ["bsdf", "mis_power", "mis_power_M16", "mis_tree", "emitters", "comp_power", "comp_power_M16", "emitters_ray", "comp_power_ray", ARRIVAL, EVEN, OURS, f"{OURS}_sto", "map_ray"]
-# The studies, and the ones from before there was a mixture, which stand in for a missing one.
-STUDIES = {"rooms_mixture": "rooms_arrival", "trained_mixture": "trained_rays", "overlap_mixture": "overlap_arrival", "kappa_mixture": "kappa_arrival", "bias_mixture": "bias", "real_mixture": "real_rays"}
-# The captures of the real rooms that were trained from ordinary photos were measured on another machine than those from HDR photos.
+# The captures of the real rooms that were trained from ordinary photos are a study of their own.
 ALSO = {"real_mixture": ["real_other"]}
 
 
-def finished(name):
-    return any(f.stem != "lights" for p in ("table.csv", "*/table.csv", "*.json") for f in (RESULTS / name).glob(p) if f.name != "run.json")
-
-
-def study(name):
-    if name in STUDIES and not finished(name):
-        if name not in warned:
-            print(f"WARNING: {name} is missing; {STUDIES[name]} stands in for it", file=sys.stderr)
-        warned.add(name)
-        return STUDIES[name]
-    return name
-
-
-warned = set()
 WORDS = "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 # The study of the fused captures on another machine, with older methods only.
-OTHER_MACHINE = "rooms_rays" if finished("rooms_mixture") else "rooms_rays_intel"
+OTHER_MACHINE = "rooms_rays"
 # The study in trained captures with other captures, trained the same way, on another machine, from before the mixture was weighed at every point.
 TRAINED_AGAIN = "trained_mixture_even"
-
-
-def stand_in(rows):
-    """Where a study does not have ours yet, the best before it."""
-    for old in (EVEN, ARRIVAL, POWER):
-        for key in [k for k in rows if k[-1].startswith(old)]:
-            rows.setdefault((*key[:-1], key[-1].replace(old, OURS)), rows[key])
-    for old, new in ((POWER, ARRIVAL), (ARRIVAL, EVEN)):
-        for key in [k for k in rows if k[-1] == old]:
-            rows.setdefault((*key[:-1], new), rows[key])
-    return rows
-
-
-def draft_note(folder, text):
-    """For a caption, while a study has captures without ours, where an older version stands in: says so, in red."""
-    found = defaultdict(set)
-    for f in (RESULTS / folder).rglob("table.csv"):
-        for r in csv.DictReader(open(f)):
-            found[f.parent.name, r["scene"]].add(r["method"])
-    return "" if found and all(OURS in v for v in found.values()) else rf" \textcolor{{red!75!black}}{{[Draft: {text}]}}"
 
 
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
@@ -98,31 +62,31 @@ def table(name, file="table.csv"):
 
 
 def sampling_rows(name="rooms_mixture"):
-    return stand_in({(r["scene"], r["method"]): r for r in table(study(name))})
+    return {(r["scene"], r["method"]): r for r in table(name)}
 
 
 def seed_errors(name="rooms_mixture"):
     """(scene, method): {seed: error}"""
     out = defaultdict(dict)
-    for r in table(study(name), "runs.csv"):
+    for r in table(name, "runs.csv"):
         out[r["scene"], r["method"]][int(r["seed"])] = float(r["relmse"])
-    return stand_in(out)
+    return out
 
 
 def parts(folder, name):
     """The files of this name in all parts of a study"""
-    return [f for d in (study(folder), *ALSO.get(folder, ())) for f in sorted((RESULTS / d).glob(f"*/{name}"))]
+    return [f for d in (folder, *ALSO.get(folder, ())) for f in sorted((RESULTS / d).glob(f"*/{name}"))]
 
 
 def lights_of(name):
     """scene: the report on its lights (overlap_study.py --look)"""
-    f = RESULTS / study(name) / "lights.json"
+    f = RESULTS / name / "lights.json"
     return {k if "/" in k else k + "/hdr": v for k, v in json.loads(f.read_text()).items()} if f.is_file() else {}
 
 
 def setup(name):
     """How a study was run: seconds per render, seeds, methods and so on. A study in parts was run the same way in all."""
-    d = RESULTS / study(name)
+    d = RESULTS / name
     runs = [json.loads(f.read_text()) for f in ([d / "run.json"] if (d / "run.json").is_file() else d.glob("*/run.json"))]
     assert len({(r["time"], r["seeds"]) for r in runs}) == 1, name
     return runs[0]
@@ -136,9 +100,10 @@ def ratio_lines(row, scenes, label=lambda m: m, more={}, key="ratio"):
     """Lines of a table of errors relative to BSDF sampling, row(scene, method), with more methods at the end.
     At equal time (key="ratio") or equal sample counts ("per_sample"). Methods without results are left out."""
     known = [m for m in [*METHODS, *MAPS, *more] if m in SHOWN and all(row(s, m) for s in scenes)]
-    # Bold, at equal time: the lowest of all methods, also of those that are only in the supplement, and those whose interval reaches it.
-    best = {s: min(float(row(s, m)["ratio"]) for m in (*METHODS, *MAPS, *CHEAPER) if row(s, m)) for s in scenes}
-    bold = lambda s, m: key == "ratio" and float(row(s, m)["lo"]) <= best[s]
+    # Bold, at equal time: the lowest of all methods, also of those that are only in the supplement, and those whose interval reaches it. BSDF sampling, to which all
+    # intervals are relative, has none of its own: it is bold where that of the lowest reaches 1.
+    best = {s: min((float(row(s, m)["ratio"]), m) for m in (*METHODS, *MAPS, *CHEAPER) if row(s, m)) for s in scenes}
+    bold = lambda s, m: key == "ratio" and (float(row(s, m)["lo"]) <= best[s][0] or m == "bsdf" and float(row(s, best[s][1])["hi"]) >= 1)
     cell = lambda s, m: (r"\textbf{%s}" if bold(s, m) else "%s") % number(float(row(s, m)[key]))
     line = lambda name, m: name + " & " + " & ".join(cell(s, m) for s in scenes) + r" \\"
     lines = [line(label(name), m) for m, name in BASE.items() if m in known]
@@ -506,7 +471,7 @@ def trained_rows(folder):
             rows[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
         for r in csv.DictReader(open(f.with_name("runs.csv"))):
             runs[f.parent.name, r["scene"].split("/")[0], r["method"]][int(r["seed"])] = float(r["relmse"])
-    return stand_in(rows), stand_in(runs)
+    return rows, runs
 
 
 def errors_in_parts(folder):
@@ -569,7 +534,7 @@ def candidate_errors(base=None):
 
 def bias_results():
     """Of bias_check.py: every capture, and the repetitions of those whose interval misses 1"""
-    return ({f.stem: json.loads(f.read_text()) for f in sorted((RESULTS / folder).glob("*.json"))} for folder in (study("bias_mixture"), "bias_mixture_again"))
+    return ({f.stem: json.loads(f.read_text()) for f in sorted((RESULTS / folder).glob("*.json"))} for folder in ("bias_mixture", "bias_mixture_again"))
 
 
 def point_results():
@@ -579,9 +544,6 @@ def point_results():
 
 def study_numbers():
     """The numbers of Sec. 6.1 to 6.4, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
-    old = "ours is still the version before, whose mixture is weighed once for all points. The final one is yet to be measured."
-    notes = {"DraftTrained": draft_note("trained_mixture", f"in this table, {old}"), "DraftReal": draft_note("real_other", f"in the columns of ordinary photos, {old}"),
-             "DraftPoster": draft_note("real_other", "in the text, the number for ordinary photos is still from the version of ours before.")}
     two, times = lambda v: f"{v:.2f}", lambda v: f"{v:.0f}" if v >= 9.95 else f"{v:.1f}"
     gmean = lambda v: float(np.exp(np.mean(np.log(v))))
     hdr, ldr = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in list(ROOMS)[:4]]
@@ -732,7 +694,7 @@ def study_numbers():
                 v = [compare(real, s, a, "bsdf")[0] for s in ordinary]
                 out |= {f"RealOrdinary{name}Low": two(min(v)), f"RealOrdinary{name}High": two(max(v))}
             v = [float(rows[(*s, ours)]["per_sample"]) for s in ordinary]
-            out |= {"RealOrdinarySampleLow": two(min(v)), "RealOrdinarySampleHigh": two(max(v)), "RealOrdinaryCost": f"{100 * max(compare(real, s, ours, 'bsdf')[0] for s in ordinary) - 100:.0f}"}
+            out |= {"RealOrdinarySampleLow": two(min(v)), "RealOrdinarySampleHigh": two(max(v)), "RealOrdinaryGain": f"{100 - 100 * min(compare(real, s, ours, 'bsdf')[0] for s in ordinary):.0f}"}
         info = [json.loads(f.read_text()) for f in parts("real_mixture", "captures.json")]
         used = [d[c] for d in info for c in TRAINED if c in d]
         out["RealCaptures"] = WORDS[len(scenes)]
@@ -842,7 +804,7 @@ def study_numbers():
     out["KappaSeconds"] = f"{setup('kappa_mixture')['time']:g}"
     if ("room_glow", "complete-hdr") in trained_scenes:
         out["TrGlow"] = two(compare(trained, ("room_glow", "complete-hdr"), ours, "bsdf")[0])
-    return out | notes
+    return out
 
 
 def poster_table(trained):
@@ -870,10 +832,7 @@ def main():
     TAB.mkdir(exist_ok=True)
     tex_tables()
     rows, _ = trained_rows("trained_mixture")
-    info = [json.loads(f.read_text()) for f in sorted((RESULTS / study("trained_mixture")).glob("*/captures.json"))]
-    if not info:  # captures of the light reports
-        info = [json.loads(f.read_text()) for d in ("light_trained", "light_trained_test") for f in sorted((RESULTS / d).glob("*_training.json"))
-                if (f.name.removesuffix("_training.json"), "complete-hdr", "bsdf") in rows]
+    info = [json.loads(f.read_text()) for f in sorted((RESULTS / "trained_mixture").glob("*/captures.json"))]
     info = [d[c] for d in info for c in TRAINED]
     light = [d["traced"]["mean"] for d in info]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {

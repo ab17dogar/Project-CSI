@@ -27,7 +27,7 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
       (`--field-sampler mixture`, [why](../docs/GAUSSIAN_FIELDS.md#which-gaussians-to-light-sample-stage-5)). Two more baselines, maps of the light (path guiding) and resampling (ReSTIR), are in the main comparison.
       All studies were repeated with it.
 - [x] Captures trained from rendered photos (Table 3) again, with the mixture weighed at every point (31 December 2026), on the machine of Table 1. The run before, with other captures and on another machine, is the repetition that the text mentions.
-- [ ] The same for the captures of the real rooms from ordinary photos (Table 5). Until then the results of the version before stand in, and the two rows of the mixture show the same numbers in these columns.
+- [x] The same for the captures of the real rooms from ordinary photos (Table 5, 2026-12-31). All tables were measured on the same machine now.
 - [ ] **A room of our own**, photographed with a camera ([how](../docs/photo-guide.pdf)), with real objects to compare with (`benchmarks/own_room.py`, rehearsed with a
       simulated phone).
 - [x] Compare every sentence about related work with the full texts (26 December 2026,

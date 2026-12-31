@@ -111,25 +111,27 @@
       "--field-mixture-weigh",
       0
     ],
-    "mixture_even_sto": [
+    "mixture": [
       "--field-compensation",
       1,
       "--field-sampler",
-      "mixture",
-      "--field-eval",
-      "stochastic",
-      "--field-mixture-weigh",
-      0
+      "mixture"
     ],
-    "mixture_even_hybrid": [
+    "mixture_sto": [
       "--field-compensation",
       1,
       "--field-sampler",
       "mixture",
       "--field-eval",
-      "hybrid",
-      "--field-mixture-weigh",
-      0
+      "stochastic"
+    ],
+    "mixture_hybrid": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture",
+      "--field-eval",
+      "hybrid"
     ],
     "map_ray": [
       "--field-compensation",
@@ -155,9 +157,9 @@
     ]
   },
   "machine": {
-    "cpu": "QEMU Virtual CPU version 2.5+",
-    "logical_cores": 64,
-    "system": "Linux-5.14.0-741.28.1.el9_9.x86_64-x86_64-with-glibc2.34"
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
   },
-  "renderer_commit": "ceb1d29"
+  "renderer_commit": "2e30294"
 }

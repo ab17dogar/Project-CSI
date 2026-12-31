@@ -2,7 +2,7 @@
 
 The run before `../trained_mixture`, which weighs the mixture at every point. It used other captures, trained the same way, and another machine, so the two tell how much of the results depends on either.
 
-- The studies in this folder and in `../real_other`, side by side on one node of a cluster that was reserved for them, each with 4 threads on 4 CPUs of its own.
+- The studies in this folder and in `../real_other_even`, side by side on one node of a cluster that was reserved for them, each with 4 threads on 4 CPUs of its own.
 - Machine: 64 virtual CPUs, AMD. The node is a virtual machine and hides which processor it runs on (`QEMU Virtual CPU version 2.5+` in `run.json`).
 - Shared cores: none found. A loop of floating-point work is as fast next to the same loop on another CPU as it is alone (tried with 252 pairs), and with one on each of the 64 the median is still 0.95 of that speed.
 - Seven renders side by side against one alone, samples in the same time: 0.95 (`bsdf`), 0.88 (`mis_tree`), 0.94 (`mixture`).

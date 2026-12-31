@@ -45,7 +45,7 @@ lights on a ray share one weight, and light samples are drawn from a small mixtu
 
 \begin{table*}[t]\centering\small
 \caption{relMSE on the inserted objects at equal time relative to BSDF sampling (lower is better), HDR captures. Power and the light tree~\cite{ContyEstevez2018} use standard MIS.
-Lamps by threshold stands for marked lamps. Like ours, it has one weight per ray. Bold: the best and those whose 95\% interval reaches it.\DraftPoster}
+Lamps by threshold stands for marked lamps. Like ours, it has one weight per ray. Bold: the best and those whose 95\% interval reaches it.}
 \label{tab:results}
 \setlength{\tabcolsep}{5.2pt}
 \input{tables/poster}
@@ -87,7 +87,7 @@ and no other method has a lower one at any of them.
 
 \emph{Marked lamps.} A perfect lamp mask can compete in the idealized captures, but not where training has piled Gaussians up.
 
-\emph{Ordinary photos} clip the lamps and most of the benefit with them. In captures of the same real rooms from ordinary photos, nothing is left to gain, and our error is up to \RealOrdinaryCost\% higher.
+\emph{Ordinary photos} clip the lamps and most of the benefit with them. In captures of the same real rooms from ordinary photos, our error is still $\RealOrdinaryLow$--$\RealOrdinaryHigh$ times that of BSDF sampling.
 
 \section{Conclusion}
 When everything emits, deciding what \emph{not} to sample matters more than sampling the rest cleverly. Lights that overlap have to be weighed together, and light samples have to go where the light comes from. Light sampling and high dynamic range photographs belong together.

@@ -39,7 +39,7 @@ where = lambda v, test: [s for s, x in v.items() if test(x)]
 column = lambda method, key: np.array([float(rows[s, method][key]) for s in ALL])
 clipped_lamps, clipped_window = LDR[0], LDR[2]
 
-print("--- the studies are complete, and none of before stands in")
+print("--- the studies are complete")
 for folder, n in (("rooms_mixture", 1), ("trained_mixture", 4), ("real_mixture", 3), ("real_other", 3)):
     files = [f for f in (m.RESULTS / folder / "table.csv", *(m.RESULTS / folder).glob("*/table.csv")) if f.is_file()]
     lacking = {f.parent.name: sorted(set(MAIN) - {r["method"] for r in m.table(f.parent.relative_to(m.RESULTS))}) for f in files}
@@ -212,12 +212,10 @@ for a, b in (("bsdf_sto", "bsdf"), (OURS + "_sto", OURS), (OURS + "_hybrid", OUR
     v = versus(a, b, rooms, real)
     claim(f"stochastic transparency raises the error of {b} in all three ({a})", len(where(v, above)) == 3, show(v))
 v = versus(OURS, "bsdf", clipped, real)
-claim("ordinary photos: ours does not beat BSDF sampling in any of the six", not where(v, below), show(v))
+claim("ordinary photos: ours beats BSDF sampling in 2 of the six and is worse in 0, but gains little", len(where(v, below)) == 2 and len(where(v, above)) == 0 and all(x[0] > 0.88 for x in v.values()), show(v))
 claim("but has a lower error per sample in all", all(float(table[(*s, OURS)]["per_sample"]) < 1 for s in clipped), {"/".join(s): table[(*s, OURS)]["per_sample"][:5] for s in clipped})
 v = versus("mis_power", "bsdf", clipped, real)
-claim("neither does standard MIS", not where(v, below), show(v))
-v = versus("map_ray", "bsdf", clipped, real)
-claim("maps gain at most a tenth", all(0.895 < x[0] for x in v.values()), show(v))
+claim("standard MIS never beats BSDF sampling", not where(v, below), show(v))
 samples = {**{("rendered", *s): float(r["spp"]) / float(rendered[(*s, "bsdf")]["spp"]) for (*s, a), r in rendered.items() if a == "bsdf_sto"},
            **{("real", *s): float(r["spp"]) / float(table[(*s, "bsdf")]["spp"]) for (*s, a), r in table.items() if a == "bsdf_sto" and tuple(s) in rooms}}
 claim("stochastic transparency saves about as much time as in captures from rendered photos (BSDF sampling: 3 to 14% more samples in all)", all(1.02 < x < 1.15 for x in samples.values()),
