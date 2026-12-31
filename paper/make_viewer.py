@@ -64,7 +64,7 @@ Keys: 1 to 9 choose the method on the right, with Shift the one on the left, C t
 <input class="divider" id="divider" type="range" min="0" max="100" step="0.5" value="50" aria-label="Where the left picture ends and the right one begins">
 <div class="sides"><section><h2 id="left-title">Left</h2><div class="methods" role="group" aria-labelledby="left-title" id="left-methods"></div></section>
 <section><h2 id="right-title">Right</h2><div class="methods" role="group" aria-labelledby="right-title" id="right-methods"></div></section></div>
-<p class="note">All pictures of a capture have the same exposure and are shown without interpolation. The captures of the real rooms were trained from photographs of the EAG-PT data set, CC BY 4.0./*DRAGON*/</p>
+<p class="note">All pictures of a capture have the same exposure and are shown without interpolation./*LARGE*/ The captures of the real rooms were trained from photographs of the EAG-PT data set, CC BY 4.0./*DRAGON*/</p>
 </main>
 <script>
 const DATA = /*DATA*/, METHODS = /*METHODS*/;
@@ -119,18 +119,20 @@ show();
 
 
 def main():
-    data = {}
+    data, large = {}, True
     for folder, name in CAPTURES.items():
         d = next((d for kind in ("noise_images_large", "noise_images") for d in [RESULTS / kind / folder] if all((d / f"{m}.png").is_file() for m in METHODS)), None)
         if d is None:
             print("without", folder, "- not every method has a picture there")
             continue
+        large &= d.parent.name == "noise_images_large"
         errors = json.loads((d / "errors.json").read_text())
         data[folder] = {"name": name, "errors": {m: errors[m] for m in METHODS if m in errors},
                         "pictures": {m: "data:image/png;base64," + base64.b64encode((d / f"{m}.png").read_bytes()).decode() for m in METHODS}}
     out = HERE / "supplement_images.html"
     dragon = " The dragon is a model of the Stanford Computer Graphics Laboratory." if any("dragon" in k for k in data) else ""
-    out.write_text(PAGE.replace("/*COUNT*/", str(len(data))).replace("/*DRAGON*/", dragon).replace("/*DATA*/", json.dumps(data)).replace("/*METHODS*/", json.dumps(METHODS)))
+    note = " They have four times as many pixels as those in the paper, after the same time per pixel, so the errors differ slightly from the ones printed there." if large else ""
+    out.write_text(PAGE.replace("/*COUNT*/", str(len(data))).replace("/*LARGE*/", note).replace("/*DRAGON*/", dragon).replace("/*DATA*/", json.dumps(data)).replace("/*METHODS*/", json.dumps(METHODS)))
     print(f"wrote {out}: {len(data)} captures, {out.stat().st_size / 1e6:.1f} MB")
 
 

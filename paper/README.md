@@ -9,7 +9,8 @@ cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 ```
 
 The supplement, `supplement.tex`, has every number of every study with its interval and the options of the renderer behind each method; `make_supplement.py` writes its tables.
-Its second part, `supplement_images.html` (`make_viewer.py`), opens in any browser and compares the pictures of two methods side by side.
+Its second part, `supplement_images.html` (`make_viewer.py`), opens in any browser and compares the pictures of two methods side by side, in seven captures
+and with four times as many pixels as in the paper (`benchmarks/results/noise_images_large`).
 
 `egsr.pdf` is the same text in the layout of Eurographics, anonymous, for EGSR. `poster.pdf` is the poster abstract for Eurographics 2027, 2 pages, with a
 text of its own. `paper/build_eg.sh egsr` and `paper/build_eg.sh poster` build them and fetch the official style files on first use.
@@ -43,8 +44,9 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
       ([dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027)). Put the real room into both, and use the templates of the
       submission system once an account is there.
 - [ ] Make the repository private, or take the papers out of it, before the first submission: the review is anonymous.
-- [ ] Code for the reviewers: `python3 paper/make_code_archive.py` packs the renderer, the experiments and the numbers, with [CODE.md](CODE.md) as its README, and stops if a name
-      or a path tells who wrote it. Tried from the unpacked archive on 31 December 2026: build, tests, the first look, figures and claims. To do: run it again after the last results.
+- [x] Code for the reviewers: `python3 paper/make_code_archive.py` packs the renderer, the experiments and the numbers, with [CODE.md](CODE.md) as its README, and stops if a name
+      or a path tells who wrote it. Tried from the unpacked archive on 31 December 2026, after the last results: build, tests, the first look, figures and claims. Run it again if anything changes before
+      the submission.
 - [x] Rerun the study of the fused captures on a machine without other load (`benchmarks/results/rooms_rays`, 27 December 2026). The first
       run, on a shared cloud machine with another processor, is in `rooms_rays_intel`: our error relative to BSDF sampling differs by at most 9%.
 - [ ] Disclose the use of AI tools as the venue and the university require.
