@@ -2,7 +2,6 @@
 """Figures and tables of the light-aware capture paper, from the committed results.
 
     python3 paper2/make_figures.py            # plots, tables, numbers in the text
-    python3 paper2/make_figures.py teaser     # also the teaser (renders; needs captures/)
 
 Reads benchmarks/results/light_{subject,plan_hdr,plan_clipped,elsewhere,stress,ablation,materials}/<room>.csv
 (and plan_hdr_b, plan_clipped_b: a second set of starting photos),
@@ -11,7 +10,6 @@ Brightness is always relative to what a perfect capture would give, green channe
 """
 import csv
 import json
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -19,6 +17,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import patheffects
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -79,6 +78,72 @@ def by_room(rows, f):
     for r in rows:
         groups[r["room"]].append(r)
     return float(np.mean([f(g) for g in groups.values()]))
+
+
+def fig_setup():
+    """A cut through a room: what the photos show, what they do not, and how both light a wall tile and an object."""
+    from matplotlib.patches import Circle, FancyArrowPatch, Polygon, Rectangle
+    W, H, c = 6.0, 3.0, 0.6  # metres
+    fig, ax = plt.subplots(figsize=(3.4, 1.66))
+    fig.subplots_adjust(0, 0, 1, 1)
+    ax.set(xlim=(-0.2, 7.78), ylim=(-0.44, 3.47), aspect="equal")
+    ax.axis("off")
+    blue, pale, dark, light, rust = "#dbe9fa", "#8fb8ec", "#1f5fae", "#f7d3c1", "#b8431a"
+    block = lambda x, y, w, h, **kw: ax.add_patch(Rectangle((x, y), w, h, **{"lw": 0.5, **kw}))
+    text = lambda x, y, s, color=INK, ha="center", **kw: ax.text(x, y, s, color=color, ha=ha, va="center", fontsize=6.4, zorder=8, **kw)
+    arrow = lambda a, b, color: ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=6, lw=0.9, color=color, shrinkA=0, shrinkB=0, zorder=6))
+    # Space, in voxels, less what two photos of the table look into
+    for x in np.arange(0, W - 0.01, c):
+        for y in np.arange(0, H - 0.01, c):
+            block(x, y, c, c, facecolor="white", edgecolor="#efb39a", hatch="....", lw=0.35)
+    photos = [((0.95, 1.6), (W, 2.05), (1.75, 0)), ((1.55, 2.2), (W, 1.5), (2.5, 0))]
+    for e, top, floor in photos:
+        ax.add_patch(Polygon([e, top, (W, 0), floor], closed=True, facecolor=blue, edgecolor=blue, lw=0.3, zorder=2))
+    for (x, y), aim in zip([e for e, *_ in photos], ((W, 1.0), (W, 0.5))):
+        d = np.array(aim) - (x, y)
+        d /= np.hypot(*d)
+        n, at = np.array((-d[1], d[0])), np.array((x, y))
+        ax.add_patch(Polygon([at + 0.02 * d, at + 0.2 * d + 0.12 * n, at + 0.2 * d - 0.12 * n], closed=True, color=INK, lw=0, zorder=5))
+        block(*(at - 0.24 * d - 0.1 * n), 0.28, 0.2, angle=np.degrees(np.arctan2(d[1], d[0])), color=INK, zorder=5)
+    # Unseen surfaces, in patches; seen ones, in tiles; a window that is white in the photos
+    s = 0.12
+    for k in range(10):
+        block(k * c, H, c, s, facecolor=ORANGE if k == 7 else light, edgecolor=ORANGE)
+    for k in range(5):
+        block(-s, k * c, s, c, facecolor=light, edgecolor=ORANGE)
+    for a, b in ((0, c), (c, 2 * c), (2 * c, 1.75)):
+        block(a, -s, b - a, s, facecolor=light, edgecolor=ORANGE)
+    for a, b in ((2.05, 2.4), (2.4, H)):
+        block(W, a, s, b - a, facecolor=light, edgecolor=ORANGE)
+    for a in np.arange(1.75, W - 0.1, 0.3):
+        block(a, -s, min(0.3, W - a), s, facecolor=pale, edgecolor=dark)
+    for a in np.arange(0, 2.0, 0.3):
+        block(W, a, s, min(0.3, 2.05 - a), facecolor=dark if abs(a - 0.6) < 0.01 else pale, edgecolor=dark)
+    block(W - 0.02, 1.25, s + 0.06, 0.62, facecolor="white", edgecolor=ORANGE, lw=1.1, zorder=3)
+    # The table, a sheet of paper, and the object
+    for x in (2.98, 4.47):
+        block(x, 0, 0.05, 0.7, facecolor=pale, edgecolor=dark, zorder=3)
+    block(2.9, 0.7, 1.7, 0.07, facecolor=pale, edgecolor=dark, zorder=3)
+    block(3.02, 0.77, 0.42, 0.045, facecolor="white", edgecolor=INK, zorder=4)
+    ax.add_patch(Circle((3.98, 0.97), 0.2, facecolor="#e9e9e6", edgecolor=INK, lw=0.7, zorder=4))
+    for a, b, color in (((4.5, 2.98), (5.97, 0.82), ORANGE), ((4.5, 2.98), (4.05, 1.2), ORANGE), ((5.96, 1.52), (4.22, 1.02), ORANGE), ((5.15, 0.02), (5.96, 0.68), dark),
+                        ((2.72, 1.02), (2.99, 0.84), INK)):
+        arrow(a, b, color)
+    white = dict(bbox=dict(facecolor="white", edgecolor="none", pad=0.8, alpha=0.9))
+    text(4.5, 3.29, "unseen surface, $x_j$", rust)
+    text(1.0, 2.7, "unseen space", rust, **white)
+    text(6.27, 1.56, "clipped, $x_i$\nabove white", rust, "left", linespacing=1.15)
+    text(6.27, 0.75, "tile $k$", dark, "left")
+    text(5.1, 2.42, "$F_{kj}$", rust, "left", **white)
+    text(4.1, 2.02, "$G_j$", rust)
+    text(4.93, 1.4, "$G_i$", rust)
+    text(5.36, 0.42, "$E_k$", dark)
+    text(2.55, 1.12, "paper")
+    text(3.55, 1.33, "object")
+    text(0.55, 1.95, "photos", **white)
+    text(3.9, -0.3, "surfaces in the photos: known light", dark)
+    fig.savefig(FIG / "setup.pdf", metadata={"CreationDate": None})
+    plt.close(fig)
 
 
 def fig_subject(rows):
@@ -205,7 +270,8 @@ def tables(subject, elsewhere):
 
 
 ABLATION = {"ours": "ours", "ours, no paper": "without paper", "every tile its own paint": "without shared paint",
-            "best fit": "best fit instead of simplest", "unseen = mean of the seen": "holes filled with the mean",
+            "best fit": "best fit instead of simplest", "least power of hidden lamps": "least lamp power instead",
+            "unseen = mean of the seen": "holes filled with the mean",
             "tiles 0.45 m": r"tiles of $0.45$\,m (ours $0.3$)", "patches 0.4 m": r"patches of $0.4$\,m (ours $0.6$)",
             "patches 0.9 m": r"patches of $0.9$\,m"}
 
@@ -215,9 +281,11 @@ def ablation_table(rows):
     for key, label in ABLATION.items():
         cells = []
         for kind in ("hdr", "clipped"):
-            q = pick(rows, method=key, input=kind)
+            if not (q := pick(rows, method=key, input=kind)):
+                break
             cells += [f"{100 * by_room(q, lambda g: off(g, 'estimate')):.0f}", "--" if q[0]["lo"] == "" else f"{by_room(q, ratio):.1f}"]
-        body.append(" & ".join([label] + cells))
+        if cells:
+            body.append(" & ".join([label] + cells))
     q = pick(rows, method="ours")
     known = [f"{100 * by_room(pick(q, input=k), lambda g: off(g, 'known')):.0f}" for k in ("hdr", "clipped")]
     body.insert(0, f"as captured & {known[0]} & -- & {known[1]} & --")
@@ -292,81 +360,86 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
     return out
 
 
-def teaser(room="room_panels", width=320, spp=1024):
-    """The objects as captured, estimated, at both ends of the range, and in truth."""
-    from capture_rooms import OBJECT_MATERIALS, OBJECTS, OUT, read_pfm, scene_xml
-    from light_aware import CELL, LIMIT, study, subject_sets
-    from light_bounds import BINARY, consistent_light, run_transport, tile_accuracy, variation
-    d = OUT / room / "light_teaser"
-    d.mkdir(parents=True, exist_ok=True)
-    s = study(room, 4, "_teaser")
-    photos = subject_sets(s, 4, 1)[0]
-    st = s.simulate(s.capture(photos, True), photos, spp=16)
-    render = lambda xml, stem, n: subprocess.run([str(x) for x in (ROOT / "build" / "Raytracer", "--scene", xml, "--samples", n, "--width", width,
-                                                                   "--quiet", "--no-denoise", "--out", f"{stem}.png", "--pfm", f"{stem}.pfm",
-                                                                   "--geometry-out", stem)], check=True, capture_output=True)
-    (d / "bare.xml").write_text(scene_xml(OBJECT_MATERIALS, OBJECTS, width=width))
-    render(d / "bare.xml", d / "bare", 1)
-    render(OUT / room / "room.xml", d / "room", 1024)
-    mask = read_pfm(d / "bare_depth.pfm")[..., 0] > 0
-    rows = np.full(mask.shape, -1, np.int32)
-    rows[mask] = np.arange(mask.sum())
-    field = '<GaussianField file="state.ply"/>'
-    (s.dir / "big.xml").write_text(scene_xml(OBJECT_MATERIALS, field + OBJECTS, width=width))
-    (d / "work").mkdir(exist_ok=True)
-    _, b = run_transport(s.dir / "state.xml", d / "work", st["hull"], CELL, None, s.dir / "big.xml", rows, st["clusters"], st["g"]["share"],
-                         st["unseen"], st["refine"], spp=spp, threads=4)
-    truth_xml = d / "truth.xml"
-    truth_xml.write_text((OUT / room / "truth.xml").read_text().replace('<Width value="160"/>', f'<Width value="{width}"/>'))
-    rows.astype("<i4").tofile(d / "rows.i32")
-    subprocess.run([str(x) for x in (BINARY, "--reference", OUT / room / "room.xml", "--scene", truth_xml, "--rows", d / "rows.i32", "--spp", 512,
-                                     "--threads", 4, "--out", d / "t")], check=True)
-    out = {"known": b.known.copy(), "truth": np.fromfile(d / "t_reference.f32", "<f4").reshape(-1, 3)}
-    for k in ("estimate", "darkest", "brightest"):
-        out[k] = np.zeros_like(out["known"])
-    a, T = st["a"], st["tiles"]
-    limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
-    tol = tile_accuracy(T, a, st["hull"], st["g"], limit)
-    for c in range(3):
-        m = consistent_light(T, a, c, limit, tol)
-        x = m.estimate(variation(a, st["hull"], st["g"], c))
-        _, _, x0, x1 = m.extremes(b.response[:, c].mean(0))
-        for k, v in (("estimate", x), ("darkest", x0), ("brightest", x1)):
-            out[k][:, c] = b.known[:, c] + b.response[:, c] @ v
-        middle = out["estimate"][:, c].mean()  # moved into the range, as in light_aware.py
-        out["estimate"][:, c] *= np.clip(middle, out["darkest"][:, c].mean() * (1 - tol.mean), out["brightest"][:, c].mean() * (1 + tol.mean)) / middle
-    np.savez_compressed(d / "teaser.npz", mask=mask, room=read_pfm(d / "room.pfm"), white=s.white, accuracy=tol.mean,
-                        photos=np.stack([np.minimum(s.views[i]["rgb"], s.white) for i in photos]), **out)
+PICTURES = {"teaser": [("real_conference", "clipped", "")],
+            "pictures": [("room_window", "clipped", "Window\nordinary photos"), ("room_uplight", "hdr", "Uplighter\nfull dynamic range"),
+                         ("real_classroom", "clipped", "Classroom (real)\nordinary photos")]}
+SEEN = {"known": "as captured", "estimate": "our estimate", "darkest": "darkest possible", "brightest": "brightest possible", "truth": "truth"}
 
 
-def draw_teaser(room="room_panels"):
+def composed(z, key):
+    """The objects in the room under one of the lights, and their shadows on the table: what light_pictures.py has computed."""
+    from scipy.ndimage import gaussian_filter
+    image, table = z["room"].astype(float), z["table"]
+    shade, size = np.zeros_like(image), image.shape[1] / 400
+    shade[table] = z[f"{key}_shade"]
+    weight = np.maximum(gaussian_filter(table.astype(float), size), 1e-6)
+    image[table] *= np.stack([gaussian_filter(shade[..., k], size) / weight for k in range(3)], -1)[table]
+    image[z["mask"]] = z[key]
+    return image
+
+
+def fig_pictures(name, cases):
+    """One row per case (room, kind of photos, its name): the photos, and for every light what the objects see and how they look."""
     from capture_rooms import OUT
-    z = np.load(OUT / room / "light_teaser" / "teaser.npz")
-    show = lambda v: np.clip(np.clip(1.6 * v / float(z["white"]), 0, 1) ** (1 / 2.2), 0, 1)
-    p = [show(v) for v in z["photos"]]
-    gap = np.ones((p[0].shape[0], 4, 3)), np.ones((4, 2 * p[0].shape[1] + 4, 3))
-    panels = [("4 ordinary photos", np.concatenate([np.concatenate([p[0], gap[0], p[1]], 1), gap[1], np.concatenate([p[2], gap[0], p[3]], 1)], 0))]
-    mean = lambda k: float(z[k][:, 1].mean() / z["truth"][:, 1].mean())
-    h, w = z["mask"].shape
-    y, x = np.nonzero(z["mask"])
-    cy = slice(max(0, y.min() - 28), min(h, y.max() + 22))
-    span = cy.stop - cy.start
-    cx = slice(max(0, x.min() - 6), min(w, x.max() + 7))
-    for key, title in (("known", "as captured"), ("estimate", "our estimate"), ("darkest", "darkest possible"), ("brightest", "brightest possible"),
-                       ("truth", "truth")):
-        img = z["room"].copy()
-        img[z["mask"]] = z[key]
-        panels.append((title if key == "truth" else f"{title}: {mean(key):.2f}", show(img)[cy, cx]))
-    # Every panel at its own aspect ratio, all of one height.
-    aspect = [img.shape[1] / img.shape[0] for _, img in panels]
-    fig, axes = plt.subplots(1, 6, figsize=(7.1, 7.1 / sum(aspect) / 0.84), width_ratios=aspect)
-    for ax, (t, img) in zip(axes, panels):
-        ax.imshow(img, interpolation="lanczos", aspect="auto")
-        ax.set_title(t, fontsize=6.8, pad=3)
+    from PIL import Image
+    width, wide, tall, lowest = 7.1, 1.9, 1.22, -20  # inches; aspect of a picture; of the photos, in widths; panoramas down to this elevation
+    names = any(label for _, _, label in cases)
+    left = 0.27 * names
+    w = (width - left - 0.03 * 5) / (5 + tall)
+    pano = w * (90 - lowest) / 360
+    row, top = pano + w / wide + 0.015, 0.16
+    fig = plt.figure(figsize=(width, top + len(cases) * (row + 0.05)))
+    height = fig.get_figheight()
+
+    def place(image, x, y, w, h):
+        """An image, cut to the shape of its frame."""
+        H, W = image.shape[:2]
+        if W * h > H * w:
+            d = round(W - H * w / h)
+            image = image[:, d // 2:W - (d - d // 2)]
+        else:
+            d = round(H - W * h / w)
+            image = image[d // 2:H - (d - d // 2)]
+        ax = fig.add_axes([x / width, 1 - (y + h) / height, w / width, h / height])
+        ax.imshow(image, interpolation="lanczos", aspect="auto")
         ax.axis("off")
-    fig.subplots_adjust(0.002, 0.01, 0.998, 0.86, wspace=0.03)
-    fig.savefig(FIG / "teaser.pdf", dpi=400, metadata={"CreationDate": None})
-    return {k: mean(k) for k in ("known", "estimate", "darkest", "brightest")}
+        return ax
+    for n, (room, kind, label) in enumerate(cases):
+        z = np.load(OUT / room / "light_pictures" / f"{kind}.npz")
+        y, lum = top + n * (row + 0.05), np.array([0.2126, 0.7152, 0.0722])
+        ys, xs = np.nonzero(z["mask"])
+        middle, half = (xs.min() + xs.max()) / 2, 0.545 * (xs.max() - xs.min())
+        bottom = min(z["mask"].shape[0], round(ys.max() + 0.1 * half))
+        cut = slice(round(bottom - 2 * half / wide), bottom), slice(round(middle - half), round(middle + half))
+        exposure = min(0.25 / np.median(z["room"][cut] @ lum), 0.42 / np.mean(z["truth"] @ lum))
+        show = lambda v: np.clip(v * exposure, 0, 1) ** (1 / 2.2)
+        if names:
+            fig.text(0.11 / width, 1 - (y + row / 2) / height, label, rotation=90, ha="center", va="center", fontsize=6, linespacing=1.1)
+        p, gap, x = z["photos"], 0.02, left
+        for k in range(4):
+            a, b = (tall * w - gap) / 2, (row - gap) / 2
+            place(show(p[k]), x + (k % 2) * (a + gap), y + (k // 2) * (b + gap), a, b)
+        x += tall * w + 0.03
+        for key, title in SEEN.items():
+            seen = show(z[f"{key}_seen"])
+            seen = np.asarray(Image.fromarray((255 * seen + 0.5).astype(np.uint8)).resize((1024, 512), Image.LANCZOS), float) / 255
+            if f"{key}_lost" in z.files:  # what no photo shows is hatched
+                lost = np.clip(np.asarray(Image.fromarray(z[f"{key}_lost"]).resize((1024, 512), Image.BILINEAR)), 0, 1)[..., None]
+                i, j = np.mgrid[:512, :1024]
+                seen = seen * (1 - lost) + lost * np.where((i + j) // 14 % 2, 0.62, 0.8)[..., None]
+            place(seen[:round(512 * (90 - lowest) / 180)], x, y, w, pano)
+            ax = place(show(composed(z, key))[cut], x, y + pano + 0.015, w, w / wide)
+            if key != "truth":
+                ax.text(0.03, 0.05, f"{z[key][:, 1].mean() / z['truth'][:, 1].mean():.2f}", transform=ax.transAxes, color="white", fontsize=6.5, fontweight="bold").set_path_effects([patheffects.withStroke(linewidth=1.6, foreground="#222222")])
+            if n == 0:
+                fig.text((x + w / 2) / width, 1 - 0.115 / height, title, ha="center", va="baseline", fontsize=6.8)
+            x += w + 0.03
+        if n == 0:
+            fig.text((left + tall * w / 2) / width, 1 - 0.115 / height, "4 photos", ha="center", va="baseline", fontsize=6.8)
+    fig.savefig(FIG / f"{name}.pdf", dpi=250, metadata={"CreationDate": None})
+    if name == "teaser":  # for the guide
+        fig.savefig(FIG / "teaser.png", dpi=220)
+    plt.close(fig)
 
 
 TRAINED = {"plain": "plain 3DGS", "nodepth": "trained for rays", "": "and with distances", "hdr": "and full range"}
@@ -525,18 +598,17 @@ def real_plan(hdr, clipped):
 
 def main():
     FIG.mkdir(exist_ok=True)
-    if "teaser" in sys.argv[1:]:
-        teaser()
     data = {k: load(f"light_{k}") for k in ("subject", "plan_hdr", "plan_clipped", "elsewhere", "stress", "materials", "ablation", "tolerance")}
     for k in ("plan_hdr", "plan_clipped"):
         data[k] += load(f"light_{k}_b")
+    fig_setup()
     fig_subject(data["subject"])
     if data["plan_hdr"] and data["plan_clipped"]:
         fig_plan(data["plan_hdr"], data["plan_clipped"])
     fig_stress(data["stress"])
     tables(data["subject"], data["elsewhere"])
     if data["ablation"]:
-        ablation_table(data["ablation"])
+        ablation_table(data["ablation"] + load("light_power"))
     numbers(*data.values())
     plan = data["plan_clipped"]
     later = [100 * by_room(pick(plan, strategy=k, added=n), lambda g: off(g, "estimate")) for k in {r["strategy"] for r in plan} for n in range(1, 7)]
@@ -582,10 +654,11 @@ def main():
         fig_real(real)
     if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
         real_plan(hdr, clipped)
-    try:
-        print(draw_teaser())
-    except FileNotFoundError:
-        print("no teaser: run with 'teaser' first")
+    for name, cases in PICTURES.items():
+        try:
+            fig_pictures(name, cases)
+        except FileNotFoundError as e:
+            print(f"figures/{name}.pdf stays as it is: no {e.filename} here (benchmarks/light_pictures.py renders it)")
 
 
 if __name__ == "__main__":

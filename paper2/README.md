@@ -4,7 +4,7 @@
 
 ```bash
 python3 paper2/make_figures.py          # plots, tables and every number in the text, from benchmarks/results/light_*
-python3 paper2/make_figures.py teaser   # also the first figure; renders for a few minutes and needs captures/
+python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr   # renders for Figs. 1 and 3 (10 minutes per room; needs captures/), before make_figures.py
 python3 paper2/check_claims.py          # does the text still say what the data show?
 python3 paper2/update_guide.py          # the same numbers in docs/LIGHT_AWARE_CAPTURE.md
 cd paper2 && pdflatex main && bibtex main && pdflatex main && pdflatex main

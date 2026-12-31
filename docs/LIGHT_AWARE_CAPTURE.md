@@ -38,10 +38,13 @@ Two details make it work:
 
 ## What we found
 
+![A real conference room, and three objects on its table: as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
+
+*Four ordinary photos of a table in a real room. Above the objects: all that they see (hatched: what no photo shows). Numbers: brightness relative to the
+truth, for which all 190 photos of the room stand in. Photographs: EAG-PT data set, CC BY 4.0.*
+
 Six synthetic rooms with different lights, 84 photos each, path-traced truth. Error of an inserted object's brightness, and
 the range of what the walls still allow (brightest over darkest):
-
-![Four ordinary photos; the object as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
 
 | Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
 |---|---:|---:|---:|---:|
@@ -153,7 +156,9 @@ python3 benchmarks/light_aware.py stress    room_lamps room_lamps-patterned room
 python3 benchmarks/light_aware.py ablation  room_lamps ...       # simpler ways, parts of the method, sizes
 python3 benchmarks/light_aware.py materials room_lamps ...       # matte against mirror, per block of pixels
 python3 benchmarks/light_aware.py tolerance room_lamps ...       # would the true light pass the capture's own test?
-python3 paper2/make_figures.py teaser
+python3 benchmarks/light_aware.py estimates | colors | power  room_lamps ...   # how closely to fit, the objects' colors, another notion of simple light
+python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr   # what the objects see and how they look
+python3 paper2/make_figures.py
 ```
 
 The rooms are `room_lamps`, `room_panels`, `room_window`, `room_uplight`, `room_partition` and `room_glow`; the first
@@ -166,6 +171,7 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 | `benchmarks/light_bounds.py` | tiles, paint segments, consistent light, estimate and range |
 | `benchmarks/light_aware.py` | the planner and all experiments |
 | `benchmarks/light_report.py` | the tool for a trained capture |
+| `benchmarks/light_pictures.py` | pictures of what the objects see and how they look under each light |
 | `tests/test_transport.cpp`, `tests/test_light_bounds.py` | tests; the second is run with `python3 tests/test_light_bounds.py` |
 
 ## What it assumes

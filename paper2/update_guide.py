@@ -24,10 +24,13 @@ real_photos = "\n".join(f"| {n}, {label} | {cells(m.pick(sheet, photos=n, kind=k
 lamps = lambda k, p: off(m.pick(S(4, "hdr", p), room="room_lamps"), k)
 text=f'''## What we found
 
+![A real conference room, and three objects on its table: as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
+
+*Four ordinary photos of a table in a real room. Above the objects: all that they see (hatched: what no photo shows). Numbers: brightness relative to the
+truth, for which all 190 photos of the room stand in. Photographs: EAG-PT data set, CC BY 4.0.*
+
 Six synthetic rooms with different lights, 84 photos each, path-traced truth. Error of an inserted object's brightness, and
 the range of what the walls still allow (brightest over darkest):
-
-![Four ordinary photos; the object as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
 
 | Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
 |---|---:|---:|---:|---:|
