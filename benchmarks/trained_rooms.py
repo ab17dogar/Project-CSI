@@ -230,7 +230,7 @@ def report_all(room, args):
                 rows.append(q)
                 print(f"{room:14s} {name:13s} {place:7s}{' paper' if with_paper else '      '} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} "
                       f"[{q['lo']:.2f}, {q['hi']:.2f}]{'' if q['holds'] else ' MISSES'}", flush=True)
-    out = common.RESULTS_DIR / f"light_{args.folder}"
+    out = common.RESULTS_DIR / (args.reports or f"light_{args.folder}")
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{room}_training.json").write_text(json.dumps(trained, indent=2) + "\n")
     for n in args.captures:
@@ -305,6 +305,7 @@ def main():
     ap.add_argument("--captures", nargs="+", default=[b + o for o in ("", "-hdr", "-nodepth", "-plain") for b in ("casual", "complete")])
     ap.add_argument("--folder", default="trained")
     ap.add_argument("--name", help="noise, look: the folder of their results (default FOLDER_mixture)")
+    ap.add_argument("--reports", help="report: the folder of its results (default light_FOLDER)")
     ap.add_argument("--iterations", type=int, default=15000)
     ap.add_argument("--width", type=int, default=640)
     ap.add_argument("--spp", type=int, default=64)
