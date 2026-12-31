@@ -71,6 +71,7 @@ struct transport_settings {
   int max_depth = 4;
   int bsdf_samples = 1;  // at the first vertex
   int light_samples = 1; // at the first vertex
+  bool through = false;  // camera rays ignore captured surfaces in front of geometry
 };
 
 // Light arriving at a white diffuse surface at p (normal n), as radiance:
@@ -79,7 +80,8 @@ void gather_receiver(const world &scene, const unknown_light &u, const point3 &p
                      const transport_settings &s, light_row &row);
 
 // Light reflected toward the camera by the geometry a camera ray hits. False
-// (nothing added) if the ray meets captured surfaces first or no geometry.
+// (nothing added) if the ray meets captured surfaces first (unless s.through)
+// or no geometry.
 bool gather_camera(const world &scene, const unknown_light &u, const ray &r,
                    const transport_settings &s, light_row &row);
 

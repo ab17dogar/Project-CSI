@@ -18,7 +18,8 @@
 //
 // Inputs are raw little-endian arrays: receivers float32 (x y z nx ny nz),
 // clusters int32 and shares float32 per Gaussian, unseen uint8 per cell
-// (x fastest; K cells along each side of a voxel), rows int32 per pixel (top row first; -1: skip). Writes P_recv.f32
+// (x fastest; K cells along each side of a voxel), rows int32 per pixel (top row first; -1: skip). With --through, the
+// camera sees geometry that captured surfaces hide, such as an object that sinks into a thick table. Writes P_recv.f32
 // (per receiver: known r g b, lost, then one response per patch, voxel, cluster)
 // and P_rows.f32 (per row: known r g b, lost, samples, then r g b per patch,
 // voxel, cluster) and prints the sizes as JSON.
@@ -105,6 +106,7 @@ int main(int argc, char **argv) {
     else if (a == "--light-samples" && more) s.light_samples = static_cast<int>(number(i));
     else if (a == "--spp" && more) spp = static_cast<int>(number(i));
     else if (a == "--max-depth" && more) s.max_depth = static_cast<int>(number(i));
+    else if (a == "--through") s.through = true;
     else if (a == "--threads" && more) threads = static_cast<unsigned>(number(i));
     else if (a == "--seed" && more) seed = static_cast<uint64_t>(number(i));
     else if (a == "--boost" && more) boost = number(i);
@@ -211,7 +213,7 @@ int main(int argc, char **argv) {
     std::cerr << "usage: light_transport --field F.xml --hull X0 Y0 Z0 X1 Y1 Z1 --out PREFIX\n"
                  "  [--receivers R.f32] [--scene S.xml --rows ROWS.i32] [--clusters C.i32 --shares S.f32]\n"
                  "  [--unseen V.u8 --refine K] [--cell M] [--rays N] [--light-samples N] [--spp N] [--max-depth N]\n"
-                 "  [--boost B] [--threads N] [--seed N]\n";
+                 "  [--through] [--boost B] [--threads N] [--seed N]\n";
     return 1;
   }
   g_quiet = true;

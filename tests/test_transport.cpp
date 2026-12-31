@@ -256,6 +256,37 @@ TEST(transport_predicts_rendered_objects) {
   }
 }
 
+// An object that sinks into a captured surface is hidden there, unless the
+// camera may look through. Where nothing hides it, that changes nothing.
+TEST(transport_camera_can_look_through) {
+  const partial_room room(4.0);
+  auto w = th::make_world(4);
+  w->field = room.f;
+  w->objects.push_back(std::make_shared<sphere>(point3(0, 0.3, 0), 0.4, std::make_shared<lambertian>(color(0.5, 0.5, 0.5))));
+  w->prepare();
+  const point3 eye(1.5, 0.3, 0.0);
+  const ray below(eye, point3(0.194, -0.05, 0.0) - eye), above(eye, point3(0.3, 0.5, 0.0) - eye);
+  transport_settings s, through;
+  through.through = true;
+  light_row row[4];
+  for (light_row &r : row)
+    r.resize(room.u);
+  for (int i = 0; i < 200; ++i) {
+    int k = 0;
+    for (const ray *r : {&below, &above})
+      for (const transport_settings *o : {&s, &through}) {
+        seed_thread_rng(static_cast<uint64_t>(i), 3, 7);
+        const bool seen = gather_camera(*w, room.u, *r, *o, row[k]);
+        CHECK(seen == (k != 0), "ray " << k << " is " << (seen ? "seen" : "hidden"));
+        ++k;
+      }
+  }
+  CHECK(row[0].weight == 0.0 && row[1].weight == 200.0, "the hidden part counts only with the option");
+  CHECK(row[1].known[1] + total(row[1].hull) > 0.0, "light reaches it");
+  for (int k = 0; k < 3; ++k)
+    CHECK_NEAR(row[2].known[k], row[3].known[k], 1e-12, "a visible part looks the same, channel " << k);
+}
+
 // Unseen space: a small lamp hanging in a voxel, predicted from the voxel's
 // response, for receivers around it.
 TEST(transport_unseen_space_predicts_a_hanging_lamp) {

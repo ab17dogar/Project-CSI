@@ -263,7 +263,7 @@ bool gather_camera(const world &scene, const unknown_light &u, const ray &camera
   ray r(camera_ray.origin(), unit_vector(camera_ray.direction()));
   hit_record rec;
   if (!scene.hit(r, t.t_min, INF, rec) ||
-      scene.field->compose(r, t.t_min, rec.t, t.terms) > kOpaque)
+      (!s.through && scene.field->compose(r, t.t_min, rec.t, t.terms) > kOpaque))
     return false;
   color beta(1, 1, 1);
   for (int depth = 0; depth < s.max_depth; ++depth) {
