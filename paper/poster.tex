@@ -52,7 +52,7 @@ Lamps by threshold stands for marked lamps. Like ours, it has one weight per ray
 \end{table*}
 
 \section{Everything is a light}
-A path tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023} can use the capture itself as the light. So far, ray tracers for Gaussians find this light by BSDF sampling
+A path tracer that places a mesh inside a 3D Gaussian splatting capture~\cite{Kerbl2023} can use the capture itself as the light (Fig.~\ref{fig:teaser}). So far, ray tracers for Gaussians find this light by BSDF sampling
 alone~\cite{MoenneLoccoz2024,EAGPT2026}, which is noisy when lamps are small, or they sample lamps that were marked in the photos~\cite{GraftRay2026}.
 
 Why not sample every Gaussian as a light? With the usual tools this works badly, for three reasons. The stored radiance contains all bounces, so walls
@@ -79,7 +79,7 @@ Light samples are drawn from this mixture, and its density becomes $p_L$. The li
 
 \section{Results}
 We insert three objects into idealized captures of five path-traced rooms, into captures of four of them trained by 3DGS from rendered HDR photos, and into captures of three real rooms trained from published
-HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}; Fig.~\ref{fig:teaser} has a more complex object).
+HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}).
 
 \emph{Real rooms.} On a table in each room, our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
 Standard light sampling gains little, and a light tree is worse than sampling no lights at all. With the objects at \PlacesCount{} other places in these rooms, our error is \PlacesGainLow{} to \PlacesGainHigh{} times lower,
