@@ -177,29 +177,35 @@ class study:
         return {"tiles": T, "a": a, "b": b, "hull": hull, "photos": list(photos), "g": g, "clusters": cl, "unseen": unseen,
                 "refine": refine, "short": list(short), "pixels": [int(self.views[i]["valid"].sum()) for i in photos]}
 
-    def light(self, st, paper=True, channel=1, ranges=True, **kw):
+    def light(self, st, paper=True, channel=1, ranges=True, elsewhere=None, **kw):
         """The objects under the light consistent with the tiles, per object,
         relative to what a perfect capture gives. The range [lo, hi] is
-        widened by the capture's own accuracy: known light has errors too."""
+        widened by the capture's own accuracy: known light has errors too.
+        elsewhere: responses of other objects that this light is meant for."""
         a, b, T, c = st["a"], st["b"], st["tiles"], channel
         t = self.per_object(self.truth[:, c])
         K, G = self.per_object(b.known[:, c]), self.per_object(b.response[:, c])
-        limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
+        matters = (a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9)
+        if elsewhere is not None:
+            matters |= elsewhere.sum(0) > 1e-9
+        limit = np.where(matters, LIMIT, 0.0)
         if ("tolerance", c) not in st:
             st["tolerance", c] = tile_accuracy(T, a, st["hull"], st["g"], limit, c)
         tol = st["tolerance", c]
         accuracy = tol.mean
         m = consistent_light(T, a, c, limit, tol, use=None if paper else ~T.known, **kw)
         x = m.estimate(variation(a, st["hull"], st["g"], c))
-        out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ x) / t, "K": K, "G": G, "truth": t}
-        for key, light in (("known_blocks", b.known[:, c]), ("estimate_blocks", b.known[:, c] + b.response[:, c] @ x)):
-            out[key] = self.per_object(np.abs(light - self.truth[:, c])) / t
+        out = {"model": m, "accuracy": accuracy, "tolerance": tol, "known": K / t, "estimate": (K + G @ x) / t, "K": K, "G": G, "truth": t, "light": x}
+        scale = np.ones(len(K))
         if ranges:
             e = [m.extremes(g) for g in G]
             out["lo"] = np.array([K[k] + v[0] for k, v in enumerate(e)]) / t * (1 - accuracy)
             out["hi"] = np.array([K[k] + v[1] for k, v in enumerate(e)]) / t * (1 + accuracy)
             out["worst"] = [(v[2], v[3]) for v in e]
-            out["estimate"] = np.clip(out["estimate"], out["lo"], out["hi"])  # it may be simpler than the range allows
+            inside = np.clip(out["estimate"], out["lo"], out["hi"])  # it may be simpler than the range allows
+            scale, out["estimate"] = inside / out["estimate"], inside
+        for key, light in (("known_blocks", b.known[:, c]), ("estimate_blocks", (b.known[:, c] + b.response[:, c] @ x) * scale[self.owner])):
+            out[key] = self.per_object(np.abs(light - self.truth[:, c])) / t
         return out
 
 
@@ -470,13 +476,14 @@ def run_elsewhere(s, args):
                                  unseen=st["unseen"], refine=st["refine"], rays=1024, light_samples=64, threads=s.threads)
             K, G = b.known[:, 1].reshape(args.cubes, 6).mean(1), b.response.reshape(args.cubes, 6, -1).mean(1)
             for paper in (False, True):
-                r = s.light(st, paper, ranges=False)
+                r = s.light(st, paper, ranges=False, elsewhere=G)
                 m, acc = r["model"], r["accuracy"]
                 for k in range(args.cubes):
-                    lo, hi = m.extremes(G[k])[:2]
+                    lo, hi = (K[k] + v for v in m.extremes(G[k])[:2])
+                    lo, hi = lo * (1 - acc), hi * (1 + acc)
                     q = {"room": s.name, "photos": len(photos), "input": "clipped" if clipped else "hdr", "paper": int(paper), "cube": k,
                          "distance": np.linalg.norm(places[k] - PAPER_AT), "accuracy": acc, "known": K[k] / truth[k],
-                         "estimate": (K[k] + G[k] @ m.x) / truth[k], "lo": (K[k] + lo) / truth[k] * (1 - acc), "hi": (K[k] + hi) / truth[k] * (1 + acc)}
+                         "estimate": np.clip(K[k] + G[k] @ r["light"], lo, hi) / truth[k], "lo": lo / truth[k], "hi": hi / truth[k]}
                     rows.append({**q, "holds": int(q["lo"] <= 1 <= q["hi"])})
                 e = rows[-args.cubes:]
                 med = lambda key: np.median([v[key] for v in e])
@@ -518,7 +525,7 @@ def run_materials(s, args):
                 for i in np.nonzero(s.owner == k)[0]:
                     lo, hi = m.extremes(b.response[i, 1])[:2]
                     rng.append(((b.known[i, 1] + lo) * (1 - acc), (b.known[i, 1] + hi) * (1 + acc)))
-                    est.append(b.known[i, 1] + b.response[i, 1] @ m.x)
+                    est.append(np.clip(b.known[i, 1] + b.response[i, 1] @ r["light"], *rng[-1]))
                 lo, hi = np.array(rng).T
                 t, v, est = s.truth[s.owner == k, 1], w[s.owner == k], np.array(est)
                 rows.append({"room": s.name, "photos": len(photos), "object": "chrome" if chrome else s.names[k], "blocks": len(t), "accuracy": acc,

@@ -264,9 +264,9 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
 # The light consistent with the capture, and what it can do to an object
 # --------------------------------------------------------------------------
 
-# The estimate is the simplest light that predicts other tiles as well as the best one does, within so many standard errors. 0: the
-# best one itself, as in all results so far.
-SIMPLER = 0.0
+# The estimate is the simplest light that predicts other tiles as well as the best one does, within so many standard errors. 1 is the
+# usual rule in cross-validation (Breiman et al. 1984). 0 takes the best one itself, as all results before 31 December 2026 do.
+SIMPLER = 1.0
 
 
 @dataclass

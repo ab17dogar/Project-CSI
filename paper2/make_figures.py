@@ -332,6 +332,8 @@ def teaser(room="room_panels", width=320, spp=1024):
         _, _, x0, x1 = m.extremes(b.response[:, c].mean(0))
         for k, v in (("estimate", x), ("darkest", x0), ("brightest", x1)):
             out[k][:, c] = b.known[:, c] + b.response[:, c] @ v
+        middle = out["estimate"][:, c].mean()  # moved into the range, as in light_aware.py
+        out["estimate"][:, c] *= np.clip(middle, out["darkest"][:, c].mean() * (1 - tol.mean), out["brightest"][:, c].mean() * (1 + tol.mean)) / middle
     np.savez_compressed(d / "teaser.npz", mask=mask, room=read_pfm(d / "room.pfm"), white=s.white, accuracy=tol.mean,
                         photos=np.stack([np.minimum(s.views[i]["rgb"], s.white) for i in photos]), **out)
 

@@ -25,7 +25,7 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
       sheet of paper in all. The estimate helps with ordinary photos in every room (57% to 16% error on average), and does harm with HDR photos of the lecture room.
 - [ ] The planner on the same photographs (`benchmarks/real_plan.py`): it runs after the last studies of paper 1.
 - [ ] Repeat all studies with two changes in the code. The results in `benchmarks/results/light_*` are older than both (up to commit 2ea8ca7).
-      1. The estimate takes the simplest light that predicts other walls as well as the best one, within one standard error (`SIMPLER = 1` in `light_bounds.py`; it is still 0). In the lecture room the best one
+      1. The estimate takes the simplest light that predicts other walls as well as the best one, within one standard error (`SIMPLER = 1` in `light_bounds.py`, since 31 December 2026). In the lecture room the best one
          wins by a hair, with lamps that are not there.
       2. Captured lamps are scaled to send into the photos the light that these recorded, as `light_transport` sees it (`same_light`). In the synthetic rooms they were up to 11% too bright so far, and all 120
          ranges that miss the truth are due to that.
