@@ -50,6 +50,7 @@ def square(path):
     return out
 
 
+@torch.no_grad()  # with gradients, the results would keep the text encoders alive
 def embed(texts, device, dtype):
     """What the network gets to see of each prompt. The text encoders are not needed again and do not stay in memory."""
     from diffusers import StableDiffusionXLPipeline
