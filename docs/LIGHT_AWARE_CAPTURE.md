@@ -84,7 +84,7 @@ Clipped windows and lamps, and walls that are uneven by centimetres, make these 
 if the lights are in them: photos of a table show half of the ceiling. Photograph the ceiling, too, and give the training distances if you can
 ([why](CAPTURES.md#walls-need-distances)).
 
-**Real photos.** Three rooms that others photographed with exposure series (`benchmarks/real_light.py`, [results](../benchmarks/results/light_real), 30 December 2026): a classroom, a conference room and a lecture room of 16 x 11 m.
+**Real photos.** Three rooms that others photographed with exposure series (`benchmarks/real_light.py`, [results](../benchmarks/results/light_real)): a classroom, a conference room and a lecture room of 16 x 11 m.
 A white cube at 14 places, 4 or 12 photos that show the place, and all photos of the room (99 to 278) as the truth. The range holds in 253 of 256 cases, with a sheet of paper in 128 of 128. Average over the rooms, with a sheet of paper:
 
 | Photos of the place | As captured | estimate | range |

@@ -32,6 +32,7 @@ BLUE, PALE, ORANGE, GREEN = "#2a78d6", "#a9cbf2", "#eb6834", "#1baf7a"
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
          "room_partition": "Partition", "room_glow": "Glowing ceiling"}
 REAL = {"classroom": "Classroom", "conference": "Conference room", "lectureroom": "Lecture room"}
+word = lambda n: "no one two three four five six seven eight nine ten eleven twelve".split()[n] if n <= 12 else str(n)
 plt.rcParams.update({"font.size": 7.5, "axes.edgecolor": AXIS, "axes.labelcolor": INK_2, "text.color": INK,
                      "xtick.color": INK_2, "ytick.color": INK_2, "axes.linewidth": 0.6, "pdf.fonttype": 42,
                      "font.family": "sans-serif", "axes.spines.top": False, "axes.spines.right": False})
@@ -490,7 +491,9 @@ def real_rooms(rows):
     sheet, missed = pick(rows, paper=1), [r for r in rows if not r["holds"]]
     out["RealPaperHolds"], out["RealPaperAll"] = coverage(sheet)
     out |= {"RealBetter": sum(abs(r["estimate"] - 1) < abs(r["known"] - 1) for r in sheet), "RealOwnMean": pct(by_room(rows, lambda g: col(g, "accuracy").mean())),
-            "RealMissedWord": ("no", "one", "two", "three", "four", "five")[len(missed)], "RealMissLow": pct(min(col(missed, "lo")) - 1), "RealMissHigh": pct(max(col(missed, "lo")) - 1)}
+            "RealMissedWord": word(len(missed))}
+    if missed:
+        out |= {"RealMissLow": pct(min(col(missed, "lo")) - 1), "RealMissHigh": pct(max(col(missed, "lo")) - 1)}
     for n, count in ((4, "Four"), (12, "Twelve")):  # where the estimate fails: the lecture room with full dynamic range
         hall = pick(sheet, room="lectureroom", kind="hdr", photos=n)
         out |= {f"RealHallKnown{count}": pct(off(hall, "known")), f"RealHallEst{count}": pct(off(hall, "estimate"))}

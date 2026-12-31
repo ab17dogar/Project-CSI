@@ -17,6 +17,10 @@ cells = lambda q: f"{off(q,'known')} | **{off(q,'estimate')}** | {rng(q)}"
 real = "\n".join(f"| {lab} | {cells(T(trained,k))} | {cells(T(others,k))} |" for lab, k in (
     ("80 photos of the table, HDR", "casual-hdr"), ("80 photos of the table, ordinary", "casual"), ("the whole room, ordinary", "complete"), ("the whole room, HDR", "complete-hdr")))
 both = trained + others
+photos = m.load("light_real"); sheet, missed = m.pick(photos, paper=1), [r for r in photos if not r["holds"]]
+change = lambda room, kind: f"{off(m.pick(sheet, room=room, kind=kind, photos=4), 'known')} to {off(m.pick(sheet, room=room, kind=kind, photos=4), 'estimate')}"
+harm = m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "estimate") > m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "known") + 0.05
+real_photos = "\n".join(f"| {n}, {label} | {cells(m.pick(sheet, photos=n, kind=kind))} |" for kind, label in (("clip", "ordinary"), ("hdr", "HDR")) for n in (4, 12))
 lamps = lambda k, p: off(m.pick(S(4, "hdr", p), room="room_lamps"), k)
 text=f'''## What we found
 
@@ -56,6 +60,19 @@ paper:
 Clipped windows and lamps, and walls that are uneven by centimetres, make these harder than the exact captures above. HDR photos of the table alone help only
 if the lights are in them: photos of a table show half of the ceiling. Photograph the ceiling, too, and give the training distances if you can
 ([why](CAPTURES.md#walls-need-distances)).
+
+**Real photos.** Three rooms that others photographed with exposure series (`benchmarks/real_light.py`, [results](../benchmarks/results/light_real)): a classroom, a conference room and a lecture room of 16 x 11 m.
+A white cube at {len({(r["room"], r["place"]) for r in photos})} places, 4 or 12 photos that show the place, and all photos of the room (99 to 278) as the truth. The range holds in {m.coverage(photos)[0]} of {len(photos)} cases, with a sheet of paper in {m.coverage(sheet)[0]} of {len(sheet)}. Average over the rooms, with a sheet of paper:
+
+| Photos of the place | As captured | estimate | range |
+|---|---:|---:|---:|
+{real_photos}
+
+- With ordinary photos the estimate helps in every room ({", ".join(change(k, "clip") for k in m.REAL)} with four). **Use it for these.**
+- With HDR photos it helps in the two smaller rooms ({change("classroom", "hdr")}, {change("conference", "hdr")}) {f"""and does harm in the lecture room ({change("lectureroom", "hdr")}), where the photos already show most of the light. To explain the walls it adds a few very bright lamps that no photo of the
+  place shows, often where there are none.""" if harm else f"""and does no harm in the lecture room ({change("lectureroom", "hdr")}), where the photos already show most of the light."""}
+- The ranges are wide, because these captures explain their own walls to within {100*m.by_room(photos,lambda g:m.col(g,'accuracy').mean()):.0f}% only ({100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}% in the synthetic rooms).{f" Without a sheet of paper {m.word(len(missed))} of them start above the truth." if missed and all(r["lo"] > 1 and not r["paper"] for r in missed) else ""}
+- The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
 measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
