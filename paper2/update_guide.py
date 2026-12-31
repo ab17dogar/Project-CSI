@@ -80,7 +80,8 @@ A white cube at {len({(r["room"], r["place"]) for r in photos})} places, 4 or 12
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
 measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
-rays aimed at every unseen patch (no gain). Two limits to keep in mind: the range assumes hidden light spread over patches of at least 0.6 m,
+rays aimed at every unseen patch (no gain); other notions of simple light, such as the least power of the hidden lamps among
+surfaces that reflect (as accurate, and it looks no more like the room). Two limits to keep in mind: the range assumes hidden light spread over patches of at least 0.6 m,
 and with smaller patches it gets wider; and for single pixels, above all on mirrors, it is less reliable than for whole objects.
 
 '''

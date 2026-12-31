@@ -18,7 +18,7 @@ patches ($0.6$\,m) of a box around the capture, each with an unknown radiance;
 emission, counted only where a grid of $12$\,cm cells was crossed by no camera ray;
 and \emph{clipped surfaces}, whose place is known and whose radiance exceeds the recorded one by an
 unknown amount, one per connected cluster. Clusters that mostly face up, such as brightly lit tables, are left out: they reflect light but emit none.
-Let $x \ge 0$ collect all of them for one color channel; the channels are independent.
+Let $x \ge 0$ collect all of them for one color channel.
 
 Light transport is linear in $x$. The light at any point, and the appearance of any object,
 is a known part plus a response times $x$. One simulation, in which every ray is followed to where it
@@ -78,6 +78,10 @@ lamps for their contrast with the dark. Unseen walls then continue the seen ones
 test above tells as well. For eleven limits on the mean error, from $60\%$ down to $1\%$, it finds the simplest light for one half of the tiles and lets it predict the other. The best prediction is often
 only a hair ahead of that of a much simpler light. We therefore follow the one-standard-error rule of cross-validation~\cite{Breiman1984} and take the simplest light whose prediction is at most one
 standard error worse than the best, where tiles of one paint count as one observation: a lamp that the walls do not clearly ask for is left out. Such a light may fit less closely than Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail} demand. The object's brightness is therefore moved into its range if it lies outside.
+
+Each color channel alone would find lamps of its own, in odd colors. We solve for green first, and in red and blue only what the green light, times one free factor, does not have counts as variation: hidden lamps are the same in all channels and have
+one color, unless the walls object. All numbers in this paper that are not about color are for green.
+
 The \emph{range} uses no such prior. It runs from the darkest to the brightest the object can look,
 \begin{equation}
   \min / \max \;\; O + G x \quad \text{over all consistent } (s, x),

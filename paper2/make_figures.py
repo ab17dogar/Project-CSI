@@ -630,6 +630,11 @@ def main():
                 bias = by_room(q, lambda g: col(g, "estimate_" + key).mean() - 1)
                 f.write(f"\\newcommand{{\\Set{key.capitalize()}{tag}}}{{{100 * by_room(q, lambda g: off(g, 'estimate_' + key)):.0f}}}\n"
                         f"\\newcommand{{\\SetBias{key.capitalize()}{tag}}}{{{abs(100 * bias):.0f}}}\n")
+        # The color of the objects: red or blue relative to green, whichever is farther off
+        colors = load("light_colors")
+        for light in ("captured", "alone", "linked"):
+            if q := pick(colors, light=light):
+                f.write(f"\\newcommand{{\\Color{light.capitalize()}}}{{{100 * by_room(q, lambda g: np.maximum(np.abs(col(g, 'red') / col(g, 'green') - 1), np.abs(col(g, 'blue') / col(g, 'green') - 1)).mean()):.0f}}}\n")
         # The objects lit by what a ball mirrors (learned_light.py): a real one, and those that a diffusion model paints
         balls = load("light_learned")
         for method, name in (("mirror ball", "Ball"), ("DiffusionLight-Turbo", "Learned")):

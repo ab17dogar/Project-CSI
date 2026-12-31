@@ -41,7 +41,8 @@ Fig.~\ref{fig:pictures} shows what four photos miss, and what the walls say abou
 (\BallWorst\% at worst): it shows all of the light, but only as it arrives at one point. In \EstWorse{} of \EstCases{} cases our estimate is worse than the capture as it is. Most of these are objects in the lamp room with full dynamic range: one lamp is already in
 the photos, little is missing, and the estimate adds light that is not there. More photos of the subject do not solve the problem: with all $24$, the capture still misses \KnownHdrTwentyFour\% and \KnownClipTwentyFour\% of the
 light, because it is not where the camera points. The estimate is not limited to the mean brightness. For blocks of $13 \times 13$ pixels, which include reflections and
-shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%, and from \KnownBlocksClipFour\% to \EstBlocksClipFourPaper\%.
+shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%, and from \KnownBlocksClipFour\% to \EstBlocksClipFourPaper\%. The color of the objects improves, too: the ratio of red or blue to green, whichever is worse, is off by \ColorLinked\% instead of
+\ColorCaptured\%. To solve every channel alone is as accurate (\ColorAlone\%), but gives the hidden lamps odd colors.
 
 \paragraph*{A sheet of paper.} Without a known albedo, the walls exclude only extreme answers: with four photos the brightest possible object is \RatioHdrFour{}
 times as bright as the darkest. The sheet of paper brings this down to \RatioHdrFourPaper{}, and from \RatioClipFour{} to \RatioClipFourPaper{} for ordinary photos.
@@ -175,7 +176,8 @@ Table~\ref{tab:ablation} compares simpler ways to complete the light from four p
 it when lamps do. The light that explains the walls best is worse than the simplest light that explains them well enough. If every tile may have its own paint, only one fact remains, that no wall reflects more than it
 receives. The estimate then is hardly worse where nothing clips and twice as far off where lamps do, and the range is five times as wide: shared paint is what lets the walls \emph{exclude} light.
 How closely the estimate has to fit matters little. Over all captures of Fig.~\ref{fig:subject}, the simplest light within the full tolerance $\varepsilon$ is off by \SetToleranceAll\%, the light that predicts best by \SetBestAll\%, and
-the simplest within one (ours) and two standard errors of it by \SetOneAll\% and \SetTwoAll\%. Three standard errors are too many (\SetThreeAll\%).
+the simplest within one (ours) and two standard errors of it by \SetOneAll\% and \SetTwoAll\%. Three standard errors are too many (\SetThreeAll\%). What counts as simple matters little, either: the least power of hidden lamps,
+among unseen surfaces that reflect $70\%$ of the light that reaches them, does about as well.
 Smaller tiles narrow the range because there are more of them. Smaller patches widen it considerably, since light can then hide in smaller places. The range is relative to the
 size of hidden sources one is willing to consider; we use $0.6$\,m throughout.
 
