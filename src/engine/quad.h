@@ -5,7 +5,9 @@
 #include "hittable.h"
 #include "light.h"
 #include "material.h"
+#include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 /**
  * @brief Quad (parallelogram) primitive for planar surfaces
@@ -41,10 +43,14 @@ public:
   }
 
   virtual void set_bounding_box() {
-    // Compute the bounding box of all four vertices
-    auto bbox_diagonal1 = aabb(Q, Q + u + v);
-    auto bbox_diagonal2 = aabb(Q + u, Q + v);
-    bbox = surrounding_box(bbox_diagonal1, bbox_diagonal2);
+    // Of all four vertices. The edges may point in any direction.
+    point3 lo = Q, hi = Q;
+    for (const point3 &p : {point3(Q + u), point3(Q + v), point3(Q + u + v)})
+      for (int k = 0; k < 3; ++k) {
+        lo[k] = std::min(lo[k], p[k]);
+        hi[k] = std::max(hi[k], p[k]);
+      }
+    bbox = aabb(lo, hi);
   }
 
   virtual bool bounding_box(aabb &output_box) const override {

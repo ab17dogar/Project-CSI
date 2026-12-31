@@ -75,6 +75,17 @@ TEST(scene_bvh_matches_brute_force) {
   compare_against_linear(w, 30000, "mixed scene");
 }
 
+TEST(quads_may_face_any_way) {
+  // Their edges point in all directions, and the box has to hold all four corners.
+  seed_thread_rng(11, 2);
+  auto m = std::make_shared<lambertian>(color(0.5, 0.5, 0.5));
+  auto w = th::make_world();
+  for (int i = 0; i < 400; ++i)
+    w->objects.push_back(std::make_shared<quad>(random_point(-3, 3), random_point(-0.8, 0.8), random_point(-0.8, 0.8), m));
+  w->buildBVH();
+  compare_against_linear(w, 30000, "turned quads");
+}
+
 TEST(bvh_handles_coincident_centroids) {
   // Hundreds of triangles sharing one centroid: SAH cannot split them.
   auto m = std::make_shared<lambertian>(color(0.5, 0.5, 0.5));
