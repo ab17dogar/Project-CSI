@@ -15,7 +15,8 @@ the mask is 10 pixels larger than the ball on every side. To check all this, --s
 paper's web page, which shows the result for this seed.
 
 Writes <photo>_ev0.png, _ev-25.png and _ev-50.png, cut to the ball. Downloads about 11 GB the first time. Takes half a
-minute per photo on a GPU, and about 20 minutes on four cores of a CPU that multiplies matrices (AMX).
+minute per photo on a GPU, and half an hour on four cores of a CPU that multiplies matrices (AMX). Pictures that are
+there already are not painted again.
 """
 import argparse
 import gc
@@ -115,6 +116,8 @@ def main():
 
     for photo, picture, depth in zip(todo, pictures, depths):
         for stop in args.stops:
+            if path(photo, stop).is_file():
+                continue
             start, k = time.time(), stop / LEAST
             pipe.set_adapters("Turbo", args.turbo_scale)
             image = pipe(prompt_embeds=torch.lerp(bright, dark, k), pooled_prompt_embeds=torch.lerp(bright_all, dark_all, k), negative_prompt_embeds=without, negative_pooled_prompt_embeds=without_all,
