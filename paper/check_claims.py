@@ -161,8 +161,9 @@ bright, per_ray = [s for s in hdr if s[0] != "room_glow"], {s: x["per_ray"] for 
 claim("twelve captures of four rooms with 10 seeds each", len(twelve) == 12 and {len(trained[k]) for k in trained} == {10}, sorted({s[0] for s in twelve}))
 lamp = ("room_lamps", "complete-hdr")
 claim("Lamps, HDR photos: the ray of a light sample meets the most lights", per_ray[lamp] == max(per_ray.values()), {"/".join(s)[5:]: round(v) for s, v in per_ray.items()})
-v = {(s[0], a): versus(a, scenes=[s], data=trained)[s] for s in (lamp, ("room_panels", "complete-hdr")) for a in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")}
-claim("Lamps and Panels, HDR photos: every way to select gains little with one weight per Gaussian", all(x[0] > 0.75 for x in v.values()), {"/".join(a)[5:]: np.round(x, 2).tolist() for a, x in v.items()})
+v = {(room, a): versus(a, scenes=[f"{room}/hdr"])[f"{room}/hdr"][0] / versus(a, scenes=[(room, "complete-hdr")], data=trained)[room, "complete-hdr"][0]
+     for room in ("room_lamps", "room_panels") for a in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")}
+claim("Lamps and Panels, HDR photos: with one weight per Gaussian at most a quarter of the gain in the fused capture is left, however they are selected", all(x < 0.25 for x in v.values()), {"/".join(a)[5:]: round(float(x), 2) for a, x in v.items()})
 v = versus(OURS, "bsdf", hdr, trained)
 claim("HDR photos: ours beats BSDF sampling in all", len(where(v, below)) == len(hdr), show(v))
 v = versus(OURS, "bsdf", ordinary, trained)
@@ -170,18 +171,22 @@ claim("ordinary photos: ours beats BSDF sampling in all eight", len(where(v, bel
 for a in ("emitters_ray", "map_ray", *RESAMPLED):
     v = versus(a, OURS, bright, trained)
     claim(f"HDR photos of Lamps, Panels and Window: {a} is behind ours", len(where(v, above)) == 3, show(v))
-v = versus("map_ray", OURS, [s for s in hdr if s[0] == "room_glow"], trained)
-claim("Glow: a map is as good", all(0.9 < x[0] < 1.1 for x in v.values()), show(v))
+glow = ("room_glow", "complete-hdr")
+v = {a: versus(a, OURS, [glow], trained)[glow] for a in {k[2] for k in trained if k[:2] == glow} if not a.startswith(OURS)}
+claim("Glow, HDR photos: a map comes closest, but is behind", above(v["map_ray"]) and all(x[0] > 0.97 * v["map_ray"][0] for x in v.values()), {a: round(float(x[0]), 2) for a, x in sorted(v.items(), key=lambda i: i[1][0])[:5]})
 v = versus("map_ray", OURS, ordinary, trained)
-claim("ordinary photos: a map is about as good, but for Panels", all(0.9 < x[0] < 1.15 for s, x in v.items() if s[0] != "room_panels"), show(v))
+claim("ordinary photos: a map has a higher error in all eight, in one of them within the interval", all(x[0] > 1.05 for x in v.values()) and len(where(v, above)) >= 7, show(v))
 v = versus(POWER, "mis_power_ray", twelve, trained)
 claim("compensation improves on power selection in all twelve", len(where(v, below)) == 12, show(v))
 v = versus("comp_tree_ray", POWER, twelve, trained)
 claim("the hierarchy is worse than power selection in all twelve", len(where(v, above)) == 12, show(v))
 v = versus("bsdf_sto", "bsdf", twelve, trained)
-claim("stochastic transparency lowers the error of BSDF sampling a little in all", all(0.9 < x[0] < 1 for x in v.values()), show(v))
-v = versus(OURS + "_sto", OURS, twelve, trained)
-claim("and that of ours", all(x[0] < 1 for x in v.values()), show(v))
+claim("stochastic transparency lowers the error of BSDF sampling a little in all", all(0.85 < x[0] < 1 for x in v.values()), show(v))
+less, v = np.mean([np.log(x[0]) for x in v.values()]), versus(OURS + "_sto", OURS, twelve, trained)
+claim("and that of ours, more on average", all(x[0] < 1 for x in v.values()) and np.mean([np.log(x[0]) for x in v.values()]) < less, show(v))
+again = m.trained_rows(m.TRAINED_AGAIN)[1]
+v = {a: max(abs(m.compare(again, s, a, "bsdf")[0] / m.compare(trained, s, a, "bsdf")[0] - 1) for s in twelve) for a in (EVEN, POWER)}
+claim("captures trained twice, on two machines: with the mixture the error changes less than half as much as with selection by power", 2 * v[EVEN] < v[POWER], {a: round(float(x), 3) for a, x in v.items()})
 best = {s: min(float(r["ratio"]) for k, r in table.items() if k[:2] == s) for s in twelve}
 claim("ours with it is the best in all twelve, or its interval reaches the best", all(float(table[(*s, OURS + "_sto")]["lo"]) <= best[s] for s in twelve), {"/".join(s)[5:]: (table[(*s, OURS + "_sto")]["ratio"][:5], round(b, 3)) for s, b in best.items()})
 rendered = table

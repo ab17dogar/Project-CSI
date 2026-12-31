@@ -8,7 +8,7 @@ more than it gains, as in captures of real rooms from ordinary photographs. A te
 runs on a CPU, and the relative cost of probabilities, sorting and shadow rays differs on a GPU.
 Emitter thresholding stands in for published systems that also reconstruct
 emitters, maps measured in advance for path guiding~\cite{Mueller2017}, which learns them while it renders, and resampling within a pixel for ReSTIR~\cite{Bitterli2020}, which also reuses samples of other pixels and
-frames; we compare sampling strategies, not those systems.
+frames; we compare sampling strategies, not systems.
 
 \paragraph*{Conclusion.}
 When everything emits, deciding what \emph{not} to sample as a light matters more than
@@ -17,8 +17,8 @@ a ray one weight, and drawing directions from a mixture that is fitted to the ar
 its error is \GainWindow{} to \GainLamps{} times lower than that of BSDF sampling in our fused captures, \TrGainLow{} to \TrGainHigh{} times in those trained from rendered photos, and
 \EveryLow{} to \EveryHigh{} times in real rooms. Ordinary photographs clip the lamps and leave less of this: of \CapturesOrdinary{} such captures \CapturesOrdinaryWon{} still gain, but those of the real rooms do not.
 Light sampling and high dynamic range photographs belong together.
-The first idea applies to any representation that stores outgoing radiance on every surface, such as
-neural fields, surfels, or baked radiance caches, and the other two to any whose primitives overlap.
+The first idea applies to any representation that stores outgoing radiance on surfaces, such as
+neural fields, surfels, or baked radiance caches, the other two to any whose primitives overlap.
 
 The study also points to a question that better sampling cannot answer. Clipped lamps leave
 objects up to $39\%$ too dark under every lighting model we tried, and nothing in a finished render reveals it.

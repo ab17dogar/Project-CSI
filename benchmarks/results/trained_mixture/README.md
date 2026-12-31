@@ -1,21 +1,11 @@
-# Equal-time runs in trained captures, with directions from the fitted mixture
+# Equal-time runs in captures trained from rendered photos
 
-- The studies in this folder and in `../real_other`, side by side on one node of a cluster that was reserved for them, each with 4 threads on 4 CPUs of its own.
-- Machine: 64 virtual CPUs, AMD. The node is a virtual machine and hides which processor it runs on (`QEMU Virtual CPU version 2.5+` in `run.json`).
-- Shared cores: none found. A loop of floating-point work is as fast next to the same loop on another CPU as it is alone (tried with 252 pairs), and with one on each of the 64 the median is still 0.95 of that speed.
-- Seven renders side by side against one alone, samples in the same time: 0.95 (`bsdf`), 0.88 (`mis_tree`), 0.94 (`mixture`).
-- Start 2026-12-29T00:39:51, end 2026-12-29T03:05:20, local time.
-- Other people's jobs on the node: none. CPU time of other users' programs and the system, measured once a minute: 0.02 cores on average, at most 0.04 (145 samples).
-- What else runs on the same physical machine cannot be seen from the node. It took 0.001 cores' worth of time away on average, at most 0.004.
-- Commit ceb1d29. The mixture still counted the same at every point then, so its rows are called `mixture_even`, the name of that version since commit 2e30294.
-- The captures were trained for this on NVIDIA H200 NVL MIG 1g.35gb, 15,000 steps each; `captures.json` says what they are like. On photos held out, those of the synthetic rooms that were studied are within 0.1 dB of the ones in `../light_trained` and `../light_trained_test`.
+The study of Table 3: four rooms with three captures each, 22 methods, 10 seeds, 10 s per render.
 
-| Study | Captures | CPUs | Start | End | Result |
-|---|---|---|---|---|---|
-| room_lamps | complete-hdr, complete, complete-plain | 0, 2, 4, 6 | 2026-12-29T00:39:51 | 2026-12-29T03:02:30 | finished |
-| room_window | complete-hdr, complete, complete-plain | 16, 18, 20, 22 | 2026-12-29T00:39:51 | 2026-12-29T03:03:16 | finished |
-| room_panels | complete-hdr, complete, complete-plain | 32, 34, 36, 38 | 2026-12-29T00:39:51 | 2026-12-29T03:03:54 | finished |
-| room_glow | complete-hdr, complete, complete-plain | 48, 50, 52, 54 | 2026-12-29T00:39:51 | 2026-12-29T03:05:20 | finished |
-| classroom | complete, complete-plain | 8, 10, 12, 14 | 2026-12-29T00:39:51 | 2026-12-29T02:25:45 | finished |
-| conference | complete, complete-plain | 24, 26, 28, 30 | 2026-12-29T00:39:51 | 2026-12-29T02:20:25 | finished |
-| lectureroom | complete, complete-plain | 40, 42, 44, 46 | 2026-12-29T00:39:51 | 2026-12-29T02:20:39 | finished |
+- `python3 benchmarks/trained_rooms.py ROOM --steps noise look --captures complete-hdr complete complete-plain --threads 4`, for `room_lamps`, `room_window`, `room_panels` and `room_glow`, one after the other.
+- Start 2026-12-30 19:24, end 2026-12-31 05:37, UTC.
+- Machine: a virtual one with four cores of an Intel Xeon at 2.1 GHz, the same as for `../rooms_mixture` and `../real_mixture`. The renders used all four, and next to them ran only short commands at the lowest priority. What else runs on the same physical machine cannot be seen from inside.
+- The program was built from commit 2e30294. `field_study.py` notes the commit that the repository is at when a run ends, so this was corrected by hand.
+- The captures were trained on the same machine, without a GPU, from 210 of 240 path-traced photos, with 15,000 steps in 32 to 57 minutes each. `captures.json` says what they are like, and `lights.json` how their lights overlap. `../trained_insertion`,
+  `../resampling_settings/trained_compensated`, `../bias_mixture` and `../bias_points` use the same ones.
+- Repetition: `../trained_mixture_even`, from before the mixture was weighed at every point, with other captures and on another machine. Relative to BSDF sampling, the error of `mixture_even` differs by at most 9% between the two, that of `comp_power_ray` by up to 33%.

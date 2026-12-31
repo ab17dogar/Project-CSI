@@ -319,18 +319,18 @@ What the two steps bring at equal time (95% intervals; the studies of the tables
 | `panels, clipped` | 1.39 [1.33, 1.45] | 1.05 [1.01, 1.09] |
 | `window, clipped` | 0.98 [0.95, 1.03] | 0.97 [0.94, 0.99] |
 | `uplight, clipped` | 1.03 [0.99, 1.07] | 1.03 [0.99, 1.07] |
-| Lamps, trained from HDR photos | 0.26 [0.22, 0.30] | to come |
-| Lamps, trained from ordinary photos | 0.94 [0.93, 0.96] | to come |
-| Lamps, trained from plain photos | 0.96 [0.94, 0.97] | to come |
-| Panels, trained from HDR photos | 0.62 [0.60, 0.65] | to come |
-| Panels, trained from ordinary photos | 0.87 [0.82, 0.92] | to come |
-| Panels, trained from plain photos | 0.91 [0.87, 0.94] | to come |
-| Window, trained from HDR photos | 0.92 [0.89, 0.94] | to come |
-| Window, trained from ordinary photos | 0.94 [0.92, 0.96] | to come |
-| Window, trained from plain photos | 0.93 [0.91, 0.94] | to come |
-| Glow, trained from HDR photos | 0.88 [0.87, 0.90] | to come |
-| Glow, trained from ordinary photos | 0.88 [0.85, 0.90] | to come |
-| Glow, trained from plain photos | 0.89 [0.89, 0.90] | to come |
+| Lamps, trained from HDR photos | 0.27 [0.23, 0.31] | 0.77 [0.72, 0.83] |
+| Lamps, trained from ordinary photos | 0.96 [0.88, 1.04] | 0.79 [0.74, 0.85] |
+| Lamps, trained from plain photos | 0.95 [0.87, 1.04] | 0.81 [0.73, 0.90] |
+| Panels, trained from HDR photos | 0.66 [0.62, 0.69] | 0.79 [0.76, 0.84] |
+| Panels, trained from ordinary photos | 0.86 [0.81, 0.92] | 0.97 [0.95, 0.99] |
+| Panels, trained from plain photos | 0.91 [0.86, 0.96] | 0.98 [0.93, 1.06] |
+| Window, trained from HDR photos | 0.92 [0.82, 1.03] | 0.98 [0.89, 1.08] |
+| Window, trained from ordinary photos | 0.92 [0.85, 1.00] | 0.89 [0.84, 0.96] |
+| Window, trained from plain photos | 0.89 [0.86, 0.92] | 0.94 [0.89, 0.99] |
+| Glow, trained from HDR photos | 0.90 [0.87, 0.93] | 0.65 [0.59, 0.71] |
+| Glow, trained from ordinary photos | 0.88 [0.86, 0.90] | 0.64 [0.59, 0.68] |
+| Glow, trained from plain photos | 0.88 [0.83, 0.93] | 0.66 [0.65, 0.67] |
 | Classroom, HDR photos | 0.81 [0.79, 0.83] | 0.85 [0.81, 0.89] |
 | Classroom, ordinary photos | 1.00 [0.98, 1.01] | to come |
 | Classroom, plain photos | 0.97 [0.95, 0.99] | to come |
@@ -441,32 +441,33 @@ takes 4.4 times as long as with discs, because every ray into a lamp blends all 
 | Method | lamps, HDR | lamps, ordinary | lamps, plain | panels, HDR | panels, ordinary | panels, plain | window, HDR | window, ordinary | window, plain | glow, HDR | glow, ordinary | glow, plain |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | BSDF sampling | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| BSDF sampling, stochastic rays | 0.96 | 0.96 | 0.99 | 0.94 | 0.99 | 0.98 | 0.94 | 0.95 | 0.97 | 0.97 | 0.93 | 0.92 |
-| MIS, one weight per Gaussian, power (stage 2a) | 0.80 | 1.02 | 1.02 | 0.91 | 1.00 | 1.04 | 0.56 | 0.97 | 1.05 | 1.09 | 1.06 | 1.15 |
-| the same, one of 16 light samples (resampling) | 0.20 | 1.47 | 1.23 | 0.38 | 0.70 | 0.73 | 0.36 | 1.18 | 1.36 | 1.36 | 1.36 | 1.41 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 1.22 | 1.65 | 1.57 | 1.42 | 1.56 | 1.57 | 0.82 | 1.57 | 1.67 | 1.78 | 1.73 | 1.80 |
-| MIS, one weight per Gaussian, lamps by threshold | 0.77 | 1.06 | 1.01 | 0.84 | 0.73 | 0.85 | 0.42 | 0.82 | 1.00 | 1.03 | 1.18 | 1.27 |
-| the same, one of 16 light samples | 0.18 | 1.32 | 1.17 | 0.36 | 0.42 | 0.47 | 0.32 | 0.95 | 1.13 | 1.03 | 1.54 | 1.61 |
-| MIS, one weight per Gaussian, compensated | 0.77 | 0.95 | 0.96 | 0.83 | 0.80 | 0.88 | 0.43 | 0.84 | 0.98 | 1.06 | 1.04 | 1.15 |
-| the same, one of 16 light samples | 0.17 | 1.35 | 1.08 | 0.36 | 0.46 | 0.50 | 0.31 | 1.02 | 1.19 | 1.35 | 1.30 | 1.37 |
-| MIS, one weight per Gaussian, compensated + tree | 0.75 | 1.08 | 1.08 | 0.86 | 0.84 | 0.92 | 0.51 | 0.95 | 1.09 | 1.18 | 1.15 | 1.27 |
-| MIS, one weight per ray, power | 0.057 | 1.11 | 1.07 | 0.16 | 0.47 | 0.44 | 0.15 | 0.73 | 0.72 | 1.07 | 0.98 | 0.96 |
-| MIS, one weight per ray, light tree | 0.14 | 2.19 | 1.89 | 0.28 | 0.76 | 0.72 | 0.25 | 1.47 | 1.29 | 1.66 | 1.72 | 1.65 |
-| MIS, one weight per ray, lamps by threshold | 0.051 | 1.46 | 1.09 | 0.12 | 0.28 | 0.28 | 0.11 | 0.77 | 0.89 | 1.03 | 1.23 | 1.34 |
-| MIS, one weight per ray, compensated | 0.051 | 0.89 | 0.90 | 0.12 | 0.30 | 0.29 | 0.10 | 0.54 | 0.65 | 0.81 | 0.83 | 0.84 |
-| MIS, one weight per ray, compensated + tree | 0.11 | 1.29 | 1.13 | 0.24 | 0.50 | 0.49 | 0.21 | 0.84 | 1.07 | 1.16 | 1.21 | 1.21 |
-| MIS, one weight per ray, compensated, by arriving light | 0.038 | 0.86 | 0.86 | 0.087 | 0.29 | 0.28 | 0.091 | 0.51 | 0.56 | 0.67 | 0.68 | 0.73 |
-| MIS, directions from the mixture, the same everywhere | 0.010 | 0.81 | 0.82 | 0.054 | 0.25 | 0.26 | 0.084 | 0.48 | 0.52 | 0.60 | 0.59 | 0.66 |
-| **MIS, directions from the mixture, weighed at every point** | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come |
-| same, stochastic bounce rays (`hybrid`) | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come |
-| same, stochastic bounce and shadow rays (`stochastic`) | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come | to come |
-| MIS, directions from one map per object | 0.063 | 0.82 | 0.84 | 0.18 | 0.40 | 0.40 | 0.11 | 0.51 | 0.54 | 0.57 | 0.57 | 0.62 |
-| MIS, directions from eight maps per object | 0.13 | 0.79 | 0.80 | 0.26 | 0.53 | 0.53 | 0.15 | 0.53 | 0.57 | 0.58 | 0.58 | 0.64 |
+| BSDF sampling, stochastic rays | 0.95 | 0.96 | 0.98 | 0.93 | 0.97 | 0.96 | 0.86 | 0.91 | 0.92 | 0.91 | 0.97 | 0.92 |
+| MIS, one weight per Gaussian, power (stage 2a) | 0.70 | 1.05 | 1.14 | 0.87 | 1.00 | 0.96 | 0.50 | 0.96 | 1.14 | 1.15 | 1.16 | 1.12 |
+| the same, one of 16 light samples (resampling) | 0.15 | 1.52 | 1.38 | 0.38 | 0.71 | 0.69 | 0.31 | 1.14 | 1.33 | 1.44 | 1.43 | 1.34 |
+| MIS, one weight per Gaussian, light tree (stage 2c) | 0.92 | 1.56 | 1.67 | 1.28 | 1.45 | 1.42 | 0.80 | 1.50 | 1.65 | 1.89 | 1.74 | 1.67 |
+| MIS, one weight per Gaussian, lamps by threshold | 0.63 | 1.01 | 1.13 | 0.80 | 0.74 | 0.79 | 0.37 | 0.85 | 1.10 | 1.08 | 1.28 | 1.25 |
+| the same, one of 16 light samples | 0.13 | 1.31 | 1.28 | 0.35 | 0.42 | 0.45 | 0.27 | 1.01 | 1.16 | 1.10 | 1.63 | 1.57 |
+| MIS, one weight per Gaussian, compensated | 0.60 | 0.90 | 1.06 | 0.83 | 0.77 | 0.83 | 0.37 | 0.81 | 1.06 | 1.11 | 1.13 | 1.11 |
+| the same, one of 16 light samples | 0.13 | 1.29 | 1.22 | 0.35 | 0.45 | 0.45 | 0.26 | 1.06 | 1.20 | 1.40 | 1.40 | 1.34 |
+| MIS, one weight per Gaussian, compensated + tree | 0.63 | 1.02 | 1.15 | 0.77 | 0.83 | 0.78 | 0.43 | 0.97 | 1.15 | 1.23 | 1.23 | 1.30 |
+| MIS, one weight per ray, power | 0.046 | 1.07 | 1.13 | 0.15 | 0.43 | 0.38 | 0.13 | 0.74 | 0.79 | 1.05 | 1.06 | 0.97 |
+| MIS, one weight per ray, light tree | 0.12 | 1.95 | 1.96 | 0.28 | 0.74 | 0.66 | 0.23 | 1.34 | 1.31 | 1.76 | 1.75 | 1.54 |
+| MIS, one weight per ray, lamps by threshold | 0.042 | 1.36 | 1.22 | 0.12 | 0.26 | 0.26 | 0.095 | 0.76 | 0.87 | 1.03 | 1.37 | 1.25 |
+| MIS, one weight per ray, compensated | 0.039 | 0.88 | 0.97 | 0.12 | 0.29 | 0.25 | 0.086 | 0.57 | 0.69 | 0.79 | 0.87 | 0.80 |
+| MIS, one weight per ray, compensated + tree | 0.089 | 1.13 | 1.34 | 0.23 | 0.47 | 0.44 | 0.19 | 0.86 | 1.14 | 1.13 | 1.26 | 1.09 |
+| MIS, one weight per ray, compensated, by arriving light | 0.036 | 0.84 | 0.94 | 0.081 | 0.28 | 0.26 | 0.087 | 0.55 | 0.58 | 0.69 | 0.74 | 0.75 |
+| MIS, directions from the mixture, the same everywhere | 0.009 | 0.81 | 0.89 | 0.054 | 0.24 | 0.24 | 0.080 | 0.50 | 0.52 | 0.62 | 0.65 | 0.66 |
+| **MIS, directions from the mixture, weighed at every point** | **0.007** | **0.64** | **0.72** | **0.042** | **0.23** | **0.24** | **0.079** | **0.45** | **0.49** | **0.40** | **0.41** | **0.44** |
+| same, stochastic bounce rays (`hybrid`) | 0.007 | 0.60 | 0.71 | 0.040 | 0.22 | 0.23 | 0.068 | 0.40 | 0.45 | 0.36 | 0.36 | 0.41 |
+| same, stochastic bounce and shadow rays (`stochastic`) | 0.004 | 0.58 | 0.70 | 0.032 | 0.20 | 0.21 | 0.067 | 0.41 | 0.40 | 0.32 | 0.34 | 0.35 |
+| MIS, directions from one map per object | 0.062 | 0.85 | 0.89 | 0.18 | 0.38 | 0.37 | 0.096 | 0.50 | 0.52 | 0.60 | 0.60 | 0.63 |
+| MIS, directions from eight maps per object | 0.12 | 0.80 | 0.88 | 0.25 | 0.52 | 0.50 | 0.13 | 0.52 | 0.54 | 0.59 | 0.62 | 0.64 |
 
-- With HDR photos our method has 12 to 102 times less error than BSDF sampling where lamps, panels or a window light the objects. With one weight per Gaussian most of that is lost, and with one weight per ray but lights chosen by power much of it.
-- Its error is below that of BSDF sampling in all twelve captures. From ordinary photos, which clip the lamps, it is 0.25-0.82x that of BSDF sampling.
+- With HDR photos our method has 13 to 136 times less error than BSDF sampling where lamps, panels or a window light the objects. With one weight per Gaussian most of that is lost, and with one weight per ray but lights chosen by power much of it.
+- Its error is below that of BSDF sampling in all twelve captures. From ordinary photos, which clip the lamps, it is 0.23-0.72x that of BSDF sampling.
 - The light tree is worse than selection by power in all twelve.
-- Stochastic rays (`--field-eval stochastic`) pay off in these captures, because many more Gaussians overlap on a ray: 0.71-0.97x our error.
+- Stochastic rays (`--field-eval stochastic`) pay off in these captures, because many more Gaussians overlap on a ray: 0.59-0.97x our error.
+- All twelve captures were trained twice. In the first set (`benchmarks/results/trained_mixture_even`, measured on another machine, before the mixture was weighed at every point) the error of the row "the same everywhere" differs by at most 9%, that of compensated selection by power with one weight per ray by up to 33%: what training makes of a lamp hardly matters to the mixture.
 
 **In captures of three real rooms** (`benchmarks/real_rooms.py`), trained from public HDR photos (`benchmarks/results/real_mixture`) and from the same photos clipped as ordinary ones are (`benchmarks/results/real_other`),
 relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired seeds:

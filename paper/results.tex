@@ -47,7 +47,7 @@ is better). Bold: the best method and those whose 95\% interval reaches it. The 
 Table~\ref{tab:sampling} gives the main result, Fig.~\ref{fig:overview} an overview that includes the captures of the next sections, and Fig.~\ref{fig:noise} shows what the numbers look like. \emph{BSDF sampling}, the way in which captures light
 objects in ray tracers so far~\cite{MoenneLoccoz2024,EAGPT2026}, fails when the light is small. Our method divides its error by
 \GainLamps{} in \emph{Lamps}, \GainPanels{} in \emph{Panels}, \GainWindow{} in \emph{Window}, \GainUplighter{} in \emph{Uplighter} and \GainGlow{} even in \emph{Glow}. In clipped \emph{Lamps}, where no light sampling gains more than \ClippedLampsBest\%,
-it is hardly better than BSDF sampling ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$): the light samples lower the error per sample ($\OursClippedLampsSample\times$), but by little more than they cost.
+it is hardly better than BSDF sampling ($\OursClippedLamps\times$, interval $\OursClippedLampsLow$--$\OursClippedLampsHigh$): light samples lower the error per sample ($\OursClippedLampsSample\times$) by little more than they cost.
 
 \emph{Compensation} improves on selection by power in all nine captures, with one weight per Gaussian
 ($\CompLow$--$\CompHigh\times$) as well as with one per ray ($\CompRayLow$--$\CompRayHigh\times$), each interval below $1$.
@@ -87,7 +87,7 @@ from the same number of rays do not solve this ($\MapsLow$ and $\MapsHigh$ times
 parallax~\cite{Ruppert2020}, by distances that have to be estimated. In a mixture in space, every component has its own.
 
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
-BSDF sampling rises from a geometric mean of $\ClippingBefore$ to $\ClippingAfter$ over the four rooms that we clip.
+BSDF sampling rises from $\ClippingBefore$ to $\ClippingAfter$ (geometric mean of the four rooms).
 
 \emph{Stochastic transparency} does not pay here. To pick one Gaussian of a ray instead of blending all of them adds noise and renders only \StochasticSamples\% more samples in the same time, so that our error is $\StochasticLow$--$\StochasticHigh\times$ as high.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
@@ -145,18 +145,19 @@ The captures above were fused, not trained. We therefore train captures of \emph
 photos of the whole room ($640\times480$, $64$ samples per pixel), and insert the same objects. \emph{Plain 3DGS} is what most programs produce. For \emph{ordinary} and
 \emph{HDR} photos the second half of the training evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does, and uses sparse distances. HDR photos are
 compared on a logarithmic scale, while light is blended linearly. Path traced, all twelve captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
-error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with \TrSeeds{} seeds at \TrSeconds\,s per render, on four cores of a server that was reserved for these studies.
+error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with \TrSeeds{} seeds at \TrSeconds\,s per render.
 
 \emph{Training piles Gaussians up.} In \emph{Lamps} with HDR photos, the ray of a light sample meets \TrLightsLamps{} lights, against \LightsFused{} in the fused capture. As with the lamps of
 Sec.~\ref{sec:overlap}, one weight per Gaussian then loses most of the gain, however the Gaussians are selected: the error of compensated selection rises from $\FusedGaussianLamps\times$ that of BSDF sampling in the fused capture
 to $\TrGaussianLamps\times$ in \emph{Lamps}, and from $\FusedGaussianPanels\times$ to $\TrGaussianPanels\times$ in \emph{Panels}. With HDR photos of these two rooms and of \emph{Window}, one weight per ray lowers it to $\TrRayLow$--$\TrRayHigh$ times that, and directions
 from the mixture to $\TrMixtureBrightLow$--$\TrMixtureBrightHigh$ times that again. The error of our method then is \TrGainLamps{} times lower than that of BSDF sampling in \emph{Lamps}, \TrGainPanels{} times in \emph{Panels} and \TrGainWindow{} times in \emph{Window}: what a lamp
-consists of hardly matters any more. In \emph{Glow}, where little can be gained, it is $\TrGlow\times$ that of BSDF sampling.
+consists of hardly matters any more. In a second set of captures, trained the same way and measured on another processor, the error relative to BSDF sampling differs by at most \TrAgainMixture\% with a mixture that is the same at every point, and by up to \TrAgainPower\% with selection by power.
+Even in \emph{Glow}, where light comes from everywhere, our error is $\TrGlow\times$ that of BSDF sampling.
 
 \emph{Other approaches} cannot follow where lamps are small. Thresholded emitters, with a perfect mask, have \TrEmittersLamps{} times our error in \emph{Lamps}, \TrEmittersPanels{} times in \emph{Panels} and \TrEmittersWindow{} times in \emph{Window}, maps of the light \TrMapLamps{},
-\TrMapPanels{} and \TrMapWindow{} times, and resampling at least \TrResampledBest{} times. Only in \emph{Glow} a map is as good ($\TrMapGlow\times$).
+\TrMapPanels{} and \TrMapWindow{} times, and resampling at least \TrResampledBest{} times. In \emph{Glow} a map comes closest, with \TrMapGlow{} times our error.
 
-\emph{Ordinary photos} clip the lamps, so less can be gained. Our method still has a lower error than BSDF sampling in all eight of these captures ($\TrOursOrdinaryLow$--$\TrOursOrdinaryHigh\times$), and a map is about as good, except in \emph{Panels} ($\TrMapOrdinaryLow$--$\TrMapOrdinaryHigh$ times our error).
+\emph{Ordinary photos} clip the lamps, so less can be gained. Our method still has a lower error than BSDF sampling in all eight of these captures ($\TrOursOrdinaryLow$--$\TrOursOrdinaryHigh\times$), and a map $\TrMapOrdinaryLow$--$\TrMapOrdinaryHigh$ times ours.
 
 \emph{The other results carry over}, but for one: here stochastic transparency pays off, because many more Gaussians overlap on a ray. It lowers the error of BSDF sampling a little ($\TrStochasticBsdfLow$--$\TrStochasticBsdfHigh\times$) and ours more
 ($\TrStochasticLow$--$\TrStochasticHigh\times$), and ours with stochastic rays is the best method, or not distinguishable from it, in all twelve captures.
@@ -170,7 +171,7 @@ brighter. We train as before, from the HDR photos and from ordinary ones that ar
 Table~\ref{tab:real} shows the noise of each method.
 
 \begin{table*}[t]\centering\footnotesize
-\caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects. The HDR columns were measured on the machine of Table~\ref{tab:sampling}, the others on that of Table~\ref{tab:trained}.\DraftReal}
+\caption{Captures of three real rooms, trained by 3DGS from photographs: the light-sampled Gaussians that the ray of a light sample meets, and relMSE at equal time relative to BSDF sampling, on the inserted objects. The columns of ordinary photos were measured on another machine than all other tables.\DraftReal}
 \label{tab:real}
 \setlength{\tabcolsep}{\ifdefined\widegap\widegap\else5.2pt\fi}
 \input{tables/real}
@@ -226,7 +227,7 @@ objects are a few decimetres from the table and from each other, so near-field l
 when the sources are small. Keeping only bright Gaussians drops the light of
 the walls (objects at least $45\%$ too dark). Point lights leave spots on glossy
 surfaces that more lights only partly remove. What remains with the field is mostly a brightness bias
-of up to $+10\%$: fusing on a 3\,cm grid enlarges small emitters.
+of up to $+10\%$: the 3\,cm grid enlarges small emitters.
 
 \emph{Clipped input} cancels the advantage of the better lighting model: in
 \emph{Lamps}, \emph{Panels} and \emph{Window} the objects become $24$--$39\%$ too
@@ -238,6 +239,6 @@ an RMS error of $0.28$--$0.50$ in the ratio where that effect is visible; the re
 ratio reduces it to $0.06$--$0.11$. The rest comes from the blurred edges of the
 capture and from the object not seeing its own shadow on the table.
 
-\emph{Trained captures} give the same picture. We insert the objects into captures of \emph{Lamps} and \emph{Window} that we trained again from the same photos (Fig.~\ref{fig:insertion}). With HDR photos,
+\emph{Trained captures} give the same picture. We insert the objects into the captures of \emph{Lamps} and \emph{Window} of Sec.~\ref{sec:trained} (Fig.~\ref{fig:insertion}). With HDR photos,
 the field lights them about as accurately as in the fused captures, at most $3\%$ too bright, and an environment map has $8$ and $2.4$ times its error. With ordinary photos, the objects are $22$--$31\%$ too dark with either.
 The received-light ratio leaves errors of $0.11$ and $0.09$, about as in the fused captures, although trained surfaces are uneven by centimetres.

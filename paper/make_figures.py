@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_mixture,trained_mixture,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
+Reads benchmarks/results/{rooms_mixture,trained_mixture,trained_mixture_even,real_rays,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -63,6 +63,8 @@ warned = set()
 WORDS = "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 # The study of the fused captures on another machine, with older methods only.
 OTHER_MACHINE = "rooms_rays" if finished("rooms_mixture") else "rooms_rays_intel"
+# The study in trained captures with other captures, trained the same way, on another machine, from before the mixture was weighed at every point.
+TRAINED_AGAIN = "trained_mixture_even"
 
 
 def stand_in(rows):
@@ -579,7 +581,7 @@ def study_numbers():
     """The numbers of Sec. 6.1 to 6.4, the abstract and the conclusion. a/b: the error of method a relative to b at equal time."""
     old = "ours is still the version before, whose mixture is weighed once for all points. The final one is yet to be measured."
     notes = {"DraftTrained": draft_note("trained_mixture", f"in this table, {old}"), "DraftReal": draft_note("real_other", f"in the columns of ordinary photos, {old}"),
-             "DraftPoster": draft_note("trained_mixture", "older version of ours with rendered and with ordinary photos.")}
+             "DraftPoster": draft_note("real_other", "in the text, the number for ordinary photos is still from the version of ours before.")}
     two, times = lambda v: f"{v:.2f}", lambda v: f"{v:.0f}" if v >= 9.95 else f"{v:.1f}"
     gmean = lambda v: float(np.exp(np.mean(np.log(v))))
     hdr, ldr = [f"{r}/hdr" for r in ROOMS], [f"{r}/ldr" for r in list(ROOMS)[:4]]
@@ -693,6 +695,8 @@ def study_numbers():
     out |= {"TrLightsLow": f"{min(rest):.0f}", "TrLightsHigh": f"{max(rest):.0f}"}
     gains = [1 / compare(trained, s, ours, "bsdf")[0] for s in bright]
     out |= {"TrGainLow": times(min(gains)), "TrGainHigh": times(max(gains)), "TrStandardGainLamps": times(1 / compare(trained, ("room_lamps", "complete-hdr"), "mis_power", "bsdf")[0])}
+    again = trained_rows(TRAINED_AGAIN)[1]
+    out |= {"TrAgain" + name: f"{100 * max(abs(compare(again, s, a, 'bsdf')[0] / compare(trained, s, a, 'bsdf')[0] - 1) for s in scenes):.0f}" for name, a in (("Mixture", EVEN), ("Power", POWER))}
     # For every capture: is it from HDR photos, and is the whole interval of our error below that of BSDF sampling?
     trained_scenes = scenes
     won = [(s in hdr, compare(seed_errors(), (s,), ours, "bsdf")[2] < 1) for s in hdr + ldr] + [(s[1] == "complete-hdr", compare(trained, s, ours, "bsdf")[2] < 1) for s in scenes]
