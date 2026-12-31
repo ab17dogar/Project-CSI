@@ -6,19 +6,22 @@
 
 The rooms of real_rooms.py (--steps photos train --captures complete-hdr, places): HDR photos from all sides, with
 poses. The capture trained from all photos says how far away everything is that they show. All photos at these distances
-are the truth: the light on a white cube of 20 cm that stands on a table, or at one of the four other places of the
-first paper. A casual capture is a few of the photos that show the place, with full range (hdr) or white at 1 (clip).
+are the truth: the light on a white cube of 20 cm that hovers over a table, or over one of the four other places of the
+first paper, 12 cm above it: the surfaces of all photos together are a layer of several centimetres, which shades what is in it. A casual capture is a few of the photos that show the place, with full range (hdr) or white at 1 (clip).
 From them alone, light_report.py estimates the light on the cube and its range, with and without a sheet of paper. No
 such sheet lay in the rooms: its color is computed from the truth.
 
 Results: benchmarks/results/light_real/<room>.csv. known (as captured), estimate, lo and hi are relative to the truth;
 so is trained, the light in the trained capture itself, a check of the truth. lost is the part of the cube's view in
 which no photo shows anything. <room>.json: how much light the truth sends back to the cameras, relative to the photos.
+The light that truly arrives at the tiles of the walls is tested, too: accuracy, tail and sheet are the errors that a capture
+allows (mean, above the knee, of the paper), and true_mean, true_tail and true_sheet those of the true light.
 """
 import argparse
 import csv
 import json
 import time
+from dataclasses import replace
 
 import numpy as np
 
@@ -31,8 +34,8 @@ from light_report import ROUGH, analyse, assemble, white_cube
 from overlap_study import read_gaussians
 from real_rooms import ROOMS, seen_through, spot_of, table_height
 
-FIELDS = "room place photos set kind paper truth trained lost known estimate lo hi accuracy tiles holds".split()
-SIZE, GAP, ALBEDO = 0.2, 0.02, 0.85  # the cube as light_report.py places it, in metres; the paper
+FIELDS = "room place photos set kind paper truth trained lost known estimate lo hi accuracy tiles holds tail sheet true_mean true_tail true_sheet".split()
+SIZE, GAP, ALBEDO = 0.2, 0.12, 0.85  # the cube and its height above the captured surface, in metres; the paper
 UP = np.array([0.0, 1.0, 0.0])
 
 
@@ -114,6 +117,20 @@ class real_room:
         """The truth: the light on points in the coordinates of the poses."""
         return light_on(self.frame.move(points), normals @ self.frame.axes.T, self.work / "all" / "state.xml", self.work / "all", self.box, self.threads)
 
+    def would_pass(self, T, tol, frame):
+        """Does the true light meet the tolerance of a few photos? The errors that it makes on their tiles, if every paint gets the albedo
+        that suits it best, as in light_aware.py. It is measured GAP in front of the walls, clear of the layer that all photos together make."""
+        corners, normals = T.receivers[:, :3].reshape(-1, T.per_tile, 3), T.receivers[:, 3:] @ (self.frame.axes @ frame.axes.T).T
+        on_walls = (T.center[:, None] + corners - corners.mean(1, keepdims=True)).reshape(-1, 3)
+        at = np.concatenate([self.frame.move(frame.back(on_walls)) + GAP * normals, normals], 1).astype(np.float32)
+        a, _ = run_transport(self.work / "all" / "state.xml", self.work / "all", self.box, max(self.box[1] - self.box[0]), replace(T, receivers=at), rays=1024, threads=self.threads)
+        t, L = np.maximum(a.known[:, 1], 1e-6), T.radiance[:, 1]
+        use = (L > 1e-4) & ~T.suspect & ~T.known
+        paint = np.unique(T.segment, return_inverse=True)[1]
+        scale = np.array([np.median((t / L)[use & (paint == w)]) if (use & (paint == w)).any() else 1.0 for w in range(paint.max() + 1)])
+        e, k = np.abs(scale[paint] * L / t - 1)[use], np.nonzero(T.known)[0]
+        return {"tail": tol.tail, "sheet": tol.measured, "true_mean": e.mean(), "true_tail": np.maximum(e - tol.knee, 0).mean(), "true_sheet": abs(ALBEDO * t[k[0]] / L[k[0]] - 1) if len(k) else np.nan}
+
     def showing(self, p, reach=5.0, margin=0.85):
         """The photos that show the point p: in the picture, at most `reach` metres away, and not hidden."""
         out = []
@@ -128,8 +145,8 @@ class real_room:
         return self.places[place] + (0.5 * SIZE + GAP) * self.metre * UP
 
     def paper(self, place):
-        """The color of a white sheet that lies there, from the light 5 cm above it: the captured surface is a few centimetres thick."""
-        return ALBEDO * self.light(self.places[place] + self.metre * np.array([(i, 0.05, j) for i in (-0.05, 0.05) for j in (-0.07, 0.07)]), UP)[0]
+        """The color of a white sheet that lies there, from the light above the captured surface, where it no longer changes with the height."""
+        return ALBEDO * self.light(self.places[place] + self.metre * np.array([(i, GAP, j) for i in (-0.05, 0.05) for j in (-0.07, 0.07)]), UP)[0]
 
 
 def study(name, args):
@@ -150,8 +167,9 @@ def study(name, args):
                 if not with_paper:
                     views = room.look(chosen, 2, kind == "clip")
                 try:
-                    r = analyse(room.ply, [room.cameras[k] for k in chosen], p, room.work / "report", "linear", p if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
-                                args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH)
+                    above = p + (GAP - 0.02) * room.metre * UP  # light_report.py leaves 2 cm below the cube
+                    r = analyse(room.ply, [room.cameras[k] for k in chosen], above, room.work / "report", "linear", p if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
+                                args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH, check=room.would_pass)
                 except no_surfaces as e:
                     print(f"{name} {place} {n} {s} {kind}: {e}", flush=True)
                     continue
@@ -162,11 +180,11 @@ def study(name, args):
                     check = light_on(*faces, room.trained, room.work, room.hull, args.threads)[0]
                 q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": with_paper, "truth": light[1], "trained": check[1] / light[1], "lost": lost,
                      **{k: r[v][1] / light[1] for k, v in (("known", "as_captured"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
-                     "accuracy": r["accuracy"], "tiles": r["tiles"]}
+                     **{k: r[k] for k in ("accuracy", "tiles", "tail", "sheet", "true_mean", "true_tail", "true_sheet")}}
                 q["holds"] = int(q["lo"] <= 1 <= q["hi"])
                 rows.append(q)
                 print(f"{name} {place} {n} photos, set {s}, {kind:4s}{' paper' if with_paper else '      '} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} [{q['lo']:.2f}, {q['hi']:.2f}]"
-                      f"{'' if q['holds'] else ' MISSES'}  (trained {q['trained']:.2f}, {r['tiles']} tiles, {time.time() - start:.0f} s)", flush=True)
+                      f"{'' if q['holds'] else ' MISSES'}  (trained {q['trained']:.2f}, {r['tiles']} tiles, the true light is off by {q['true_mean']:.3f} on them, {time.time() - start:.0f} s)", flush=True)
             write(out / f"{name}.csv", FIELDS, rows)
 
 

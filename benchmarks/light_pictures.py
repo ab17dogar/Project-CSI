@@ -37,6 +37,7 @@ MIRROR = '<PBR name="mirror"><Color r="1" g="1" b="1"/><Metallic value="1"/><Rou
 MEMORY = 6e8                        # bytes for the responses of the pixels that are computed at a time
 LIGHTS = ("known", "estimate", "darkest", "brightest", "truth")
 TABLE = 0.75                        # its height
+DIM = {"room_uplight": 8}           # rooms that are lit indirectly only: more samples for what is path traced in the room itself
 
 
 @dataclass
@@ -147,10 +148,10 @@ def synthetic(name, clip, args):
             text = text.replace(f"</{tag}>", part(tag)[len(tag) + 2:])
         (s.dir / "truth.xml").write_text(text)
         rows.astype("<i4").tofile(s.dir / "truth_rows.i32")
-        subprocess.run([str(x) for x in (BINARY, "--reference", OUT / name / "room.xml", "--scene", s.dir / "truth.xml", "--rows", s.dir / "truth_rows.i32", "--spp", spp,
+        subprocess.run([str(x) for x in (BINARY, "--reference", OUT / name / "room.xml", "--scene", s.dir / "truth.xml", "--rows", s.dir / "truth_rows.i32", "--spp", spp * DIM.get(name, 1),
                                          "--threads", args.threads, "--out", s.dir / "truth")], check=True)
         return np.fromfile(s.dir / "truth_reference.f32", "<f4").reshape(-1, 3).astype(float), None
-    background, depth = render(re.sub(r'<Width value="\d+"/>', f'<Width value="{args.width}"/>', room), s.dir / "room", args.spp, args.threads)
+    background, depth = render(re.sub(r'<Width value="\d+"/>', f'<Width value="{args.width}"/>', room), s.dir / "room", args.spp * DIM.get(name, 1), args.threads)
     _, e, r, u, f, tx, ty = camera(CAMERA[:2], CAMERA[2])
     H, W = depth.shape
     height = e[1] + depth * (f[1] + (2 * (np.arange(W) + 0.5) / W - 1) * tx * r[1] + (1 - 2 * (np.arange(H)[:, None] + 0.5) / H) * ty * u[1])

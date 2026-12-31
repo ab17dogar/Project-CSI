@@ -35,6 +35,7 @@ from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_poi
 from light_bounds import LUM, in_color, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, with_paper
 
 CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
+PROBES = 3.0    # the light on a wall is measured so many standard deviations of its roughness in front of it, or its bumps shade the probes
 
 
 def point_at(work, ply, transfer, cameras, path, name, x, y):
@@ -65,7 +66,9 @@ def add_normals(v, windows=SMOOTH):
     average out. Pixels without a flat one (edges, clutter, round lamps) are
     no use as probes, but they send light like all others. Their normal is
     a guess: the plane through what is next to them, or toward the camera.
-    The windows are for photos of WIDTH x HEIGHT, and grow with them."""
+    The windows are for photos of WIDTH x HEIGHT, and grow with them.
+    Also how uneven the flat ones are: the sum of the squared distances of
+    their points from these planes, and their number."""
     from scipy.ndimage import uniform_filter
     p = np.where(v["valid"][..., None], v["p"] - v["eye"], 0)
     n, moved, flat = -np.asarray(v["ray"], float), v["p"].astype(float), np.zeros(p.shape[:2], bool)
@@ -83,6 +86,7 @@ def add_normals(v, windows=SMOOTH):
         n[new] = V[new][..., 0]
         moved[new] -= ((p - mean)[new] * n[new]).sum(-1, keepdims=True) * n[new]
         flat |= new
+    v["uneven"] = np.array([((moved - v["p"])[flat] ** 2).sum(), flat.sum()])
     v["p"], v["flat"], v["n"] = moved, flat, n * np.where((n * v["ray"]).sum(-1, keepdims=True) > 0, -1, 1)
 
 
@@ -172,13 +176,15 @@ class frame:
 
     def carry(self, v):
         """A view with normals, moved."""
-        v.update(p=self.move(v["p"]), eye=self.move(v["eye"]), n=v["n"] @ self.axes.T)
+        v.update(p=self.move(v["p"]), eye=self.move(v["eye"]), n=v["n"] @ self.axes.T, uneven=v["uneven"] * (self.unit ** 2, 1))
 
 
 def fused(views, cameras, work, clipping, threads=4):
-    """The views as one set of Gaussians, also in work/state.xml."""
+    """The views as one set of Gaussians, also in work/state.xml, and how rough their flat surfaces are, in metres."""
     views = settle(views) if clipping else views
     g = same_light(rebuild(views, clipping), views, cameras, work, threads, VOXEL)
+    squares, points = sum(v["uneven"] for v in views)
+    g["rough"] = float(np.sqrt(squares / max(points, 1)))
     write_ply(work / "state.ply", g, VOXEL)
     (work / "state.xml").write_text(scene_xml("", '<GaussianField file="state.ply"/>'))
     return g
@@ -295,6 +301,7 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
                 raise SystemExit("no surface facing up at --paper; give its color with --paper-srgb")
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, albedo=albedo)
+    T.receivers[:, :3] += max(0, PROBES * g["rough"] - 0.012) * T.receivers[:, 3:]  # they are 1.2 cm in front of the surface already
     cl, clipped = lamps(g, 3.5 * VOXEL)
     options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
     a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
@@ -305,11 +312,12 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=512, standing=False, views=None, clipping=None, windows=SMOOTH):
+            photos=60, rays=512, standing=False, views=None, clipping=None, windows=SMOOTH, check=None):
     """The whole pipeline. Returns the report as a dictionary. standing: `at`
     is on the surface that carries the object, not its center. views: what
     photograph gives, for all cameras, but with pixels of your own; clipping:
-    whether these are white at 1."""
+    whether these are white at 1. check: gets the tiles, the tolerance and the
+    room's frame, and returns what it has to add to the report."""
     work.mkdir(parents=True, exist_ok=True)
     chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
     views = [dict(v) for v in views or photograph(work, ply, transfer, chosen, threads)]
@@ -319,7 +327,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     T, a, b, hull, limit = (st[k] for k in ("tiles", "a", "b", "hull", "limit"))
     K, G = b.known.mean(0), b.response.mean(0)
     tol = tile_accuracy(T, a, hull, g, limit)
-    accuracy = tol.mean
+    accuracy, more = tol.mean, {} if check is None else check(T, tol, room)
     known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
     X, models = in_color(T, a, hull, g, limit, tol)
     for c, m in enumerate(models):
@@ -343,11 +351,11 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
                                  f"({', '.join(f'{v:.2f}' for v in room.back(q))}): {aim(q, turned, *solid)}"})
     after = model.extremes(G, order) if order else (0.0, 0.0)
     draw_map(work / "map.png", g, turned, here, places, height)
-    return {"gaussians_fused": len(g["p"]), "photos_used": len(chosen), "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": room.unit,
+    return {"gaussians_fused": len(g["p"]), "photos_used": len(chosen), "roughness_m": g["rough"], "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": room.unit,
             "scale_guessed": unit is None, "axes": room.axes.round(6).tolist(), "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(st["clusters"].max(initial=-1) + 1),
             "paper": paper is not None, "as_captured": known.tolist(), "estimate": best.tolist(), "darkest": low.tolist(),
             "brightest": high.tolist(), "places": [{k: v for k, v in q.items() if k != "p"} for q in places],
-            "range_after": [(K[1] + after[0]) * (1 - accuracy), (K[1] + after[1]) * (1 + accuracy)]}
+            "range_after": [(K[1] + after[0]) * (1 - accuracy), (K[1] + after[1]) * (1 + accuracy)], **more}
 
 
 def main():
