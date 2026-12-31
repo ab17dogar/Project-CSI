@@ -75,14 +75,16 @@ There are more unknowns than tiles, so the light that fits best fits noise. Two 
 The \emph{estimate} is the simplest light that fits well: we minimize the total variation of $x$, over
 neighboring patches and between patches and the captured surface next to them, and charge unseen
 lamps for their contrast with the dark. Unseen walls then continue the seen ones, and lamps are few. How well it has to fit, the
-test above has already found out: as closely as the light that predicted the other half of the tiles best. The whole $\varepsilon$ is there to admit the true light, and the simplest light within
-a loose tolerance is a dark one.
+test above tells as well. For eleven limits on the mean error, from $60\%$ down to $1\%$, it finds the simplest light for one half of the tiles and lets it predict the other. The best prediction is often
+only a hair ahead of that of a much simpler light. We therefore follow the one-standard-error rule of cross-validation~\cite{Breiman1984} and take the simplest light whose prediction is at most one
+standard error worse than the best, where tiles of one paint count as one observation: a lamp that the walls do not clearly ask for is left out. Such a light may fit less closely than Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail} demand. The object's brightness is therefore moved into its range if it lies outside.
 The \emph{range} uses no such prior. It runs from the darkest to the brightest the object can look,
 \begin{equation}
   \min / \max \;\; O + G x \quad \text{over all consistent } (s, x),
 \end{equation}
 widened by the factor $1 \mp \varepsilon$, since the known part has errors as well. If the true light meets
-Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail}, the range must hold the object's true appearance, whatever hides outside the photos.
+Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail}, the range must hold the object's true appearance, whatever hides outside the photos. We only cap every unknown at a radiance of $200$, more than any lamp in our synthetic rooms has,
+which matters where no captured surface faces it.
 
 \subsection{A sheet of paper}\label{sec:paper}
 Eq.~\eqref{eq:tile} leaves one direction almost free. Walls painted a tenth as bright
@@ -100,7 +102,7 @@ matter for \emph{this} object. A candidate photo $v$ would settle the share $a_{
 that lies in its frustum and is not occluded by captured geometry, so a first score is
 $\sum_j a_{vj}\, G_j\, |x^+_j - x^-_j|$. Once one hiding place is excluded the worst case
 moves to another. For the ten best candidates we therefore compute the range again, for the average of the objects, with the
-unknowns that the photo would settle fixed to their estimate, and take the photo that leaves the narrowest one.
+unknowns that the photo would settle fixed to what they are in the light that predicts best, and take the photo that leaves the narrowest one.
 
 Exposures need no separate treatment. Repeating a photo with a short exposure settles
 the clipped surfaces it shows, and competes with new photos in the same units. The

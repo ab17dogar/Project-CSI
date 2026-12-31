@@ -34,7 +34,7 @@ Two details make it work:
   the tolerance grows and the range widens, instead of being wrong.
 - **A sheet of white paper.** Dark paint under much light looks like bright paint under little.
   One surface of known albedo settles that. With four photos of the subject, one more that shows a sheet of A4
-  narrows the range (brightest over darkest) from 5.9 to 2.4; twenty more photos of the subject narrow it to 2.9.
+  narrows the range (brightest over darkest) from 5.7 to 2.4; twenty more photos of the subject narrow it to 3.0.
 
 ## What we found
 
@@ -48,28 +48,28 @@ the range of what the walls still allow (brightest over darkest):
 
 | Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
 |---|---:|---:|---:|---:|
-| 4 photos of the table, HDR | 29% | **8%** | 5.9 | **2.4** |
-| 4 photos, ordinary | 50% | **3%** | 8.0 | **3.0** |
-| 8 photos, ordinary | 45% | **6%** | 4.5 | **1.9** |
-| 24 photos, ordinary | 43% | **5%** | 3.5 | **1.9** |
+| 4 photos of the table, HDR | 32% | **6%** | 5.7 | **2.4** |
+| 4 photos, ordinary | 49% | **5%** | 7.8 | **2.9** |
+| 8 photos, ordinary | 44% | **4%** | 4.0 | **1.8** |
+| 24 photos, ordinary | 43% | **4%** | 3.6 | **1.9** |
 
-- **The range is honest.** Over all experiments it holds the truth in 3,228 of 3,348 cases. In each exception
-  the light the capture *already shows* was too bright; missing light never escaped the range.
+- **The range is honest.** Over all experiments it holds the truth in 3,346 of 3,348 cases. In the two exceptions the light the capture *already shows* is too bright; missing light never escaped the range.
+  For this the captured lamps have to be right: before they were scaled to send the light of the photos, 120 ranges began above the truth.
 - **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
   24 without it. It also helps objects elsewhere in the room, 0.9 to 2.5 m from where it lay: with four HDR photos the range narrows
-  from 8.5 to 4.7.
+  from 8.1 to 4.7.
 - **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
-  11% error of its own instead of 5%, and the range grows from 2.1 to 6.3. All 168 such cases hold.
-- **Not every estimate helps.** Where nothing clips and a lamp is already in the photos, little is missing, and the estimate can add light that is
-  not there: in the lamp room with four HDR photos the error grows from 12% to 19%.
+  10% error of its own instead of 5%, and the range grows from 2.1 to 5.8. It holds the truth in 167 of 168 such cases.
+- **The estimate rarely does harm.** It is worse than the capture as it is in 6 of 252 cases, most of them objects in the lamp room with HDR photos: one lamp is already in the photos, little is missing, and the
+  estimate adds light that is not there.
 - **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
 
 | Shots added | 0 | 1 | 2 | 4 | 6 |
 |---|---:|---:|---:|---:|---:|
-| HDR: most new surface (an oracle) | 2.54 | 2.49 | 1.86 | 1.64 | 1.37 |
-| **HDR: ours** | 2.54 | 1.79 | 1.70 | 1.35 | 1.22 |
-| Ordinary: the oracle, every photo bracketed | 3.43 | 3.77 | 3.48 | 2.32 | 2.01 |
-| **Ordinary: ours** | 3.43 | 2.64 | 2.23 | 1.80 | 1.57 |
+| HDR: most new surface (an oracle) | 2.54 | 2.47 | 1.91 | 1.66 | 1.51 |
+| **HDR: ours** | 2.54 | 1.90 | 1.74 | 1.45 | 1.25 |
+| Ordinary: the oracle, every photo bracketed | 3.56 | 3.49 | 3.33 | 2.26 | 1.99 |
+| **Ordinary: ours** | 3.56 | 2.60 | 2.19 | 1.83 | 1.53 |
 
 **Trained captures.** Five of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos. The settings were chosen on the rooms with lamps and
 with a window ([results](../benchmarks/results/light_trained)), then fixed for the rooms with ceiling panels, a partition and a glowing ceiling

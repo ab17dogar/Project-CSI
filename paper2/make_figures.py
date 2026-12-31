@@ -321,6 +321,9 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
     # The text says that every exception is a capture whose own light is too bright.
     assert all(r["known"] > 1 and r["lo"] > 1 for r in miss), "a range missed light: rewrite the text"
     out["MissKnownLow"], out["MissKnownHigh"] = (pct(f([r["known"] - 1 for r in miss])) for f in (min, max))
+    out["MissWord"], out["MissLoHigh"] = word(len(miss)), f"{100 * max(r['lo'] - 1 for r in miss):.1f}"
+    sheet = pick(subject, paper=1)
+    out["EstWorse"], out["EstCases"] = str(sum(abs(r["estimate"] - 1) > abs(r["known"] - 1) for r in sheet)), str(len(sheet))
     out["ElseNear"], out["ElseFar"] = (f"{f(col(elsewhere, 'distance')):.1f}" for f in (min, max))
     for name, rows in (("Hdr", hdr), ("Clip", clipped)):
         for s in sorted({r["strategy"] for r in rows}):
@@ -354,7 +357,7 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
         ok = (col(tolerance, "true_mean") <= col(tolerance, "mean")) & (col(tolerance, "true_tail") <= col(tolerance, "tail")) & \
              (col(tolerance, "true_paper") <= col(tolerance, "paper"))
         out.update(TolPass=str(int(ok.sum())), TolAll=str(len(ok)), TolMean=f"{100 * col(tolerance, 'mean').mean():.1f}",
-                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}")
+                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}", TolExcess=f"{np.ceil(100 * (col(tolerance, 'true_mean') / col(tolerance, 'mean')).max() - 100):.0f}")
     out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
     return out
@@ -612,7 +615,7 @@ def main():
     numbers(*data.values())
     plan = data["plan_clipped"]
     later = [100 * by_room(pick(plan, strategy=k, added=n), lambda g: off(g, "estimate")) for k in {r["strategy"] for r in plan} for n in range(1, 7)]
-    settings = pick(load("light_estimates"), paper=1)
+    settings = load("light_estimates")
     with open(HERE / "numbers.tex", "a") as f:
         for kind, tag in (("hdr", "Hdr"), ("clipped", "Clip")):  # 2 to 24 photos of the table, not one lucky number of them
             few = [r for r in pick(data["subject"], input=kind, paper=1) if r["photos"] <= 24]
@@ -621,7 +624,7 @@ def main():
         f.write(f"\\newcommand{{\\PlanErrClipMin}}{{{min(later):.0f}}}\n\\newcommand{{\\PlanErrClipMax}}{{{max(later):.0f}}}\n")
         lamps = [r for r in pick(data["subject"], input="hdr", photos=4) if r["room"] == "room_lamps"]
         f.write(f"\\newcommand{{\\LampsKnown}}{{{100 * off(pick(lamps, paper=0), 'known'):.0f}}}\n\\newcommand{{\\LampsEst}}{{{100 * off(pick(lamps, paper=1), 'estimate'):.0f}}}\n")
-        for key in ("tolerance", "fitted", "halfway"):
+        for key in ("tolerance", "best", "one", "two", "three"):
             for kind, tag in ((None, "All"), ("hdr", "Hdr"), ("clipped", "Clip")):
                 q = settings if kind is None else pick(settings, input=kind)
                 bias = by_room(q, lambda g: col(g, "estimate_" + key).mean() - 1)

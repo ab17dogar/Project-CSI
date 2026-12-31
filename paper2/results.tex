@@ -3,7 +3,7 @@
 \paragraph*{Setup.} Six furnished rooms of $6 \times 2.8 \times 5$\,m are lit in different ways: two small lamps, six ceiling panels, a window, a
 lamp that lights only a patch of the ceiling, a lamp behind a partition wall, and a uniformly glowing ceiling. For each room we path trace
 $84$ photos ($160 \times 120$ pixels, $75^\circ$): $24$ circle the table, $60$ look in all directions from random places. A set of photos is
-fused into Gaussians on a $4$\,cm grid without any optimization. This stands in for a trained capture~\cite{Kerbl2023} with exact poses and depth.
+fused into Gaussians on a $4$\,cm grid without any optimization. This stands in for a trained capture~\cite{Kerbl2023} with exact poses and depth. The cells of the grid make small lamps larger, so we scale each lamp until the capture sends as much of its light into the photos as they recorded.
 \emph{Ordinary} photos are exposed for the walls and clip; the others have full dynamic range. A plastic ball, a clay box and a metal ball stand on
 the table. The truth is what a perfect capture would give: the objects path traced in the original room, whose light does not react to
 them, as a capture does not either. We report the brightness of each object relative to the truth (mean over its visible pixels, green channel), its error,
@@ -37,9 +37,9 @@ Bars: everything the walls allow. Dots: our estimate. Black: the capture as it i
 
 Fig.~\ref{fig:pictures} shows what four photos miss, and what the walls say about it. Fig.~\ref{fig:subject} and Table~\ref{tab:subject} show the main result. Four photos of the table light the objects with an error of
 \KnownErrHdrFour\%, and \KnownErrClipFour\% if the photos clip. The estimate from the \emph{same} photos and one of a sheet of paper is off by \EstHdrFourPaper\% and
-\EstClipFourPaper\%; averaged over $2$ to $24$ photos, by \EstFewHdr\% and \EstFewClip\%. For comparison, the reflection in a real mirror ball~\cite{Debevec1998} at the place of the objects, photographed with full dynamic range, lights them with an error of \BallError\%
-(\BallWorst\% at worst): it shows all of the light, but only as it arrives at one point. Our estimate is not always an improvement. In the lamp room with full dynamic range, one lamp is already in the photos, little is missing, and
-the estimate adds light that is not there (\LampsKnown\% becomes \LampsEst\%). More photos of the subject do not solve the problem: with all $24$, the capture still misses \KnownHdrTwentyFour\% and \KnownClipTwentyFour\% of the
+\EstClipFourPaper\%; averaged over $2$ to $24$ photos, by \EstFewHdr\% and \EstFewClip\%. The walls do about as well as a real mirror ball~\cite{Debevec1998} at the place of the objects, photographed with full dynamic range, which lights them with an error of \BallError\%
+(\BallWorst\% at worst): it shows all of the light, but only as it arrives at one point. In \EstWorse{} of \EstCases{} cases our estimate is worse than the capture as it is. Most of these are objects in the lamp room with full dynamic range: one lamp is already in
+the photos, little is missing, and the estimate adds light that is not there. More photos of the subject do not solve the problem: with all $24$, the capture still misses \KnownHdrTwentyFour\% and \KnownClipTwentyFour\% of the
 light, because it is not where the camera points. The estimate is not limited to the mean brightness. For blocks of $13 \times 13$ pixels, which include reflections and
 shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%, and from \KnownBlocksClipFour\% to \EstBlocksClipFourPaper\%.
 
@@ -47,9 +47,9 @@ shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%,
 times as bright as the darkest. The sheet of paper brings this down to \RatioHdrFourPaper{}, and from \RatioClipFour{} to \RatioClipFourPaper{} for ordinary photos.
 One photo of the sheet thus does more than twenty more photos of the table, which without paper reach \RatioHdrTwentyFour{} and \RatioClipTwentyFour{}. The estimate itself changes only a little; what the paper buys is certainty.
 
-\paragraph*{Does the range hold?} In \HoldsSubject{} of \OfSubject{} cases here, and in \HoldsAll{} of \OfAll{} in all experiments with fused captures together. In every single exception the
-light that the capture \emph{already shows} is too much: our unoptimized captures enlarge their light sources a little, and the objects start out \MissKnownLow--\MissKnownHigh\% too bright. The range covers light that is missing, not light that is
-wrong. Missing light never escaped it.
+\paragraph*{Does the range hold?} In all \OfSubject{} cases here, and in \HoldsAll{} of \OfAll{} in all experiments with fused captures together. In the \MissWord{} exceptions the light that the capture \emph{already shows} is
+\MissKnownLow--\MissKnownHigh\% too much, and the range begins up to \MissLoHigh\% above the truth. The captured lamps have to be right for this: before we scaled them, objects started out up to $11\%$ too bright, and $120$ of the \OfAll{} ranges began above
+the truth. The range covers light that is missing, not light that is wrong. Missing light never escaped it.
 
 \subsection{Which photo next?}
 
@@ -66,7 +66,7 @@ We compare with more photos of the table; random photos; the photo that shows th
 sees most of the unknown light weighted by the objects' response alone, without asking the walls. For ordinary photos the oracle comes in two versions, with and without a short exposure of every new photo,
 which costs a second shot.
 
-With full dynamic range our planner narrows the range faster than the oracle at every step. After four shots it reaches \PlanHdrLookAheadFour{}, about as much as the oracle after six (\PlanHdrSurfaceSix{}), and
+With full dynamic range our planner narrows the range faster than the oracle at every step. After four shots the range is \PlanHdrLookAheadFour{}, narrower than with the oracle after six (\PlanHdrSurfaceSix{}), and
 the error of the estimate falls from \PlanErrHdrLookAheadZero\% to \PlanErrHdrLookAheadSix\% after six.
 Six more photos of the table reach only \PlanHdrSubjectSix{}, and random ones \PlanHdrRandomSix{}. The response alone is a good substitute (\PlanHdrResponseFour{} after four).
 With ordinary photos the planner decides by itself when a short exposure is worth more than a new photo, and the gap widens: after six shots the range is \PlanClipLookAheadSix{},
@@ -82,7 +82,8 @@ With eight more photos from all over the room the ranges are \ElseHdrTwelvePaper
 
 \subsection{Is the tolerance honest?}\label{sec:tolerance}
 The range is only as good as the tolerance that a capture sets itself. We path trace the light that truly arrives at the wall tiles and ask whether it would pass.
-In \TolPass{} of \TolAll{} partial captures it meets all conditions of Sec.~\ref{sec:consistent}. The captures allow a mean error of \TolMean\% and the true light has \TolTrue\%.
+In \TolPass{} of \TolAll{} partial captures it meets all conditions of Sec.~\ref{sec:consistent}. The captures allow a mean error of \TolMean\% and the true light has \TolTrue\%. The other captures show the room with the uplighter, whose photos are noisy because all of its light is indirect.
+There the true light exceeds the mean error that is allowed by at most \TolExcess\%, and the range holds all the same.
 
 \subsection{When an assumption fails}\label{sec:stress}
 
@@ -151,7 +152,7 @@ $16 \times 11$\,m~\cite{EAGPT2026}, with $278$, $190$ and $99$ photos. A white c
 either with full dynamic range or clipped at white, as ordinary photos are. How far away the surfaces are comes from a capture that was trained on all photos of the room. Two rules are owed to these photographs: clipped surfaces that face up are no lamps (Sec.~\ref{sec:unknown}), and walls that are $3$ to $4$\,cm rough still count as flat. We chose the
 second one by how many tiles it gives and how well they agree, not by the error. All other settings are the ones above.
 
-Nobody measured the light in these rooms. What \emph{all} photos of a room show together stands in for the truth. We fuse them, scale the lamps (by \RealLampsLow--\RealLampsHigh) so that they send the light of the photos back to their cameras,
+Nobody measured the light in these rooms. What \emph{all} photos of a room show together stands in for the truth. We fuse them, scale the lamps as before (by \RealLampsLow--\RealLampsHigh),
 and path trace the light that arrives at the cube. The light in the trained capture of the same photos differs from this by \RealTrained\% on average. No sheet of paper lay in the rooms, so we compute its color from the truth, too.
 
 \emph{The range} holds the truth in \RealHolds{} of \RealAll{} cases, and with a sheet of paper in \RealPaperHolds{} of \RealPaperAll{} (Table~\ref{tab:real}, Fig.~\ref{fig:real}). In the \RealMissedWord{} exceptions, full-range photos of the lecture room without a sheet, it starts \RealMissLow--\RealMissHigh\% above the truth. But the ranges are wide. These captures
@@ -170,11 +171,11 @@ truth than the capture as it is.
 \label{tab:ablation}
 \end{table}
 
-Table~\ref{tab:ablation} compares simpler ways to complete the light from four photos. Giving unseen surfaces the mean radiance of the seen ones helps a little when nothing clips, and leaves most of
-the error when lamps do. The light that explains the walls best is worse than the simplest light that explains them well enough. If every tile may have its own paint, only one fact remains, that no wall reflects more than it
-receives. The estimate then is better where nothing clips and much worse where lamps do, and the range is five times as wide: shared paint is what lets the walls \emph{exclude} light.
-How closely the estimate has to fit matters little. At the full tolerance $\varepsilon$, at the error that predicted best (ours), and halfway between, it is off by \SetToleranceAll\%, \SetFittedAll\% and \SetHalfwayAll\% over all captures of
-Fig.~\ref{fig:subject}. The first is too dark for ordinary photos (by \SetBiasToleranceClip\%), the second too bright for photos with full dynamic range (by \SetBiasFittedHdr\%).
+Table~\ref{tab:ablation} compares simpler ways to complete the light from four photos. Giving unseen surfaces the mean radiance of the seen ones halves the error when nothing clips, and leaves most of
+it when lamps do. The light that explains the walls best is worse than the simplest light that explains them well enough. If every tile may have its own paint, only one fact remains, that no wall reflects more than it
+receives. The estimate then is hardly worse where nothing clips and twice as far off where lamps do, and the range is five times as wide: shared paint is what lets the walls \emph{exclude} light.
+How closely the estimate has to fit matters little. Over all captures of Fig.~\ref{fig:subject}, the simplest light within the full tolerance $\varepsilon$ is off by \SetToleranceAll\%, the light that predicts best by \SetBestAll\%, and
+the simplest within one (ours) and two standard errors of it by \SetOneAll\% and \SetTwoAll\%. Three standard errors are too many (\SetThreeAll\%).
 Smaller tiles narrow the range because there are more of them. Smaller patches widen it considerably, since light can then hide in smaller places. The range is relative to the
 size of hidden sources one is willing to consider; we use $0.6$\,m throughout.
 

@@ -21,7 +21,8 @@ photos = m.load("light_real"); sheet, missed = m.pick(photos, paper=1), [r for r
 change = lambda room, kind: f"{off(m.pick(sheet, room=room, kind=kind, photos=4), 'known')} to {off(m.pick(sheet, room=room, kind=kind, photos=4), 'estimate')}"
 harm = m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "estimate") > m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "known") + 0.05
 real_photos = "\n".join(f"| {n}, {label} | {cells(m.pick(sheet, photos=n, kind=kind))} |" for kind, label in (("clip", "ordinary"), ("hdr", "HDR")) for n in (4, 12))
-lamps = lambda k, p: off(m.pick(S(4, "hdr", p), room="room_lamps"), k)
+sheets, misses = m.pick(s, paper=1), [r for r in al if not r["holds"]]
+worse = [r for r in sheets if abs(r["estimate"] - 1) > abs(r["known"] - 1)]
 text=f'''## What we found
 
 ![A real conference room, and three objects on its table: as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
@@ -36,15 +37,15 @@ the range of what the walls still allow (brightest over darkest):
 |---|---:|---:|---:|---:|
 {rows}
 
-- **The range is honest.** Over all experiments it holds the truth in {hold} cases. In each exception
-  the light the capture *already shows* was too bright; missing light never escaped the range.
+- **The range is honest.** Over all experiments it holds the truth in {hold} cases. In the {m.word(len(misses))} exceptions the light the capture *already shows* is too bright; missing light never escaped the range.
+  For this the captured lamps have to be right: before they were scaled to send the light of the photos, 120 ranges began above the truth.
 - **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
   24 without it. It also helps objects elsewhere in the room, {min(m.col(e,'distance')):.1f} to {max(m.col(e,'distance')):.1f} m from where it lay: with four HDR photos the range narrows
   from {EL(0)} to {EL(1)}.
 - **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
-  {100*np.mean(m.col(P('patterned',4),'accuracy')):.0f}% error of its own instead of {100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}%, and the range grows from {rng(P('as assumed',4))} to {rng(P('patterned',4))}. All {len(st)} such cases hold.
-- **Not every estimate helps.** Where nothing clips and a lamp is already in the photos, little is missing, and the estimate can add light that is
-  not there: in the lamp room with four HDR photos the error grows from {lamps('known', 0)} to {lamps('estimate', 1)}.
+  {100*np.mean(m.col(P('patterned',4),'accuracy')):.0f}% error of its own instead of {100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}%, and the range grows from {rng(P('as assumed',4))} to {rng(P('patterned',4))}. It holds the truth in {m.coverage(st)[0]} of {len(st)} such cases.
+- **The estimate rarely does harm.** It is worse than the capture as it is in {len(worse)} of {len(sheets)} cases, most of them objects in the lamp room with HDR photos: one lamp is already in the photos, little is missing, and the
+  estimate adds light that is not there.
 - **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
 
 | Shots added | 0 | 1 | 2 | 4 | 6 |

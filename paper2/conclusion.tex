@@ -8,8 +8,7 @@ and the range does not tell which of the two is closer to the truth.
 
 \textbf{What the range covers.} It bounds light that the capture is \emph{missing}, under the assumption that hidden light spreads evenly over patches of $0.6$\,m and leaves them
 diffusely. Finer patches allow worse hiding places and raise the upper limit (Table~\ref{tab:ablation}): against small hidden lamps the range is too optimistic. A focused spotlight aimed at the object alone would escape altogether. Errors in what the
-capture does show enter only through the tolerance, which is an average over the walls. In our captures the light sources come out slightly too large, objects up to \MissKnownHigh\% too bright, and then a narrow range can miss the truth.
-Letting captured lamps vary by a few percent would repair this at the price of a wider range.
+capture does show enter only through the tolerance, which is an average over the walls. The captured lamps themselves have to send the right light, which the photos can check, as we do by scaling them.
 
 \textbf{Rooms.} The method needs visible surfaces that are mostly matte. Outdoors, or among glass and metal, few walls will testify.
 
