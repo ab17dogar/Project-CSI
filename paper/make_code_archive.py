@@ -23,6 +23,7 @@ OUT, TOP = ROOT / "paper" / "everything-emits-code.zip", "everything-emits-code"
 SCRIPTS = """bias_check capture_rooms capture_views common field_study insertion_study light_directions material_study near_study noise_images overlap_study
              plot_convergence point_check real_rooms train_gaussians trained_rooms""".split()
 PATTERNS = ["CMakeLists.txt", "environment-gpu.yml", "src/*", "tests/*", "tools/*.cpp", "paper/make_figures.py", "paper/check_claims.py", "benchmarks/splat_cpu.cpp",
+            "benchmarks/scenes/cornell_box.xml", "benchmarks/scenes/veach_mis.xml",  # for the tests
             *(f"benchmarks/{s}.py" for s in SCRIPTS)]
 WITHOUT = r"src/gui/|src/3rdParty/(glfw|imgui)|glm-master/(doc|test|util)/|test_light_bounds\.py"
 CHANGES = [(r'("renderer_commit": )"[0-9a-f]+"', r'\1"withheld"'), (r"\bcsi-gpu\b", "capture-gpu"), (re.escape(f"{ROOT}/"), "")]
@@ -81,7 +82,7 @@ def main():
         raise SystemExit(f"{len(found)} places tell who wrote this; nothing was written")
     with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for f, data in sorted(contents.items()):
-            info = zipfile.ZipInfo(f"{TOP}/{f}", date_time=(2027, 1, 1, 0, 0, 0))
+            info = zipfile.ZipInfo(f"{TOP}/{f}", date_time=(2026, 12, 1, 0, 0, 0))
             info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, (0o755 if data[:2] == b"#!" else 0o644) << 16
             z.writestr(info, data)
     print(f"{args.out.name}: {len(contents)} files, {args.out.stat().st_size / 1e6:.1f} MB")

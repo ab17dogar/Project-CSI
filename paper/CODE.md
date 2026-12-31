@@ -6,9 +6,10 @@ review. The public version has the license (MIT) and the names.
 ## Build
 
 Linux or macOS, CMake 3.19 or later, a compiler for C++20 and libpng. Python 3.10 or later with numpy, scipy, matplotlib and pillow.
+CMake will warn that glfw and imgui are missing: they belong to an interactive viewer that is not part of this copy.
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DUSE_BUNDLED_GLM=ON && cmake --build build -j
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DUSE_BUNDLED_GLM=ON && cmake --build build -j 8
 ctest --test-dir build -j4        # correctness tests, some minutes
 ```
 
