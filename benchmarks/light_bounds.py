@@ -228,6 +228,25 @@ class transport:
     grid: tuple
 
 
+def hull_receivers(hull, grid):
+    """White receivers on the patches of the hull, facing in, in the order of the unknowns: the light that reaches unseen surfaces."""
+    lo, hi = (np.asarray(v, float) for v in hull)
+    n, r = np.array(grid), []
+    size = (hi - lo) / n
+    for f in range(6):
+        ax = f // 2
+        b, d = (ax + 1) % 3, (ax + 2) % 3
+        v, u, i, j = (q.ravel() for q in np.meshgrid(np.arange(n[d]), np.arange(n[b]), (0.25, 0.75), (0.25, 0.75), indexing="ij"))
+        q = np.zeros((len(v), 6))
+        q[:, 3 + ax] = -1 if f % 2 else 1
+        q[:, ax] = (hi if f % 2 else lo)[ax] + 0.01 * q[:, 3 + ax]
+        q[:, b], q[:, d] = lo[b] + (u + i) * size[b], lo[d] + (v + j) * size[d]
+        r.append(q)
+    r = np.concatenate(r).astype(np.float32)
+    m = len(r) // 4
+    return tiles(r, 4, np.ones((m, 3)), np.arange(m), np.zeros(m, bool), np.zeros((m, 3)), np.zeros((m, 3)))
+
+
 def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows=None, cluster=None, share=None,
                   unseen=None, refine=1, rays=1024, light_samples=64, spp=128, threads=4, seed=1, through=False):
     """light_transport for tiles, for object pixels, or both. through: for pixels of objects that captured surfaces hide, too."""
@@ -502,15 +521,16 @@ def standard_error(d, wall):
     return float(np.sqrt((sums ** 2).sum() * len(sums) / max(len(sums) - 1, 1)) / len(d))
 
 
-def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, simpler=None, **kw):
+def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, simpler=None, edges=None, **kw):
     """How well light explains tiles it was not fitted to: the simplest light
     is found from half of the tiles and tested on the other half, at several
     budgets. Returns the errors of the best prediction as a tolerance. The
     true light should do at least as well. simpler: how many standard errors
-    worse than the best the light of the estimate may predict (SIMPLER)."""
+    worse than the best the light of the estimate may predict (SIMPLER).
+    edges: another notion of simple light than variation()."""
     simpler = SIMPLER if simpler is None else simpler
     fold = np.random.default_rng(seed).permutation(len(T.segment)) % folds
-    V = variation(a, hull, g, channel)
+    V = variation(a, hull, g, channel) if edges is None else edges
     held = {}
     for f in range(folds):
         m = consistent_light(T, a, channel, limit, use=(fold != f) & ~T.known, **kw)

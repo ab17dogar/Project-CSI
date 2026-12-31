@@ -5,7 +5,7 @@
     python3 benchmarks/light_aware.py plan      room_partition          # which photo next? (--clipped: ordinary photos)
     python3 benchmarks/light_aware.py elsewhere room_panels             # objects anywhere in the room
     python3 benchmarks/light_aware.py stress    room_lamps-patterned    # one assumption broken
-    python3 benchmarks/light_aware.py ablation | materials | tolerance | estimates  room_uplight
+    python3 benchmarks/light_aware.py ablation | materials | tolerance | estimates | colors | power  room_uplight
 
 A room (capture_rooms.py) is photographed partly, the photos are fused into
 Gaussians, and light_bounds.py works out which light is consistent with them.
@@ -24,8 +24,8 @@ import common
 from capture_planning import room as photo_room
 from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
                            write_room)
-from light_bounds import (BINARY, consistent_light, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, variation,
-                          with_paper)
+from light_bounds import (BINARY, consistent_light, hull_receivers, in_color, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells,
+                          variation, with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.3
 FINE = 0.12  # a lamp smaller than this could hide in space counted as seen
@@ -648,8 +648,64 @@ def run_estimates(s, args):
     return rows
 
 
+def run_colors(s, args):
+    """E9: do the objects have the right color? Everything else here is about green. Red and blue linked to the green light
+    (in_color), and every channel alone. Four photos of the subject, and a sheet of paper."""
+    rows = []
+    for i, photos in enumerate(subject_sets(s, 4, 3)):
+        for clipped in (False, True):
+            st = s.simulate(s.capture(photos, clipped), photos)
+            T, a, hull, g = (st[k] for k in ("tiles", "a", "hull", "g"))
+            K, G, t = (s.per_object(v) for v in (st["b"].known, st["b"].response, s.truth))
+            limit = np.where((a.response.sum(0) > 1e-9) | (G.sum((0, 1)) > 1e-9), LIMIT, 0.0)
+            tol = tile_accuracy(T, a, hull, g, limit)
+            linked = in_color(T, a, hull, g, limit, tol)[0]
+            alone = [linked[1] if c == 1 else consistent_light(T, a, c, limit, tol).estimate(variation(a, hull, g, c)) for c in range(3)]
+            kind, off = "clipped" if clipped else "hdr", []
+            for light, X in (("captured", 0 * linked), ("alone", alone), ("linked", linked)):
+                e = (K + np.einsum("kcu,cu->kc", G, X)) / t
+                rows += [{"room": s.name, "photos": 4, "set": i, "input": kind, "object": o, "light": light, "red": e[k, 0], "green": e[k, 1], "blue": e[k, 2]} for k, o in enumerate(s.names)]
+                off.append(f"{light} {100 * np.abs(e[:, [0, 2]] / e[:, 1:2] - 1).max(1).mean():.1f}%")
+            print(f"{s.name:14s} 4 photos #{i} {kind:8s} color off by: " + ", ".join(off), flush=True)
+    return rows
+
+
+def run_power(s, args, rho=0.7):
+    """E10: another notion of simple light. Unseen surfaces reflect 70% of the light that reaches them, any number of times, what
+    they send beyond that comes from lamps, and hidden lamps have as little power as possible. The captures of E6."""
+    from scipy.sparse import eye
+    rows = []
+    for i, photos in enumerate(subject_sets(s, 4, 1)):
+        for clipped in (False, True):
+            st = s.simulate(s.capture(photos, clipped), photos)
+            a, T, hull, g = (st[k] for k in ("a", "tiles", "hull", "g"))
+            K, G, t = (s.per_object(v) for v in (st["b"].known[:, 1], st["b"].response[:, 1], s.truth[:, 1]))
+            h, _ = run_transport(s.dir / "state.xml", s.dir / "state", hull, CELL, hull_receivers(hull, a.grid), None, None, *lamps(g, 3.5 * VOXEL), st["unseen"], st["refine"],
+                                 rays=512, threads=s.threads)
+            # In terms of what the lamps send, y, the light is x = x0 + M y.
+            matters, p = (a.response.sum(0) > 1e-9) | (G.sum(0) > 1e-9), a.patches
+            on, H, M, x0 = matters[:p], h.response * matters, np.eye(len(matters)), np.zeros(len(matters))
+            H[~on] = 0
+            again = np.linalg.inv(np.eye(p) - rho * H[:, :p])
+            M[:p, :p], M[:p, p:], x0[:p] = again, rho * again @ H[:, p:], rho * again @ (h.known[:, 1] * on)
+            lamp = replace(a, known=a.known + (a.response @ x0)[:, None], response=a.response @ M)
+            power = np.concatenate([np.ones(p), np.full(a.voxels, 4 * ((hull[1] - hull[0]) / a.grid).mean()), np.full(a.clusters, 0.05)])  # as in variation(): a lamp in space shines to all sides
+            edges, limit = (eye(len(power), format="csr"), np.zeros(len(power)), power), np.where(matters, LIMIT, 0.0)
+            tol = tile_accuracy(T, lamp, hull, g, limit, edges=edges)
+            e, m = consistent_light(T, lamp, 1, limit, tol), consistent_light(T, a, 1, limit, tol)
+            x = x0 + M @ e.estimate(edges)
+            m.level, m.slack, m.x = e.level, e.slack, x0 + M @ e.x
+            ends = np.array([m.extremes(v)[:2] for v in G])
+            r = {"known": K / t, "lo": (K + ends[:, 0]) / t * (1 - tol.mean), "hi": (K + ends[:, 1]) / t * (1 + tol.mean), "accuracy": tol.mean}
+            r["estimate"] = np.clip((K + G @ x) / t, r["lo"], r["hi"])
+            kind = "clipped" if clipped else "hdr"
+            rows += table(s, r, set=i, input=kind, method="least power of hidden lamps")
+            show(table(s, r), f"{s.name[5:]:9s} #{i} {kind:8s}least power  {tol.mean:.3f}  ")
+    return rows
+
+
 EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress, "ablation": run_ablation,
-               "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates}
+               "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates, "colors": run_colors, "power": run_power}
 
 
 def main():
