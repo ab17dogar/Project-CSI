@@ -115,6 +115,7 @@ def main():
     ap.add_argument("--white", type=float, help="clipping radiance (default: from capture.json, else 1)")
     ap.add_argument("--extra", default="", help="extra renderer arguments")
     ap.add_argument("--name", default="study")
+    ap.add_argument("--resume", action="store_true", help="go on with an interrupted study: keep the seeds in its runs.csv and run the others, against new references")
     ap.add_argument("--bin")
     args = ap.parse_args()
     renderer = common.find_renderer(args.bin)
@@ -122,6 +123,9 @@ def main():
     out = common.RESULTS_DIR / args.name
     out.mkdir(parents=True, exist_ok=True)
     rows, table = [], []
+    if args.resume and (out / "runs.csv").is_file():
+        with open(out / "runs.csv", newline="") as f:
+            rows = [{**r, "seed": int(r["seed"]), "spp": float(r["spp"]), "relmse": float(r["relmse"]), "at": float(r["at"])} for r in csv.DictReader(f)]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
 
@@ -154,8 +158,8 @@ def main():
             cases[f"{scene.parent.name}/{scene.stem}"] = scene, white, mask, ref, ref_var
             print(f"{scene.parent.name}/{scene.stem}: reference noise {float((ref_var / (ref ** 2 + .01)).mean()):.2e}", flush=True)
 
-        start = time.time()
-        for s in range(1, args.seeds + 1):
+        start = time.time() - max((r["at"] for r in rows), default=0)
+        for s in sorted(set(range(1, args.seeds + 1)) - {r["seed"] for r in rows}):
             k = s % len(args.methods)
             for label, (scene, white, mask, ref, ref_var) in cases.items():
                 for m in args.methods[k:] + args.methods[:k]:

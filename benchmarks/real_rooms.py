@@ -169,7 +169,7 @@ def noise(room, args):
     """As noise_study in trained_rooms.py."""
     files = scenes(room, args)
     subprocess.run([sys.executable, str(Path(__file__).with_name("field_study.py")), *map(str, files), "--white", "1", "--time", str(args.time), "--seeds", str(args.seeds),
-                    "--ref-time", str(args.ref_time), "--name", f"{args.name}/{room}", f"--extra=--threads {args.threads}"], check=True)
+                    "--ref-time", str(args.ref_time), "--name", f"{args.name}/{room}", f"--extra=--threads {args.threads}", *["--resume"] * args.resume], check=True)
     from overlap_study import look_at_lights, what_arrives
     lights = {f.parent.name: {**look_at_lights(f), **what_arrives(f)} for f in files}
     (common.RESULTS_DIR / args.name / room / "lights.json").write_text(json.dumps(lights, indent=2) + "\n")
@@ -373,6 +373,7 @@ def main():
     ap.add_argument("--relight-samples", type=int, default=40, help="per pixel, for each of the ten pictures of the light that the capture receives")
     ap.add_argument("--dragon", action="store_true", help="pictures: with the Stanford dragon in place of the three objects")
     ap.add_argument("--name", default="real_mixture")
+    ap.add_argument("--resume", action="store_true", help="noise: go on with an interrupted study")
     ap.add_argument("--places-name", default="real_places")
     ap.add_argument("--find-only", action="store_true", help="places: only find them")
     args = ap.parse_args()
