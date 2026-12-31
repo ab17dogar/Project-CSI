@@ -26,6 +26,7 @@ from dataclasses import replace
 import numpy as np
 
 import common
+import light_report
 from capture_rooms import OUT, scene_xml, write_ply
 from capture_views import load_cameras, photograph
 from light_aware import VOXEL
@@ -203,8 +204,10 @@ def main():
     ap.add_argument("--places", nargs="+", help="some of table, place1, ..., place4 (default: all)")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--work", default="planning", help="folder in captures/real_<room> for intermediate files; two runs in one room at the same time need two")
+    ap.add_argument("--probes", type=float, default=light_report.PROBES, help="how far in front of the walls their light is measured, in standard deviations of their roughness (0: 1.2 cm)")
     ap.add_argument("--name", default="light_real")
     args = ap.parse_args()
+    light_report.PROBES = args.probes
     for room in args.rooms:
         study(room, args)
 
