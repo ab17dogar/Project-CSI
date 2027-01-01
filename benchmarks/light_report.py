@@ -32,10 +32,11 @@ import numpy as np
 from capture_rooms import fuse, scene_xml, write_ply
 from capture_views import HEIGHT, WIDTH, load_cameras, photograph, to_linear
 from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
-from light_bounds import LUM, in_color, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells, with_paper
+from light_bounds import LUM, in_color, lamps, make_tiles, one_light, run_transport, same_light, tile_accuracy, tiles, unseen_cells, with_paper
 
 CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
 PROBES = 3.0    # the light on a wall is measured so many standard deviations of its roughness in front of it, or its bumps shade the probes
+BLOCK = 0.0     # the size in metres of the blocks of wall that are held out to rate the capture; 0: single tiles (light_bounds.tile_accuracy)
 
 
 def point_at(work, ply, transfer, cameras, path, name, x, y):
@@ -326,7 +327,7 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
     st = simulate(g, views, here, work, None if paper is None else room.move(paper), paper_radiance, albedo, size, rays, threads)
     T, a, b, hull, limit = (st[k] for k in ("tiles", "a", "b", "hull", "limit"))
     K, G = b.known.mean(0), b.response.mean(0)
-    tol = tile_accuracy(T, a, hull, g, limit)
+    tol = tile_accuracy(T, a, hull, g, limit, block=BLOCK)
     accuracy, more = tol.mean, {} if check is None else check(T, tol, room)
     known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
     X, models = in_color(T, a, hull, g, limit, tol)
@@ -337,6 +338,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
         best[c] = np.clip(best[c], low[c], high[c])  # it may be simpler than the range allows
         if c == 1:
             model, doubt = m, G * np.abs(x1 - x0)
+    if paper is not None:  # without the walls
+        more["one_light"] = [float(K[c] + G @ one_light(T, a, c)) for c in range(3)]
     # The places that matter, and what settling them would leave.
     P, owner = unknown_points(st)
     height = hull[1][1]

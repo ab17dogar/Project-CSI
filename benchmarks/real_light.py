@@ -15,7 +15,9 @@ Results: benchmarks/results/light_real/<room>.csv. known (as captured), estimate
 so is trained, the light in the trained capture itself, a check of the truth. lost is the part of the cube's view in
 which no photo shows anything. <room>.json: how much light the truth sends back to the cameras, relative to the photos.
 The light that truly arrives at the tiles of the walls is tested, too: accuracy, tail and sheet are the errors that a capture
-allows (mean, above the knee, of the paper), and true_mean, true_tail and true_sheet those of the true light.
+allows (mean, above the knee, of the paper), and true_mean, true_tail and true_sheet those of the true light, counted in the same way.
+apart is the distance from the cube to the sheet in metres: 0, or with --apart that to the nearest other place, where it lies then.
+one_light is what the sheet can do without the walls: all unseen surfaces send the same light, as much as the sheet asks for.
 """
 import argparse
 import csv
@@ -30,12 +32,12 @@ import light_report
 from capture_rooms import OUT, scene_xml, write_ply
 from capture_views import load_cameras, photograph
 from light_aware import VOXEL
-from light_bounds import LUM, no_surfaces, run_transport, tiles
+from light_bounds import LUM, misfit, no_surfaces, run_transport, tiles
 from light_report import ROUGH, analyse, assemble, white_cube
 from overlap_study import read_gaussians
 from real_rooms import ROOMS, seen_through, spot_of, table_height
 
-FIELDS = "room place photos set kind paper truth trained lost known estimate lo hi accuracy tiles holds tail sheet true_mean true_tail true_sheet".split()
+FIELDS = "room place photos set kind paper apart truth trained lost known one_light estimate lo hi accuracy tiles holds tail sheet true_mean true_tail true_sheet".split()
 SIZE, GAP, ALBEDO = 0.2, 0.12, 0.85  # the cube and its height above the captured surface, in metres; the paper
 UP = np.array([0.0, 1.0, 0.0])
 
@@ -119,18 +121,15 @@ class real_room:
         return light_on(self.frame.move(points), normals @ self.frame.axes.T, self.work / "all" / "state.xml", self.work / "all", self.box, self.threads)
 
     def would_pass(self, T, tol, frame):
-        """Does the true light meet the tolerance of a few photos? The errors that it makes on their tiles, if every paint gets the albedo
-        that suits it best, as in light_aware.py. It is measured GAP in front of the walls, clear of the layer that all photos together make."""
+        """Does the true light meet the tolerance of a few photos? The errors that it makes on their tiles. It is measured GAP in front of the
+        walls, clear of the layer that all photos together make."""
         corners, normals = T.receivers[:, :3].reshape(-1, T.per_tile, 3), T.receivers[:, 3:] @ (self.frame.axes @ frame.axes.T).T
         on_walls = (T.center[:, None] + corners - corners.mean(1, keepdims=True)).reshape(-1, 3)
         at = np.concatenate([self.frame.move(frame.back(on_walls)) + GAP * normals, normals], 1).astype(np.float32)
         a, _ = run_transport(self.work / "all" / "state.xml", self.work / "all", self.box, max(self.box[1] - self.box[0]), replace(T, receivers=at), rays=1024, threads=self.threads)
-        t, L = np.maximum(a.known[:, 1], 1e-6), T.radiance[:, 1]
-        use = (L > 1e-4) & ~T.suspect & ~T.known
-        paint = np.unique(T.segment, return_inverse=True)[1]
-        scale = np.array([np.median((t / L)[use & (paint == w)]) if (use & (paint == w)).any() else 1.0 for w in range(paint.max() + 1)])
-        e, k = np.abs(scale[paint] * L / t - 1)[use], np.nonzero(T.known)[0]
-        return {"tail": tol.tail, "sheet": tol.measured, "true_mean": e.mean(), "true_tail": np.maximum(e - tol.knee, 0).mean(), "true_sheet": abs(ALBEDO * t[k[0]] / L[k[0]] - 1) if len(k) else np.nan}
+        e, k = misfit(T, a.known[:, 1]), np.nonzero(T.known)[0]
+        return {"tail": tol.tail, "sheet": tol.measured, "true_mean": e.mean(), "true_tail": np.maximum(e - tol.knee, 0).mean(),
+                "true_sheet": abs(ALBEDO * a.known[k[0], 1] / T.radiance[k[0], 1] - 1) if len(k) else np.nan}
 
     def showing(self, p, reach=5.0, margin=0.85):
         """The photos that show the point p: in the picture, at most `reach` metres away, and not hidden."""
@@ -159,17 +158,19 @@ def study(name, args):
     for number, (place, p) in enumerate(room.places.items()):
         if args.places and place not in args.places:
             continue
-        rng, near, paper = np.random.default_rng(number), room.showing(room.middle(place)), room.paper(place)
-        print(f"{name} {place}: {len(near)} photos show it, white paper there would be {paper[1]:.2f}", flush=True)
+        far = lambda other: np.linalg.norm(room.places[other] - p) / room.metre
+        on = min((k for k in room.places if k != place), key=far) if args.apart else place  # where the sheet lies
+        rng, near, paper = np.random.default_rng(number), room.showing(room.middle(place)), room.paper(on)
+        print(f"{name} {place}: {len(near)} photos show it, white paper at {on}, {far(on):.1f} m away, would be {paper[1]:.2f}", flush=True)
         for n, s in [(n, s) for n in args.photos for s in range(args.sets) if len(near) >= n]:
             chosen, light = sorted(rng.choice(near, n, replace=False)), None
-            for kind, with_paper in [(k, w) for k in ("hdr", "clip") for w in (0, 1)]:
+            for kind, with_paper in [(k, w) for k in args.kinds for w in ((1,) if args.apart else (0, 1))]:
                 start = time.time()
-                if not with_paper:
+                if not with_paper or args.apart:
                     views = room.look(chosen, 2, kind == "clip")
                 try:
                     above = p + (GAP - 0.02) * room.metre * UP  # light_report.py leaves 2 cm below the cube
-                    r = analyse(room.ply, [room.cameras[k] for k in chosen], above, room.work / "report", "linear", p if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
+                    r = analyse(room.ply, [room.cameras[k] for k in chosen], above, room.work / "report", "linear", room.places[on] if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
                                 args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH, check=room.would_pass)
                 except no_surfaces as e:
                     print(f"{name} {place} {n} {s} {kind}: {e}", flush=True)
@@ -179,8 +180,8 @@ def study(name, args):
                     faces = room.middle(place) + cube[:, :3] @ R, cube[:, 3:] @ R
                     light, lost = room.light(*faces)
                     check = light_on(*faces, room.trained, room.work, room.hull, args.threads)[0]
-                q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": with_paper, "truth": light[1], "trained": check[1] / light[1], "lost": lost,
-                     **{k: r[v][1] / light[1] for k, v in (("known", "as_captured"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
+                q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": with_paper, "apart": far(on) if with_paper else np.nan, "truth": light[1], "trained": check[1] / light[1], "lost": lost,
+                     **{k: r[v][1] / light[1] if v in r else np.nan for k, v in (("known", "as_captured"), ("one_light", "one_light"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
                      **{k: r[k] for k in ("accuracy", "tiles", "tail", "sheet", "true_mean", "true_tail", "true_sheet")}}
                 q["holds"] = int(q["lo"] <= 1 <= q["hi"])
                 rows.append(q)
@@ -201,13 +202,16 @@ def main():
     ap.add_argument("rooms", nargs="*", default=list(ROOMS))
     ap.add_argument("--photos", type=int, nargs="+", default=[4, 12])
     ap.add_argument("--sets", type=int, default=3, help="random sets of photos for each number of them and each place")
+    ap.add_argument("--kinds", nargs="+", default=["hdr", "clip"], choices=["hdr", "clip"], help="photos with full range, ordinary ones")
+    ap.add_argument("--apart", action="store_true", help="the sheet of paper lies at the nearest other place, not below the cube")
     ap.add_argument("--places", nargs="+", help="some of table, place1, ..., place4 (default: all)")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--work", default="planning", help="folder in captures/real_<room> for intermediate files; two runs in one room at the same time need two")
     ap.add_argument("--probes", type=float, default=light_report.PROBES, help="how far in front of the walls their light is measured, in standard deviations of their roughness (0: 1.2 cm)")
+    ap.add_argument("--blocks", type=float, default=light_report.BLOCK, help="hold out whole blocks of wall of this size in metres, not single tiles, to find the tolerance")
     ap.add_argument("--name", default="light_real")
     args = ap.parse_args()
-    light_report.PROBES = args.probes
+    light_report.PROBES, light_report.BLOCK = args.probes, args.blocks
     for room in args.rooms:
         study(room, args)
 

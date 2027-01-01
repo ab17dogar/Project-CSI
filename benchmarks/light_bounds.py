@@ -155,11 +155,12 @@ def clusters(p, share, reach):
 def lamps(g, reach):
     """The clusters that may be lamps: per Gaussian, which one, and the part of its pixels that clipped. Those that
     mostly face up, such as tables and floors, are left out: they reflect light but emit none. g["probe"], if it is
-    there, says which Gaussians have a normal."""
+    there, says which Gaussians have a normal. Only these can tell, and of a rough table they are few."""
     label = clusters(g["p"], g["share"], reach)
     on = label >= 0
     if on.any():
-        up = np.bincount(label[on], (g.get("probe", True) & (g["n"][:, 1] > 0.9))[on]) > 0.5 * np.bincount(label[on])
+        tells, n = on & g.get("probe", True), label.max() + 1
+        up = np.bincount(label[tells], g["n"][tells, 1] > 0.9, n) > 0.5 * np.bincount(label[tells], minlength=n)
         label[on] = np.where(up, -1, np.cumsum(~up) - 1)[label[on]]
     return label, np.where(label >= 0, g["share"], 0)
 
@@ -286,6 +287,8 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
 # The estimate is the simplest light that predicts other tiles as well as the best one does, within so many standard errors. 1 is the
 # usual rule in cross-validation (Breiman et al. 1984). 0 takes the best one itself, as all results before 31 December 2026 do.
 SIMPLER = 1.0
+# A sheet of paper is a measurement: the estimate has to show it as its photo does, to within this error, with the albedo that it should have.
+SHEET = 0.01
 
 
 @dataclass
@@ -297,6 +300,7 @@ class tolerance:
     measured: float = np.inf  # for a tile of known albedo
     fit: float = np.inf       # mean error at which the simplest light predicts other tiles best
     simple: float = None      # the largest one at which it predicts them as well (SIMPLER); it may be above `mean`
+    nominal: bool = False     # a tile of known albedo has the one in the middle of its range
 
 
 class consistent_light:
@@ -387,11 +391,15 @@ class consistent_light:
             add([None, D, None, None, None, J], value, inf)
             add([None, D, None, None, None, -J], -inf, value)
         A = vstack(A).tocsr()
+        s_lo, s_hi = self.s_lo.copy(), self.s_hi.copy()
+        if tol.nominal:
+            w = np.unique(self.seg[k])
+            s_lo[w] = s_hi[w] = 2 / (1 / s_lo[w] + 1 / s_hi[w])
         lp = highspy.HighsLp()
         lp.num_col_, lp.num_row_ = A.shape[1], A.shape[0]
         lp.col_cost_ = np.zeros(lp.num_col_)
-        lp.col_lower_ = np.concatenate([self.s_lo, np.zeros(lp.num_col_ - self.S)])
-        lp.col_upper_ = np.concatenate([self.s_hi, self.limit, np.full(2 * n + q + m, inf)])
+        lp.col_lower_ = np.concatenate([s_lo, np.zeros(lp.num_col_ - self.S)])
+        lp.col_upper_ = np.concatenate([s_hi, self.limit, np.full(2 * n + q + m, inf)])
         lp.row_lower_, lp.row_upper_ = np.concatenate(lower), np.concatenate(upper)
         lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
         lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = A.indptr, A.indices, A.data
@@ -436,28 +444,38 @@ class consistent_light:
         """The consistent light that predicts best (self.x, for the range and
         the planner), or, if the tolerance has one, the simplest light that
         predicts as well: where the walls cannot tell, they do not speak for
-        more light. That one need not be consistent."""
-        t = self.tol
-        if t.simple is None or t.simple == t.fit < t.mean:
-            return self._best(edges)
-        start = self.level.copy()
-        x = self.simplest(edges, budget=tolerance(t.simple, measured=t.measured) if t.simple >= t.mean else tolerance(t.simple, t.knee, t.tail, t.measured))
-        self.level, self.basis = start, None
-        best = self._best(edges)
-        return best if x is None else x
+        more light. That one need not be consistent. Both show a sheet of
+        paper, if there is one, as its photo does (SHEET), or as closely as
+        consistent light can."""
+        t, start, sheets = self.tol, self.level.copy(), [dict(measured=self.tol.measured)]
+        if self.measured.any() and np.isfinite(t.measured):
+            doublings = SHEET * 2.0 ** np.arange(20)
+            sheets = [dict(measured=v, nominal=True) for v in doublings[doublings < t.measured]] + sheets
+        for sheet in sheets:
+            simple = None
+            if t.simple is not None and not t.simple == t.fit < t.mean:
+                budget = tolerance(t.simple) if t.simple >= t.mean else tolerance(t.simple, t.knee, t.tail)
+                simple = self.simplest(edges, budget=replace(budget, **sheet))
+                self.level, self.basis = start.copy(), None
+            best = self._best(edges, sheet)
+            if best is not None:
+                break
+            self.level, self.basis = start.copy(), None
+        else:
+            best = self.simplest(edges)
+        return best if simple is None else simple
 
-    def _best(self, edges):
+    def _best(self, edges, sheet):
         """The consistent light that predicts best: the simplest at the error
         that did so in cross-validation. The tolerance itself is looser, as it
         has to admit the true light, and the simplest light within it is too
-        dark."""
-        t, mean = self.tol, self.tol.fit
-        while mean < t.mean:
-            x = self.simplest(edges, budget=tolerance(mean, t.knee, t.tail, t.measured))
-            if x is not None:
+        dark. None if no light is consistent and shows the sheet so closely."""
+        t, mean = self.tol, min(self.tol.fit, self.tol.mean)
+        while True:
+            x = self.simplest(edges, budget=tolerance(mean, t.knee, t.tail, **sheet))
+            if x is not None or mean >= t.mean:
                 return x
-            mean *= 1.15
-        return self.simplest(edges)
+            mean = min(1.15 * mean, t.mean)
 
     def simplest(self, edges, passes=3, budget=None):
         """edges: (D, value, weight), rows of D x - value whose weighted
@@ -521,15 +539,37 @@ def standard_error(d, wall):
     return float(np.sqrt((sums ** 2).sum() * len(sums) / max(len(sums) - 1, 1)) / len(d))
 
 
-def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, simpler=None, edges=None, **kw):
+def misfit(T, t, channel=1, dark=1e-4):
+    """How far a light that is given, t on the tiles, is off: the errors that the programs would count, relative to t, if every
+    paint had the albedo that suits it best. Without tiles of known albedo. The true light should pass its own test:
+    these errors should be within the tolerance."""
+    L = T.radiance[:, channel]
+    k = np.nonzero((L > dark) & ~T.known)[0]
+    L, t, wall, e = L[k], np.maximum(t[k], 1e-6), T.segment[k], np.zeros(len(k))
+    for w in np.unique(wall):
+        j = wall == w
+        s = np.clip(t[j] / L[j], 1 / RHO_MAX, 1 / RHO_MIN)  # the sum is convex and has its corners here
+        r = np.outer(s, L[j] / t[j]) - 1
+        r = np.where(T.suspect[k][j], np.maximum(-r, 0), np.abs(r))
+        e[j] = r[np.argmin(r.sum(1))]
+    return e
+
+
+def tile_accuracy(T, a, hull, g, limit, channel=1, folds=2, seed=0, knee=90, simpler=None, edges=None, block=0.0, **kw):
     """How well light explains tiles it was not fitted to: the simplest light
     is found from half of the tiles and tested on the other half, at several
     budgets. Returns the errors of the best prediction as a tolerance. The
     true light should do at least as well. simpler: how many standard errors
     worse than the best the light of the estimate may predict (SIMPLER).
-    edges: another notion of simple light than variation()."""
+    edges: another notion of simple light than variation(). block: hold out
+    whole blocks of wall of this size, in metres, instead of single tiles.
+    Errors that neighbours share, from posters, gloss or poses, then count:
+    single tiles are predicted well in spite of them."""
     simpler = SIMPLER if simpler is None else simpler
-    fold = np.random.default_rng(seed).permutation(len(T.segment)) % folds
+    owner = np.arange(len(T.segment))
+    if block:
+        owner = np.unique(np.column_stack([T.segment, np.floor(T.center / block + 1e-3)]), axis=0, return_inverse=True)[1].ravel()
+    fold = np.random.default_rng(seed).permutation(owner.max() + 1)[owner] % folds
     V = variation(a, hull, g, channel) if edges is None else edges
     held = {}
     for f in range(folds):
@@ -610,6 +650,14 @@ def variation(a, hull, g, channel):
         edge(offset + k, None, 0.05)
     D = coo_matrix((vals, (rows, cols)), shape=(count, a.response.shape[1])).tocsr()
     return D, np.array(value), np.array(weight)
+
+
+def one_light(T, a, channel=1):
+    """What a sheet of paper can do without the walls: every unseen surface sends the same light, as much as the sheet asks for."""
+    k, x = np.nonzero(T.known)[0][0], np.zeros(a.response.shape[1])
+    lacks, gets = T.radiance[k, channel] / T.rho[k].mean() - a.known[k, channel], a.response[k, :a.patches].sum()
+    x[:a.patches] = max(lacks, 0) / gets if gets > 1e-9 else 0
+    return x
 
 
 def in_color(T, a, hull, g, limit, tol):

@@ -24,8 +24,8 @@ import common
 from capture_planning import room as photo_room
 from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
                            write_room)
-from light_bounds import (BINARY, consistent_light, hull_receivers, in_color, lamps, make_tiles, run_transport, same_light, tile_accuracy, tiles, unseen_cells,
-                          variation, with_paper)
+from light_bounds import (BINARY, SHEET, consistent_light, hull_receivers, in_color, lamps, make_tiles, misfit, one_light, run_transport, same_light, tile_accuracy, tiles, unseen_cells,
+                          tolerance, variation, with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.3
 FINE = 0.12  # a lamp smaller than this could hide in space counted as seen
@@ -541,14 +541,16 @@ def run_materials(s, args):
 
 def best_fit(m):
     """The light that explains the tiles best, whatever it looks like: the
-    smallest error for which any light exists."""
-    none = (np.zeros((1, m.X)), np.zeros(1), np.zeros(1))
+    smallest error for which any light exists that shows the sheet of paper
+    as it is, like the estimate."""
     from scipy.sparse import csr_matrix
-    none = (csr_matrix(none[0]), none[1], none[2])
-    budget = 0.001
-    while m.simplest(none, passes=1, budget=budget) is None:
+    none, budget, off = (csr_matrix(np.zeros((1, m.X))), np.zeros(1), np.zeros(1)), 0.001, SHEET
+    within = lambda mean: tolerance(mean, measured=off, nominal=True)
+    while m.simplest(none, passes=1, budget=within(10.0)) is None:
+        off *= 2
+    while m.simplest(none, passes=1, budget=within(budget)) is None:
         budget *= 1.15
-    m.simplest(none, passes=2, budget=1.02 * budget)
+    m.simplest(none, passes=2, budget=within(1.02 * budget))
     return m.x
 
 
@@ -584,6 +586,7 @@ def run_ablation(s, args):
             fill = np.zeros(a.response.shape[1])
             fill[:a.patches] = np.average(g["c"][:, 1])
             add("unseen = mean of the seen", without_range(plain(fill)))
+            add("unseen = what the sheet asks for", without_range(plain(one_light(T, a))))
             m = consistent_light(T, a, 1, full["model"].limit, full["tolerance"])
             add("best fit", without_range(plain(best_fit(m))))
             add("every tile its own paint", s.light(st, uniform_paint=False))
@@ -595,7 +598,7 @@ def run_ablation(s, args):
 def run_tolerance(s, args):
     """E7: does the true light meet the tolerance a partial capture sets
     itself? The light that truly arrives at its tiles is path traced in the
-    room; each paint gets the albedo that suits it best."""
+    room; each paint gets the albedo that suits it best (misfit)."""
     rows = []
     spp = {"room_uplight": 131072}.get(s.name, 4096)  # indirect light only: noise would pass for error
     last = None
@@ -603,22 +606,18 @@ def run_tolerance(s, args):
         for i, photos in enumerate(subject_sets(s, n, reps)):
             for clipped in (False, True):
                 st = s.simulate(s.capture(photos, clipped), photos, spp=16)
-                r = s.light(st, ranges=False)
-                T, m = st["tiles"], r["model"]
+                T, tol = st["tiles"], s.light(st, ranges=False)["tolerance"]
                 if last is None or not np.array_equal(last, T.receivers):
                     last, recv = T.receivers, s.dir / "tiles.f32"
                     last.astype("<f4").tofile(recv)
                     subprocess.run([str(x) for x in (BINARY, "--reference", OUT / s.name / "room.xml", "--receivers", recv, "--spp", spp,
                                                      "--threads", s.threads, "--out", s.dir / "tiles")], check=True)
-                t = np.fromfile(s.dir / "tiles_reference.f32", "<f4").reshape(len(T.segment), -1, 3).mean(1)[m.index, 1].astype(float)
-                usable = ~m.suspect & ~m.measured
-                scale = np.array([np.median((t / m.L)[usable & (m.seg == w)]) if (usable & (m.seg == w)).any() else 1.0 for w in range(m.S)])
-                e = np.abs(scale[m.seg] * m.L / t - 1)[usable]
-                tol = r["tolerance"]
+                t = np.fromfile(s.dir / "tiles_reference.f32", "<f4").reshape(len(T.segment), -1, 3).mean(1)[:, 1].astype(float)
+                e, sheet = misfit(T, t), np.nonzero(T.known)[0][0]
                 rows.append({"room": s.name, "photos": n, "set": i, "input": "clipped" if clipped else "hdr", "tiles": len(e),
                              "mean": tol.mean, "true_mean": e.mean(), "knee": tol.knee, "tail": tol.tail,
                              "true_tail": np.maximum(e - tol.knee, 0).mean(), "paper": tol.measured,
-                             "true_paper": abs(0.85 * t[m.measured][0] / m.L[m.measured][0] - 1)})
+                             "true_paper": abs(0.85 * t[sheet] / T.radiance[sheet, 1] - 1)})
                 q = rows[-1]
                 print(f"{s.name:14s} {n} photos #{i} {q['input']:8s} allowed / true light: mean {q['mean']:.3f} / {q['true_mean']:.3f}, tail "
                       f"{q['tail']:.4f} / {q['true_tail']:.4f}, paper {q['paper']:.3f} / {q['true_paper']:.3f}", flush=True)

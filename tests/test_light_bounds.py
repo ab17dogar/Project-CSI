@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
-from light_bounds import (RHO_MAX, RHO_MIN, consistent_light, lamps, paint_segments, standard_error, tile_accuracy, tiles, tolerance,  # noqa: E402
-                          transport, unseen_cells, variation)
+from light_bounds import (RHO_MAX, RHO_MIN, SHEET, consistent_light, lamps, misfit, paint_segments, standard_error, tile_accuracy,  # noqa: E402
+                          tiles, tolerance, transport, unseen_cells, variation)
 from light_report import rebuild, settle  # noqa: E402
 
 
@@ -117,6 +117,37 @@ def test_a_capture_without_walls_knows_nothing():
     assert tol.mean == 1, "an error of 100% on its own walls"
 
 
+def test_the_true_light_is_judged_like_any_other():
+    """misfit() counts the errors of a given light as the programs do: with the best albedo for every paint, and those of tiles
+    that may emit only where they are too dark."""
+    for seed in range(10):
+        r = np.random.default_rng(seed)
+        T, a, x = random_room(r)
+        t = a.known[:, 1] + a.response @ x
+        e, L, ordinary = misfit(T, t), T.radiance[:, 1], ~T.known
+        albedos, least = np.geomspace(RHO_MIN, RHO_MAX, 4000), 0.0
+        for w in np.unique(T.segment[ordinary]):
+            k = ordinary & (T.segment == w)
+            off = L[k] / t[k] / albedos[:, None] - 1
+            least += np.where(T.suspect[k], np.maximum(-off, 0), np.abs(off)).sum(1).min()
+        assert len(e) == ordinary.sum() and abs(e.sum() - least) < 2e-3 * ordinary.sum() and e.sum() < least + 1e-9, (seed, e.sum(), least)
+
+
+def test_neighbours_share_their_errors():
+    """A wall with posters: what hangs there makes whole blocks of it darker or brighter, and there is a hidden lamp for every
+    block that could explain it. Single tiles are predicted well by their neighbours, whole blocks are not."""
+    r = np.random.default_rng(3)
+    block = np.repeat(np.arange(24), 9)
+    at = np.stack([block % 6 + r.uniform(0.02, 0.98, len(block)), block // 6 + r.uniform(0.02, 0.98, len(block)), np.zeros(len(block))], 1)
+    L = 0.5 * np.exp(r.normal(0, 0.2, 24))[block] * np.exp(r.normal(0, 0.01, len(block)))
+    n = len(block)
+    T = tiles(np.zeros((4 * n, 6), np.float32), 4, np.tile(L[:, None], (1, 3)), np.zeros(n, int), np.zeros(n, bool), at, np.tile([0.0, 0, 1], (n, 1)))
+    a = transport(np.full((n, 3), 0.5), np.concatenate([np.zeros((n, 6)), np.eye(24)[block]], 1), 6, 24, 0, (1, 1, 1))  # the patches light nothing
+    hull, nothing_near = (np.zeros(3), np.ones(3)), {"p": np.full((1, 3), 0.5), "c": np.ones((1, 3))}
+    single, whole = (tile_accuracy(T, a, hull, nothing_near, np.full(30, 50.0), block=b).mean for b in (0, 1.0))
+    assert single < 0.03 and whole > 0.1, (single, whole)
+
+
 def test_errors_are_counted_per_wall():
     """The tiles of a wall err together: ten copies of a value on a wall say no more than one."""
     v = np.random.default_rng(3).normal(0.2, 1.0, 40)
@@ -157,6 +188,28 @@ def test_simple_light_where_the_walls_cannot_tell():
     light, none = np.array(found["light"]), np.array(found["none"])
     assert np.allclose(light[:, 0], light[:, 1]) and (light > 1.5).all(), light
     assert none[:, 0].max() > 1 and none[:, 1].max() < 0.01, none
+
+
+def test_the_estimate_shows_the_sheet_as_it_is():
+    """The sheet of paper is a measurement: under the estimate it has its color, with the albedo that it should have. Where the light
+    that is known is already too much for it, the estimate comes as close as 2%, 4%, 8%, ... allow."""
+    from dataclasses import replace
+    from scipy.sparse import csr_matrix
+    for seed in range(12):
+        r = np.random.default_rng(seed)
+        T, a, x = random_room(r)
+        k, tol, limit = int(np.nonzero(T.known)[0][0]), tolerance(0.06, 0.12, 0.02, 0.12, 0.03, 0.05), np.full(len(x), 50.0)
+        edges = csr_matrix(np.eye(len(x))), np.zeros(len(x)), np.ones(len(x))
+        shows = lambda m, a: 0.85 * (a.known[k, 1] + a.response[k] @ m.estimate(edges)) / T.radiance[k, 1]
+        m = consistent_light(T, a, 1, limit, tol)
+        assert abs(shows(m, a) - 1) < SHEET + 1e-6, seed
+        lo, hi = m.extremes(a.response[k])[:2]
+        assert lo - 1e-9 <= a.response[k] @ m.x <= hi + 1e-9, "the light that predicts best stays within the range"
+        known = a.known + (a.response @ x)[:, None]  # no light is hidden
+        known[k] = T.radiance[k] / 0.85 * 1.03
+        everything = replace(a, known=known)
+        m = consistent_light(T, everything, 1, limit, tol)
+        assert 1.03 - 1e-6 < shows(m, everything) < 1 + 4 * SHEET + 1e-6 and m.slack == 1, seed
 
 
 def wall(color_of, spacing=0.04):
@@ -236,12 +289,13 @@ def test_a_short_exposure_settles_what_clipped():
 
 
 def test_tables_do_not_shine():
-    """What clipped: a table with a crumb at its edge, a window, and a round lamp, whose top faces up as well."""
+    """What clipped: a table with a crumb at its edge, a window, and a round lamp, whose top faces up as well. The table is rough:
+    only a fifth of it is flat enough to have a normal."""
     x, y = (v.ravel() for v in np.meshgrid(np.arange(0, 0.4, 0.04), np.arange(0, 0.4, 0.04)))
     table, window = np.stack([x, 0 * x + 0.75, y], 1), np.stack([0 * x + 3, x + 1, y], 1)
     p = np.concatenate([table, [[0.45, 0.78, 0.2]], window, [[1.5, 2.0, 1.5], [1.5, 2.05, 1.5], [1.5, 1.95, 1.5]]])
     n = np.concatenate([np.tile([0, 1.0, 0], (100, 1)), [[1.0, 0, 0]], np.tile([-1.0, 0, 0], (100, 1)), np.tile([0, 1.0, 0], (3, 1))])
-    flat = np.concatenate([np.ones(100, bool), [False], np.ones(100, bool), np.zeros(3, bool)])
+    flat = np.concatenate([np.arange(100) % 5 == 0, [False], np.ones(100, bool), np.zeros(3, bool)])
     label, share = lamps({"p": p, "n": n, "probe": flat, "share": np.ones(len(p))}, 0.14)
     assert (label[:101] == -1).all() and (share[:101] == 0).all(), "the table and its crumb are no lamp"
     assert sorted({*label[101:201]} | {*label[201:]}) == [0, 1] and (share[101:] == 1).all(), "the window and the lamp are"
