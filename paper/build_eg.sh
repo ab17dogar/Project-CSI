@@ -1,5 +1,5 @@
 #!/bin/bash
-# A version in the layout of Eurographics: ./build_eg.sh egsr    (or poster, once it is there)
+# A version in the layout of Eurographics: ./build_eg.sh egsr, ./build_eg.sh poster, or for the second paper ./build_eg.sh ../paper2/egsr
 # Fetches the official style files on first use. They are not ours to redistribute, so git ignores them.
 set -e
 cd "$(dirname "$0")"
@@ -8,8 +8,10 @@ if [ ! -f egstyle/egpubl.cls ]; then
   unzip -qjo egstyle.zip '*.cls' '*.sty' '*.fd' '*.bst' '*/orcid.pdf' -d egstyle
   rm egstyle.zip
 fi
-export TEXINPUTS=.:egstyle: BSTINPUTS=.:egstyle:
-pdflatex -interaction=nonstopmode "$1" > /dev/null || true
-bibtex "$1" | grep -i "warning\|error" || true
-pdflatex -interaction=nonstopmode "$1" > /dev/null || true
-pdflatex -interaction=nonstopmode "$1" | grep -E "^!|Output written|undefined|Overfull" | sort | uniq -c
+export TEXINPUTS=.:$PWD/egstyle: BSTINPUTS=.:$PWD/egstyle:
+cd "$(dirname "$1")"
+name=$(basename "$1")
+pdflatex -interaction=nonstopmode "$name" > /dev/null || true
+bibtex "$name" | grep -i "warning\|error" || true
+pdflatex -interaction=nonstopmode "$name" > /dev/null || true
+pdflatex -interaction=nonstopmode "$name" | grep -E "^!|Output written|undefined|Overfull" | sort | uniq -c

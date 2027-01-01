@@ -1,0 +1,50 @@
+% What the Walls Know in the layout of Eurographics, anonymous, for EGSR. Build: ../paper/build_eg.sh ../paper2/egsr
+% The text is that of main.tex. The template of EGSR 2027 comes with its call; so far this is that of Computer Graphics Forum.
+\documentclass{egpubl}
+\SpecialIssueSubmission
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{dfadobe}
+\usepackage{cite}
+\BibtexOrBiblatex
+\electronicVersion
+\PrintedOrElectronic
+\usepackage[pdftex]{graphicx}
+\usepackage{amsmath,amssymb,array,booktabs,xcolor}
+\usepackage{egweblnk}
+\newcommand{\todo}[1]{\textcolor{red!75!black}{[TODO: #1]}}
+\graphicspath{{figures/}}
+\input{numbers}
+\input{teaser_caption}
+
+\title[What the Walls Know]{What the Walls Know: Light-Aware Capture for Object Insertion}
+\author[SUBMISSION ID]{SUBMISSION ID} % anonymous: the number that the submission system gives
+
+\begin{document}
+\teaser{
+ \includegraphics[width=\linewidth]{teaser}
+ \centering
+ \caption{\teasercaption}
+\label{fig:teaser}
+}
+\maketitle
+\begin{abstract}
+\input{abstract}
+\begin{CCSXML}
+<ccs2012>
+<concept><concept_id>10010147.10010371.10010387.10010392</concept_id><concept_desc>Computing methodologies~Mixed / augmented reality</concept_desc><concept_significance>500</concept_significance></concept>
+<concept><concept_id>10010147.10010371.10010382.10010385</concept_id><concept_desc>Computing methodologies~Image-based rendering</concept_desc><concept_significance>300</concept_significance></concept>
+</ccs2012>
+\end{CCSXML}
+\ccsdesc[500]{Computing methodologies~Mixed / augmented reality}
+\ccsdesc[300]{Computing methodologies~Image-based rendering}
+\printccsdesc
+\end{abstract}
+\input{introduction}
+\input{related}
+\input{method}
+\input{results}
+\input{conclusion}
+\bibliographystyle{eg-alpha-doi}
+\bibliography{references}
+\end{document}
