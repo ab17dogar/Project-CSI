@@ -6,10 +6,12 @@
 
 The rooms of real_rooms.py (--steps photos train --captures complete-hdr, places): HDR photos from all sides, with
 poses. The capture trained from all photos says how far away everything is that they show. All photos at these distances
-are the truth: the light on a white cube of 20 cm that hovers over a table, or over one of the four other places of the
-first paper, 12 cm above it: the surfaces of all photos together are a layer of several centimetres, which shades what is in it. A casual capture is a few of the photos that show the place, with full range (hdr) or white at 1 (clip).
-From them alone, light_report.py estimates the light on the cube and its range, with and without a sheet of paper. No
-such sheet lay in the rooms: its color is computed from the truth.
+are the truth: the light on the five faces that one sees of a white cube of 20 cm. It hovers over a table, or over one of
+the four other places of the first paper, 12 cm above it: the surfaces of all photos together are a layer of several
+centimetres, which shades what is in it. A casual capture is a few of the photos that show the place, with full range
+(hdr) or white at 1 (clip). From them alone, light_report.py estimates the light on the cube and its range, without and with
+a sheet of paper (paper 0 and 1), or with a folded one (--folded, paper 2). No such sheet lay in the rooms: its color is
+computed from the truth.
 
 Results: benchmarks/results/light_real/<room>.csv. known (as captured), estimate, lo and hi are relative to the truth;
 so is trained, the light in the trained capture itself, a check of the truth. lost is the part of the cube's view in
@@ -17,7 +19,8 @@ which no photo shows anything. <room>.json: how much light the truth sends back 
 The light that truly arrives at the tiles of the walls is tested, too: accuracy, tail and sheet are the errors that a capture
 allows (mean, above the knee, of the paper), and true_mean, true_tail and true_sheet those of the true light, counted in the same way.
 apart is the distance from the cube to the sheet in metres: 0, or with --apart that to the nearest other place, where it lies then.
-one_light is what the sheet can do without the walls: all unseen surfaces send the same light, as much as the sheet asks for.
+one_light is what the sheet can do without the walls: all unseen surfaces send the same light, as much as the sheet asks for; for
+a folded one the simplest light that shows its four halves as they are.
 """
 import argparse
 import csv
