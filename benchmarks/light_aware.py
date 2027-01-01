@@ -113,6 +113,16 @@ def folded_radiance(name, spp, threads):
     return np.load(cache)
 
 
+def with_contrast(rgb, white, strength=0.5):
+    """The radiance that a JPEG seems to show when it is read as plain sRGB,
+    although the camera raised its contrast, as most do. Mid-gray gets a slope
+    of 1 + strength / 2 on the values of the picture. White stays white."""
+    x = np.clip(rgb / white, 0, 1)
+    y = np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - 0.055)
+    y = y + strength * (y * y * (3 - 2 * y) - y)
+    return np.where(rgb < white, white * np.where(y <= 0.04045, y / 12.92, ((y + 0.055) / 1.055) ** 2.4), rgb)
+
+
 class study:
     """A room, photos of it, and the objects to insert."""
 
@@ -147,12 +157,15 @@ class study:
         return np.stack([np.average(x[self.owner == k], axis=0, weights=self.weight[self.owner == k])
                          for k in range(len(self.names))])
 
-    def capture(self, photos, clipped=False, short=(), error=0.0):
+    def capture(self, photos, clipped=False, short=(), error=0.0, contrast=False):
         """The photos fused into Gaussians. clipped: ordinary photos, whose
         radiance saturates; those in `short` were repeated with a short
         exposure. error: standard deviation of each photo's exposure, and
-        half of it per pixel."""
+        half of it per pixel. contrast: the camera raised the contrast of
+        ordinary photos, and nobody undid it."""
         vs = [self.views[i] for i in photos]
+        if contrast:
+            vs = [{**v, "rgb": with_contrast(v["rgb"], self.white)} for v in vs]
         if error:
             rng = np.random.default_rng(11)
             vs = [{**v, "rgb": v["rgb"] * np.exp(rng.normal(0, error)) * np.maximum(1 + rng.normal(0, error / 2, v["rgb"].shape), 0)}
@@ -518,10 +531,11 @@ def run_stress(s, args):
     cases = {"as assumed" if "-" not in s.name else s.name.split("-")[1]: ({}, {})}
     if "-" not in s.name:
         cases.update({"photo exposures 10% off": ({"error": 0.1}, {}), "room 0.5 m larger than assumed": ({}, {"hull_margin": 0.5}),
-                      "paper 10% darker than assumed": ({}, {"paper": 0.9})})
+                      "paper 10% darker than assumed": ({}, {"paper": 0.9}),
+                      "camera raised the contrast": ({"contrast": True}, {"paper": with_contrast(s.paper, s.white) / s.paper})})
     for case, (a, b) in cases.items():
         for photos in (subject_sets(s, 4, 1)[0], mixed_set(s, 8)):
-            for clipped in (False, True):
+            for clipped in (False, True)["contrast" in a:]:  # with full range there is no such curve
                 st = s.simulate(s.capture(photos, clipped, **a), photos, **b)
                 r = table(s, s.light(st), case=case, photos=len(photos), input="clipped" if clipped else "hdr")
                 rows += r
