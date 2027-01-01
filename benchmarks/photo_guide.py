@@ -1,26 +1,35 @@
 #!/usr/bin/env python3
-"""The photo guide for a room of your own: two pages and a marker sheet to print.
+"""The photo guide for a room of your own: two pages and a marker sheet to print, and pages for bare walls.
 
-    python3 benchmarks/photo_guide.py                # docs/photo-guide.pdf and benchmarks/marker_sheet.json
+    python3 benchmarks/photo_guide.py                # docs/photo-guide.pdf, docs/wall-pages.pdf and benchmarks/marker_sheet.json
 
-Needs OpenCV (the pictures of the markers) and Chrome or Chromium (the PDF).
+Needs OpenCV (the pictures of the markers) and Chrome or Chromium (the guide).
 The marker sheet is drawn in millimetres. marker_sheet.json holds its layout for
 the program that finds the sheet in the photos: centres of the markers and of
-the crosses for the real objects, in mm from its lower left corner."""
+the crosses for the real objects, in mm from its lower left corner.
+
+The wall pages give COLMAP points that it finds again. In a simulation of a phone
+3 m away, matched against all pages at once, a page has about 500 such points from
+nearly in front and 50 from 50 degrees to the side. A page of text has 13 and 1:
+from there, its lines all look alike."""
 import json
 import math
+import random
 import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 # A4 landscape, millimetres from the lower left corner: centres of the markers (id: x, y) and of the crosses.
 SIZE, MARKERS = 40.0, {0: (32, 178), 1: (265, 178), 2: (32, 32), 3: (265, 32), 4: (148.5, 32)}
 CROSSES = {"A": (85, 88), "B": (148.5, 160), "C": (212, 88)}
 ROOF = {"center": (148.5, 128.25), "side": 148.5}  # half a sheet of A4, folded in the middle, stands at 45 degrees if its lower edges are on this square
+WALL_PAGES = 40
 INK, SOFT, LINE = "#1d2327", "#59636b", "#c9d0d5"
 ROUND = {1: "#1f6fb5", 2: "#c2571a", 3: "#2f7d4f", 4: "#7b4aa3", 5: "#9a2f4f"}
 
@@ -60,6 +69,66 @@ def marker_sheet():
     for name, (x, y) in CROSSES.items():
         o.append(f'<text x="{x + 12}" y="{210 - y - 1.6}" font-size="3.4" fill="#444">{notes[name]}</text>')
     return "".join(o) + "</svg>"
+
+
+def wall_page(k, cover=0.24, sizes=(7, 30), margin=10, gap=1.5):
+    """A page for a bare wall, as PDF operators in millimetres: random shapes of 7 to 30 mm that do not touch, black on a quarter of the page, different on every page."""
+    draw, (w, h), ink, scale = random.Random(1000 + k), (210, 297), 0.0, 2
+    full, o = np.zeros((h * scale, w * scale), np.uint8), []
+
+    def disc(x, y, r):  # four curves
+        turn = lambda a, t: f"{x + r * (math.cos(a) - t * math.sin(a)):.2f} {y + r * (math.sin(a) + t * math.cos(a)):.2f}"
+        return turn(0, 0) + " m " + " ".join(f"{turn(a, 0.5523)} {turn(a + math.pi / 2, -0.5523)} {turn(a + math.pi / 2, 0)} c" for a in (0, math.pi / 2, math.pi, 1.5 * math.pi)) + " h"
+
+    number = (slice(0, int(14 * scale)), slice(0, int(34 * scale)))
+    full[number] = 1  # keep this corner free
+    for _ in range(30000):
+        if ink > cover * w * h:
+            break
+        size, angle = math.exp(draw.uniform(*map(math.log, sizes))), draw.uniform(0, 2 * math.pi)
+        x, y = (draw.uniform(margin + size / 2, side - margin - size / 2) for side in (w, h))
+        at = lambda r, a: (x + r * math.cos(a), y + r * math.sin(a))
+        kind, mask = draw.choice(("disc", "corners", "bar", "ring")), np.zeros_like(full)
+        if kind in ("disc", "ring"):
+            r, hole = size / 2, 0.34 * size * (kind == "ring")
+            cv2.circle(mask, (round(x * scale), round(y * scale)), round(r * scale), 1, -1)  # nothing inside a ring either
+            o.append(disc(x, y, r) + (" " + disc(x, y, hole) if hole else ""))
+            area = math.pi * (r * r - hole * hole)
+        else:
+            if kind == "bar":
+                t = math.atan(draw.uniform(0.2, 0.5))
+                corners = [at(size / 2, angle + a) for a in (-t, t, math.pi - t, math.pi + t)]
+            else:
+                n = draw.randint(3, 5)
+                corners = [at(size / 2 * draw.uniform(0.75, 1.0), angle + 2 * math.pi * (i + draw.uniform(-0.25, 0.25)) / n) for i in range(n)]
+            cv2.fillPoly(mask, [np.round(np.array(corners) * scale).astype(int)], 1)
+            o.append(" ".join(f"{a:.2f} {b:.2f} {'l' if i else 'm'}" for i, (a, b) in enumerate(corners)) + " h")
+            area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(corners, corners[1:] + corners[:1]))) / 2
+        near = cv2.dilate(mask, np.ones((int(2 * gap * scale) + 1,) * 2, np.uint8))
+        if (full & near).any():
+            o.pop()
+            continue
+        full |= mask
+        ink += area
+    return f"{72 / 25.4:.6f} 0 0 {72 / 25.4:.6f} 0 0 cm 0 g " + " ".join(o) + f" f* 0.35 g BT /F 4.2 Tf 12 8 Td (wall {k + 1}) Tj ET"
+
+
+def write_pdf(path, pages):
+    """A4 pages from PDF operators. By hand, since a browser turns these shapes into megabytes."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Count {len(pages)} /Kids [{' '.join(f'{4 + 2 * k} 0 R' for k in range(len(pages)))}] >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    objects = [x.encode() for x in objects]
+    for k, page in enumerate(pages):
+        data = zlib.compress(page.encode(), 9)
+        objects += [f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Resources << /Font << /F 3 0 R >> >> /Contents {5 + 2 * k} 0 R >>".encode(),
+                    f"<< /Length {len(data)} /Filter /FlateDecode >>\nstream\n".encode() + data + b"\nendstream"]
+    out, at = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"), []
+    for k, x in enumerate(objects):
+        at.append(len(out))
+        out += f"{k + 1} 0 obj\n".encode() + x + b"\nendobj\n"
+    start = len(out)
+    out += f"xref\n0 {len(at) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{a:010d} 00000 n \n".encode() for a in at)
+    path.write_bytes(out + f"trailer\n<< /Size {len(at) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n".encode())
 
 
 def eye(x, y, to, n, r=2.55, arrow=5.5):
@@ -105,7 +174,7 @@ def exposure(k):
     """What the wall and the lamp look like in photo A, B and C."""
     wall, low, table = [("#e9dcc6", "#b9aa94", "#a07d55"), ("#4f4a42", "#2c2925", "#30261b"), ("#171512", "#0c0b0a", "#0e0b08")][k]
     shade = ["#ffffff", "#ffffff", "url(#shade)"][k]
-    return (f'<svg viewBox="0 0 48 32" class="expo"><defs><radialGradient id="wall{k}" cx="0.63" cy="0.4" r="0.75"><stop offset="0" stop-color="{wall}"/><stop offset="1" stop-color="{low}"/></radialGradient>'
+    return (f'<svg viewBox="0 2 48 27" class="expo"><defs><radialGradient id="wall{k}" cx="0.63" cy="0.4" r="0.75"><stop offset="0" stop-color="{wall}"/><stop offset="1" stop-color="{low}"/></radialGradient>'
             '<radialGradient id="shade" cx="0.5" cy="0.52" r="0.55"><stop offset="0" stop-color="#fff1c9"/><stop offset="0.6" stop-color="#e2ad5c"/><stop offset="1" stop-color="#9a6426"/></radialGradient></defs>'
             f'<rect width="48" height="32" fill="url(#wall{k})"/><rect y="25" width="48" height="7" fill="{table}"/>'
             f'<rect x="5" y="5" width="9" height="12" fill="{["#7f93a8", "#262b31", "#0e0f11"][k]}"/><path d="M6.5 8h6M6.5 10h6M6.5 12h4" stroke="{["#dfe6ec", "#59636b", "#1a1c1f"][k]}" stroke-width="0.7"/>'
@@ -118,13 +187,13 @@ STYLE = f"""
 * {{ box-sizing: border-box }}
 html {{ -webkit-print-color-adjust: exact; print-color-adjust: exact }}
 body {{ margin: 0; font: 400 9.4pt/1.42 Inter, "DejaVu Sans", sans-serif; color: {INK} }}
-.page {{ width: 210mm; height: 297mm; padding: 15mm 17mm 12mm; page-break-after: always; position: relative; overflow: hidden }}
+.page {{ width: 210mm; height: 297mm; padding: 13mm 17mm 12mm; page-break-after: always; position: relative; overflow: hidden }}
 .wide {{ page: wide; width: 297mm; height: 210mm; overflow: hidden }}
 .sheet {{ display: block; font-family: Inter, sans-serif }}
 h1 {{ font: 700 20pt/1.15 "Inter Display", Inter, sans-serif; letter-spacing: -0.01em; margin: 0 0 2mm }}
 h2 {{ font: 650 12pt/1.25 "Inter Display", Inter, sans-serif; margin: 5.2mm 0 1.6mm }}
 p {{ margin: 0 0 1.8mm }}
-.lead {{ color: {SOFT}; font-size: 10pt; max-width: 150mm }}
+.lead {{ color: {SOFT}; font-size: 10pt }}
 ul {{ margin: 0; padding: 0; list-style: none }}
 li {{ margin: 0 0 1.25mm; padding-left: 5.4mm; position: relative }}
 li::before {{ content: ""; position: absolute; left: 0.6mm; top: 0.62em; width: 1.3mm; height: 1.3mm; border-radius: 50%; background: {SOFT} }}
@@ -147,23 +216,23 @@ b {{ font-weight: 650 }}
 
 PAGE1 = f"""
 <h1>Photo guide for your room</h1>
-<p class="lead">From these photos I build a 3D copy of your room, place virtual objects in it and compare them with photos of real objects.
-Plan one evening: about an hour to prepare and an hour and a half to take the photos.</p>
+<p class="lead">From these photos I build a 3D copy of your room, place virtual objects in it and compare them with real ones.
+Plan one evening: an hour to prepare and an hour and a half for the photos.</p>
 
 <h2>1. What you need</h2>
 <ul class="check">
-<li><b>A camera with manual mode, or a phone</b> with an app that takes exposure series: Open Camera (Android, free), ProCam 8 or ProCamera (iPhone, paid functions). A tripod, even a small one, makes the photos better.</li>
-<li><b>Two lamps with large closed shades</b>, not dimmed, for example round paper lanterns of 40 cm. The bulb must not be visible from anywhere. Small shades are too bright for the photos.</li>
+<li><b>A camera with manual mode, or a phone</b> with an app that takes exposure series: Open Camera (Android, free), ProCamera or ProCam (iPhone, paid functions). A tripod, even a small one, makes the photos better.</li>
+<li><b>One or two lamps with large closed shades</b>, not dimmed: the ceiling lamp, if its shade is 30 cm wide or more, or round paper lanterns of 40 cm. Smaller shades are too bright, and no bulb may be visible.</li>
 <li><b>The marker sheet</b> on page 3, printed at 100%, and four blank sheets of the same white paper.</li>
 <li><b>Three real objects to compare with</b>: a matte white ball (polystyrene, 6 to 10 cm, from a craft shop), a mirror-like silver Christmas ball of about the same size, and a plain cardboard box of up to 8 cm.</li>
-<li>Tape, and posters or printed pages for bare walls.</li>
+<li>Tape, and about 30 <b>wall pages</b> (the file wall-pages.pdf), printed in black and white.</li>
 </ul>
 
 <h2>2. Prepare the room</h2>
 <ul>
 <li><b>Wait until it is dark</b>, close the curtains and switch on only the lamps. Daylight would change while you work.</li>
-<li><b>Place the table</b> so that you can walk around it. Tape the marker sheet flat onto it with a blank sheet underneath, and beside it two blank sheets on top of each other. Paper must always lie double, or the table shines through. Leave part of the table free.</li>
-<li><b>Give every bare wall some detail</b>: posters, or a printed page about every half metre, also a few on the ceiling if you can. The software finds out where you stood from such detail. All pages must be <b>different</b>: the same page in two places leads it astray.</li>
+<li><b>Place the table</b> so that at least three sides are free, and not right below a ceiling lamp. Tape the marker sheet flat onto it with a blank sheet underneath, and beside it two blank sheets on top of each other: single paper lets the table shine through. Leave part of the table free.</li>
+<li><b>Tape a wall page to every metre of bare wall</b>, high and low, a few to the ceiling, and two or three each to blinds, doors and wardrobes whose pattern repeats. They tell the software where you stood. Use <b>every page only once</b>. Posters are good, too, but pages of text all look alike to it.</li>
 <li><b>Cover mirrors</b>, switch off screens and put away everything private. Pictures of this room will be printed in the paper.</li>
 <li><b>From the first photo to the last, nothing moves</b>: no lamp, no chair, no curtain. Nobody else is in the pictures.</li>
 </ul>
@@ -176,33 +245,34 @@ Save RAW and JPEG, about 15 GB in all, or only JPEG, about 2 GB. One <b>series</
 <div>{exposure(1)}<p><b>Photo B, 8 times shorter</b> (3 stops darker). The room is dark, the lamp may still be white.</p></div>
 <div>{exposure(2)}<p><b>Photo C, 64 times shorter</b> (6 stops darker). Nearly black, but the lamp shows its shape.</p></div>
 </div>
-<div class="two">
-<p><b>Open Camera:</b> in the settings choose Camera2 API, 3 images and 3 stops for exposure bracketing. Then use the photo mode &#8220;Expo&#8221; and set the exposure time of photo B. The app adds A and C.</p>
-<p><b>Camera:</b> exposure bracketing (AEB or BKT) with 3 frames, 3 stops apart, around photo B. If yours only offers 1.5 or 2 stops, take 5 frames.</p>
+<div class="expos">
+<p><b>Open Camera (Android):</b> Camera2 API, exposure bracketing with 3 images and 3 stops. Choose the photo mode &#8220;Expo&#8221; and set the time of photo B.</p>
+<p><b>ProCamera (iPhone):</b> mode M, set ISO and the time of photo B. Switch on EB with 3 photos and drag the outer markers to &#8722;3 and +3 EV.</p>
+<p><b>Camera:</b> exposure bracketing (AEB or BKT) with 3 frames, 3 stops apart, around photo B. If yours only offers 2 stops, take 5 frames.</p>
 </div>
 <div class="note">
-<p><b>Test before you start.</b> Take one series with a lamp in the picture. If the lamp is plain white in photo C, take all photos 2 or 4 times shorter, or use a larger shade.
-A weaker bulb does not help, because it makes the walls darker too. Then take photo C five times. If the lamp changes or shows stripes, its bulb flickers: use another one.</p>
+<p><b>Test a few days before.</b> Take one series with the lamp and some wall in the picture, then photo C four more times, and send me these files as a ZIP. If the lamp is plain white in photo C, take all photos 2 to 8 times shorter, or choose larger steps (4 stops: 16 and 256 times shorter).
+Ceiling lamps need this, since they are several hundred times as bright as the walls. A weaker bulb does not help: it makes the walls darker, too. If the lamp changes from photo to photo or shows stripes, its bulb flickers: use another one.</p>
 </div>
 <div class="foot"><span>Photo guide, 1 January 2027</span><span>1 / 3</span></div>
 """
 
 PAGE2 = f"""
 <h2 style="margin-top:0">4. Take the photos</h2>
-<p>About 180 series, which makes 550 photos. The numbers in the plan show where you stand in each round, the arrows where the camera looks.</p>
+<p>About 180 series, or 550 photos. In the plan, a number shows where you stand in this round, its arrow where the camera looks.</p>
 <div class="route">
 <div>{plan()}
 <h2>Three rules for all rounds</h2>
 <ul>
 <li><b>Step sideways, do not just turn.</b> Half a step between two photos. Neighbouring photos show about two thirds of the same things.</li>
 <li><b>Hold still until the series is finished.</b> Repeat it if a photo is blurred.</li>
-<li><b>Keep your shadow off the table</b>, so do not stand between a lamp and the table.</li>
+<li><b>Keep your shadow off the table</b>, so do not stand or lean between a lamp and the table.</li>
 </ul>
 </div>
 <div>
 <div class="round"><i style="background:{ROUND[1]}">1</i><b>The table, 60 series.</b> Walk around it in three circles: camera at chest height, at eye height, and held high looking down. The marker sheet is in nearly every photo.</div>
 <div class="round"><i style="background:{ROUND[2]}">2</i><b>The room, 90 series.</b> Move along the walls with your back to them and photograph across the room. At every spot look left, straight and right. Do it once level and once tilted up, so that the ceiling and all corners are covered, and take a few of the floor.</div>
-<div class="round"><i style="background:{ROUND[3]}">3</i><b>The lamps, 15 series.</b> Each lamp from all sides you can reach, about 1 m away.</div>
+<div class="round"><i style="background:{ROUND[3]}">3</i><b>The lamps, 15 series.</b> Each lamp from all sides you can reach, about 1 m away. A ceiling lamp from a circle around it, looking up.</div>
 <div class="round"><i style="background:{ROUND[4]}">4</i><b>The real objects, 12 series.</b> White ball on cross A, box on B, silver ball on C; a small loop of tape underneath keeps the balls in place. Everything else stays as it is. Take 12 spots around the table, close enough that the objects are large in the picture.</div>
 <div class="round" style="margin-bottom:0"><i style="background:{ROUND[5]}">5</i><b>The folded paper, 4 series.</b> Put the objects away. Cut the last blank sheet in half, lay the halves on top of each other, fold both in the middle and stand them on the marker sheet like a roof, the lower edges on the four corner marks. One series from each side, looking down steeply. Turn it by a quarter, and two more.</div>
 </div>
@@ -230,9 +300,9 @@ PAGE2 = f"""
 
 <h2>6. Hand over the photos</h2>
 <ul>
-<li>Copy the <b>original files</b> into five folders: <b>1_table, 2_room, 3_lamps, 4_objects, 5_paper</b>. The test photos are not needed.</li>
+<li>Copy the <b>original files</b> into five folders: <b>1_table, 2_room, 3_lamps, 4_objects, 5_paper</b>.</li>
 <li>Do not edit, rename or crop them, and do not send them through a messenger or by e-mail. That shrinks them and deletes the exposure times I need.</li>
-<li>Put the folders on your computer, tell me where they are, and give me the values from the table above.</li>
+<li>Put the folders on your computer, tell me where they are, and give me the values from the table.</li>
 </ul>
 <div class="note"><p><b>If you are short of time</b>, rounds 1, 3, 4 and 5 matter most. For round 2, 40 series that cover every wall and the ceiling once are the minimum.
 Everything has to be done on the same evening, because afterwards the light and the things in the room are never quite the same.</p></div>
@@ -249,6 +319,7 @@ if __name__ == "__main__":
     pdf = here.parent / "docs" / "photo-guide.pdf"
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "guide.html").write_text(html)
-        subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", f"file://{tmp}/guide.html"], check=True, capture_output=True)
+        subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer", "--disable-pdf-tagging", f"--print-to-pdf={pdf}", f"file://{tmp}/guide.html"], check=True, capture_output=True)
+    write_pdf(pdf.with_name("wall-pages.pdf"), [wall_page(k) for k in range(WALL_PAGES)])
     (here / "marker_sheet.json").write_text(json.dumps({"dictionary": "DICT_4X4_50", "marker_mm": SIZE, "markers": MARKERS, "crosses": CROSSES, "roof": ROOF, "scale_bar_mm": 100}, indent=1) + "\n")
     print(pdf)

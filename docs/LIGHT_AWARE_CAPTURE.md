@@ -134,10 +134,10 @@ the places from above.
 ### Protocol for a room of your own
 
 This is the experiment the paper needs most. One room, an evening. The [photo guide](photo-guide.pdf) has the steps
-to take along, for both papers at once, with a marker sheet to print (`benchmarks/photo_guide.py` makes it). In short:
+to take along, for both papers at once, with a marker sheet to print, and there are [pages for bare walls](wall-pages.pdf) (`benchmarks/photo_guide.py` makes all of this). In short:
 
-1. **Prepare.** A room with matte walls and two lamps with large closed shades, at night. COLMAP needs detail to find the camera positions, so choose a room with
-   posters, books and furniture, or tape different printed pages to bare walls. A phone with a
+1. **Prepare.** A room with matte walls and one or two lamps with large closed shades, at night; a ceiling lamp will do if its shade is 30 cm wide. COLMAP needs detail to find the camera positions, so choose a room with
+   posters, books and furniture, and tape a wall page to every metre of bare wall, each page only once. From 3 m, COLMAP finds about 500 points of such a page again, and 13 of a page of text, whose lines all look alike. A phone with a
    depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). The marker sheet and a sheet of white office paper lie flat on the table, each
    with another sheet underneath, or the table shines through. The two halves of one more will be folded together.
    Focus, white balance and ISO stay fixed. Every spot gets a series of three exposures: one for the walls, then 3 and 6 stops darker.
