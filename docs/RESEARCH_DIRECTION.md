@@ -32,7 +32,7 @@ where its lamps are*.
 | 7 | Read in full: GraftRay, 3DIS, LiveRelight, EAG-PT, PTIR-GS, Condor et al. Forward citations | **done** ([notes](LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)); search again right before submission |
 | 8 | Paper 1: `paper/`, complete draft with trained captures. Open: a real room, the layout of Eurographics ([list](../paper/README.md#before-submission), [venues](#eurographics-and-egsr-2027)) | in progress |
 | 9a | Light-aware capture: the range without guessing how bright hidden light is, planner for photos and exposures, rooms that break the assumptions, a tool for trained captures, first draft in `paper2/` | **done** on fused captures and on trained captures of five rooms |
-| 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | needs a camera, an afternoon and a GPU |
+| 9b | A real room captured twice, casually and completely ([protocol](LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)): **the go / no-go decision for paper 2** | next: paper 2 waits for it (decided on 1 January 2027). Needs a camera, a dark evening ([photo guide](photo-guide.pdf)) and a GPU or a day on a CPU |
 | 9c | Until then: real photographs of three public rooms, a few of a place against all of the room (`benchmarks/real_light.py`) | **done** (1 January 2027, with the final rules): the range holds in all 268 cases, and a sheet of paper and four photos cut the error from 65% to 9% (ordinary photos) and from 40% to 8% (HDR) ([LIGHT_AWARE_CAPTURE.md](LIGHT_AWARE_CAPTURE.md#what-we-found)) |
 
 ### Eurographics and EGSR 2027
@@ -40,9 +40,9 @@ where its lamps are*.
 Official calls, read on 28 December 2026. The same paper cannot go to both: EGSR takes no contributions that a peer-reviewed venue
 has published, and sends extended versions of conference papers to CGF instead. A poster is the exception.
 
-| | Poster | Full paper | Short paper (optional) |
+| | Poster | Full paper | Short paper (not in 2027) |
 |---|---|---|---|
-| Paper | 1 | 1 | 2 |
+| Paper | 1 | 1, and 2 if the photos of our own room are there in time | 2, but it waits for these photos |
 | Where | [Eurographics](https://eg2027.isti.cnr.it/call-for-posters/), Lucca, 10-14 May | [EGSR](https://egsr2027.usi.ch/), Lugano, 5-7 July | [Eurographics](https://eg2027.isti.cnr.it/call-for-short-papers/), Lucca, 10-14 May |
 | Deadline | 27 February, 23:59 UTC | not announced; [in 2026](https://egsr2026.inria.fr/call-for-papers/) abstract 8 April, paper 15 April | 22 January, 23:59 UTC |
 | Answer, final version | 15 March, 31 March | in 2026: 25 May, 10 June | 26 March, 19 April |
@@ -50,6 +50,9 @@ has published, and sends extended versions of conference papers to CGF instead. 
 | Published in | EG digital library | CGF or EG digital library, as the reviewers decide | EG digital library |
 | Reuse | "can later be reused by the original authors for a more extensive publication (e.g., a full paper)" | - | an extended version goes to CGF, not to EGSR |
 | Generative AI | "can utilize generative AI tools for preparing their submissions" | in 2026: "grammar corrections and other similar tasks" | "grammar corrections" |
+
+**Decided on 1 January 2027: paper 2 waits for the photos of our own room** (stage 9b) instead of going to the short papers in January. With the photos by the end of
+February it can be submitted to EGSR together with paper 1. Each of the two then cites the other without its author and brings it along as additional material.
 
 For all three: anonymous submission; one author registers and presents in person. "Public code or data repositories corresponding to the
 submission that allow determining the author's identity" are not allowed, so this repository has to be private, or the papers

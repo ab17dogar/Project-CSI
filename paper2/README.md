@@ -36,7 +36,7 @@ the sentences around them again: a macro updates a number, not a claim.
 
 ## Before submission
 
-- [ ] **A real room, captured twice, with a real sheet of paper.** The [protocol](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)
+- [ ] **A real room, captured twice, with a real sheet of paper. The submission waits for it** (decided on 1 January 2027). The [protocol](../docs/LIGHT_AWARE_CAPTURE.md#protocol-for-a-room-of-your-own)
       takes an evening and a camera. In the public rooms below, nobody measured the light, and the sheet of paper is computed.
 - [x] Real photographs of three public rooms (`benchmarks/real_light.py`): a few photos that show a place are the casual capture, and all photos of the room together the truth.
 - [x] All studies repeated with the final rules (1 January 2027): the simplest light within one standard error of the best, captured lamps scaled to the light of the photos, probes in front of rough walls,
@@ -48,7 +48,7 @@ the sentences around them again: a macro updates a number, not a claim.
 - [x] Compare every sentence about related work with the full texts (26 December 2026,
       [what came out](../docs/LITERATURE_REVIEW.md#checked-in-the-full-texts-26-december-2026)). LightHarmony3D and AIR, both from 2026, read the walls as we do.
 - [ ] Search for new work right before submission; the closest papers are a few weeks old. Check the title of the IBM report by Kalaiah et al. (2004) on its first page; its server was down.
-- [x] The layout of Eurographics. Candidates: EGSR (Lugano, July 2027), Eurographics short papers (4 pages, 22 January 2027), [dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027).
+- [x] The layout of Eurographics. Candidate: EGSR (Lugano, July 2027), [dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027).
 - [x] Code for the reviewers: `make_code_archive.py paper2` packs the renderer, the method, the experiments and the numbers, and stops if a name is left in it. Make it again when the numbers are final.
 - [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
 - [ ] Disclose the use of AI tools as the venue and the university require.
