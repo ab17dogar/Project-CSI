@@ -34,7 +34,7 @@ Two details make it work:
   the tolerance grows and the range widens, instead of being wrong.
 - **A sheet of white paper.** Dark paint under much light looks like bright paint under little.
   One surface of known albedo settles that. With four photos of the subject, one more that shows a sheet of A4
-  narrows the range (brightest over darkest) from 5.7 to 2.4; twenty more photos of the subject narrow it to 3.0.
+  narrows the range (brightest over darkest) from 5.6 to 2.1; twenty more photos of the subject narrow it to 3.0.
   The estimate takes the sheet as a measurement and shows it as the photo does. Folded in the middle, the sheet stands like a roof and shows light from two
   sides, and after a quarter turn from the other two: two photos, and a narrower range.
 
@@ -50,28 +50,29 @@ the range of what the walls still allow (brightest over darkest):
 
 | Capture | Error as captured | Error of the estimate | Range | Range with a sheet of paper |
 |---|---:|---:|---:|---:|
-| 4 photos of the table, HDR | 32% | **6%** | 5.7 | **2.4** |
-| 4 photos, ordinary | 49% | **5%** | 7.8 | **2.9** |
-| 8 photos, ordinary | 44% | **4%** | 4.0 | **1.8** |
-| 24 photos, ordinary | 43% | **4%** | 3.6 | **1.9** |
+| 4 photos of the table, HDR | 33% | **3%** | 5.6 | **2.1** |
+| 4 photos, ordinary | 49% | **2%** | 7.2 | **2.4** |
+| 8 photos, ordinary | 44% | **2%** | 3.7 | **1.7** |
+| 24 photos, ordinary | 43% | **2%** | 3.4 | **1.7** |
 
-- **The range is honest.** Over all experiments it holds the truth in 3,346 of 3,348 cases. In the two exceptions the light the capture *already shows* is too bright; missing light never escaped the range.
+- **The range is honest.** Over all experiments it holds the truth in 3,356 of 3,360 cases. In the four exceptions the light the capture *already shows* is too bright; missing light never escaped the range.
   For this the captured lamps have to be right: before they were scaled to send the light of the photos, 120 ranges began above the truth.
 - **A sheet of paper is worth more than twenty photos of the subject.** Four photos of the table and the paper leave less doubt than
   24 without it. It also helps objects elsewhere in the room, 0.9 to 2.5 m from where it lay: with four HDR photos the range narrows
-  from 8.1 to 4.7.
+  from 6.5 to 3.0.
 - **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
-  10% error of its own instead of 5%, and the range grows from 2.1 to 5.8. It holds the truth in 167 of 168 such cases.
-- **The estimate rarely does harm.** It is worse than the capture as it is in 6 of 252 cases, most of them objects in the lamp room with HDR photos: one lamp is already in the photos, little is missing, and the
-  estimate adds light that is not there.
+  10% error of its own instead of 4%, and the range grows from 1.8 to 5.0. It holds the truth in 179 of 180 such cases.
+- **The estimate hardly ever does harm.** With the sheet of paper it is farther from the truth than the capture as it is in 1 of 252 cases.
+- **The sheet alone is not enough.** If everything unseen sends the same light, as much as the sheet asks for, the objects are off by 9% (HDR) and 17% (ordinary photos). The sheet tells how much light is missing,
+  the walls tell where it is.
 - **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
 
 | Shots added | 0 | 1 | 2 | 4 | 6 |
 |---|---:|---:|---:|---:|---:|
-| HDR: most new surface (an oracle) | 2.54 | 2.47 | 1.91 | 1.66 | 1.51 |
-| **HDR: ours** | 2.54 | 1.90 | 1.74 | 1.45 | 1.25 |
-| Ordinary: the oracle, every photo bracketed | 3.56 | 3.49 | 3.33 | 2.26 | 1.99 |
-| **Ordinary: ours** | 3.56 | 2.60 | 2.19 | 1.83 | 1.53 |
+| HDR: most new surface (an oracle) | 2.13 | 2.04 | 1.69 | 1.48 | 1.38 |
+| **HDR: ours** | 2.13 | 1.76 | 1.53 | 1.36 | 1.22 |
+| Ordinary: the oracle, every photo bracketed | 2.62 | 2.63 | 2.59 | 1.85 | 1.70 |
+| **Ordinary: ours** | 2.62 | 2.17 | 1.87 | 1.59 | 1.48 |
 
 **Trained captures.** Five of the rooms, trained with 3D Gaussian Splatting on a GPU from rendered photos. The settings were chosen on the rooms with lamps and
 with a window ([results](../benchmarks/results/light_trained)), then fixed for the rooms with ceiling panels, a partition and a glowing ceiling
@@ -90,19 +91,19 @@ if the lights are in them: photos of a table show half of the ceiling. Photograp
 ([why](CAPTURES.md#walls-need-distances)).
 
 **Real photos.** Three rooms that others photographed with exposure series (`benchmarks/real_light.py`, [results](../benchmarks/results/light_real)): a classroom, a conference room and a lecture room of 16 x 11 m.
-A white cube at 14 places, 4 or 12 photos that show the place, and all photos of the room (99 to 278) as the truth. The range holds in 253 of 256 cases, with a sheet of paper in 128 of 128. Average over the rooms, with a sheet of paper:
+A white cube at 14 places, 4 or 12 photos that show the place, and all photos of the room (99 to 278) as the truth. The range holds in 268 of 268 cases, with a sheet of paper in 134 of 134. Average over the rooms, with a sheet of paper:
 
 | Photos of the place | As captured | estimate | range |
 |---|---:|---:|---:|
-| 4, ordinary | 57% | **16%** | 14.8 |
-| 12, ordinary | 48% | **14%** | 7.3 |
-| 4, HDR | 36% | **28%** | 8.4 |
-| 12, HDR | 17% | **21%** | 4.1 |
+| 4, ordinary | 65% | **9%** | 7.2 |
+| 12, ordinary | 56% | **9%** | 4.5 |
+| 4, HDR | 40% | **8%** | 5.9 |
+| 12, HDR | 20% | **5%** | 3.5 |
 
-- With ordinary photos the estimate helps in every room (54% to 20%, 47% to 10%, 69% to 19% with four). **Use it for these.**
-- With HDR photos it helps in the two smaller rooms (52% to 15%, 37% to 8%) and does harm in the lecture room (19% to 60%), where the photos already show most of the light. To explain the walls it adds a few very bright lamps that no photo of the
-  place shows, often where there are none.
-- The ranges are wide, because these captures explain their own walls to within 13% only (5% in the synthetic rooms). Without a sheet of paper three of them start above the truth.
+- The estimate helps in every room, with ordinary photos (61% to 6%, 53% to 5%, 80% to 16% with four) and with HDR photos (56% to 7%, 44% to 6%, 21% to 12%). Only where the photos already show nearly all of the light, as twelve HDR photos
+  of the lecture room do, it adds a little that is not there (3% to 9%).
+- The sheet alone, with the same light from everything unseen, is off by 39% with four ordinary photos and by 12% with four HDR photos. With twelve HDR photos it does as well as the walls (4%).
+- The ranges are wide, because these captures explain their own walls to within 8% only (4% in the synthetic rooms).
 - The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
@@ -168,7 +169,7 @@ python3 benchmarks/light_aware.py estimates | colors | power  room_lamps ...   #
 python3 benchmarks/light_aware.py example   room_lamps           # what the worst case makes of the white walls, with and without paper
 python3 benchmarks/light_aware.py cost      room_lamps ...       # seconds per capture state and per decision, on a machine that does nothing else
 python3 benchmarks/real_cost.py conference:table lectureroom:place3     # the same for a place in a real room
-python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr   # what the objects see and how they look
+python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr room_lamps:hdr   # what the objects see and how they look
 python3 paper2/make_figures.py
 ```
 
@@ -196,5 +197,5 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 - Nothing unseen stands between known light and the object.
 - The capture's geometry is right where it exists.
 
-The first two are tested by breaking them; the range held in every case we tried. In real rooms it held with a sheet of paper, and in all but three cases without. The range covers light the
-capture is *missing*. Errors in what it does show are covered only on average, through the tolerance.
+The first two are tested by breaking them, and so are the exposures, the camera's curve, the size of the room and the color of the paper: the range held in 179 of 180 such cases, and the exception began 1.5% above the truth. In real rooms it held in all 268.
+The range covers light the capture is *missing*. Errors in what it does show are covered only on average, through the tolerance.

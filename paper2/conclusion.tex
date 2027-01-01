@@ -1,13 +1,12 @@
 \section{Limitations and conclusion}\label{sec:conclusion}
-\textbf{Real rooms.} A real camera adds errors of pose and exposure, blur and glare, and real walls are not perfectly matte. The tolerance that a capture measures on itself is meant to absorb such errors, and in the real rooms of Sec.~\ref{sec:real} it does, at the price of wide ranges.
-But there, all photos together stand in for the truth, the distances come from a capture of the whole room, and the sheet of paper is computed. Objects and a sheet that really lay in a room have yet to confirm the result.
+\textbf{Real rooms.} A real camera adds errors of pose and exposure, blur and glare, and real walls are not perfectly matte. In the real rooms of Sec.~\ref{sec:real} the true light therefore seldom meets the tolerance, and strictly the range is not guaranteed there. It held in every case, as it leaves far more room than these errors take.
+But all photos together stand in for the truth there, the distances come from a capture of the whole room, and the sheet of paper is computed. Objects and a sheet that really lay in a room have yet to confirm the result.
 \todo{Photograph a room twice, casually and completely, with a matte and a chrome ball as truth; the protocol is in the repository.}
 
-\textbf{Where little is missing.} The estimate is the simplest light that explains the walls well enough, and that can include lamps that are not there. With ordinary photos this hardly matters, because much light is missing. With full dynamic range it can make a good capture worse, as in the lecture room,
-and the range does not tell which of the two is closer to the truth.
+\textbf{What the estimate can get wrong.} It is the simplest light that explains the walls and the sheet, and that can include lamps that are not there. Single estimates can therefore be far off, in the worst real case by \RealWorst\%, and only the range tells that this is possible. Where little light is missing, the capture as it is may be the better choice.
 
 \textbf{What the range covers.} It bounds light that the capture is \emph{missing}, under the assumption that hidden light spreads evenly over patches of $0.6$\,m and leaves them
-diffusely. Finer patches allow worse hiding places and raise the upper limit (Table~\ref{tab:ablation}): against small hidden lamps the range is too optimistic. A focused spotlight aimed at the object alone would escape altogether. Errors in what the
+diffusely. Finer patches allow worse hiding places and raise the upper limit (Table~\ref{tab:ablation}): against small hidden lamps the range is too optimistic. A focused spotlight aimed at the object alone would escape altogether, and so would direct sunlight on a part of the floor that clips or that no photo shows, since floors do not shine in our model. Errors in what the
 capture does show enter only through the tolerance, which is an average over the walls. The captured lamps themselves have to send the right light, which the photos can check, as we do by scaling them.
 
 \textbf{Rooms.} The method needs visible surfaces that are mostly matte. Outdoors, or among glass and metal, few walls will testify.

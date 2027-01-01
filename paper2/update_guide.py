@@ -18,8 +18,8 @@ real = "\n".join(f"| {lab} | {cells(T(trained,k))} | {cells(T(others,k))} |" for
     ("80 photos of the table, HDR", "casual-hdr"), ("80 photos of the table, ordinary", "casual"), ("the whole room, ordinary", "complete"), ("the whole room, HDR", "complete-hdr")))
 both = trained + others
 photos = m.load("light_real"); sheet, missed = m.pick(photos, paper=1), [r for r in photos if not r["holds"]]
-change = lambda room, kind: f"{off(m.pick(sheet, room=room, kind=kind, photos=4), 'known')} to {off(m.pick(sheet, room=room, kind=kind, photos=4), 'estimate')}"
-harm = m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "estimate") > m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "known") + 0.05
+change = lambda room, kind, n=4: f"{off(m.pick(sheet, room=room, kind=kind, photos=n), 'known')} to {off(m.pick(sheet, room=room, kind=kind, photos=n), 'estimate')}"
+alone = lambda kind, n: off(m.pick(sheet, kind=kind, photos=n), "one_light")
 real_photos = "\n".join(f"| {n}, {label} | {cells(m.pick(sheet, photos=n, kind=kind))} |" for kind, label in (("clip", "ordinary"), ("hdr", "HDR")) for n in (4, 12))
 folded, key = m.load("light_real_folded"), lambda r: tuple(r[k] for k in ("room", "place", "photos", "set", "kind"))
 of_flat = {key(r): r for r in sheet}
@@ -27,6 +27,8 @@ fold = "" if not folded else "- **Fold the sheet** and stand it up like a roof, 
     f"{rng([of_flat[key(r)] for r in m.pick(folded, kind=kind)])} to {rng(m.pick(folded, kind=kind))} {label}" for kind, label in (("clip", "(ordinary)"), ("hdr", "(HDR)"))) + f". It holds the truth in {m.coverage(folded)[0]} of {len(folded)} cases.\n"
 sheets, misses = m.pick(s, paper=1), [r for r in al if not r["holds"]]
 worse = [r for r in sheets if abs(r["estimate"] - 1) > abs(r["known"] - 1)]
+ablation = m.load('light_ablation')
+sheet_only = lambda kind: off(m.pick(ablation, method='unseen = what the sheet asks for', input=kind), 'estimate')
 text=f'''## What we found
 
 ![A real conference room, and three objects on its table: as captured, as estimated, at both ends of the range, and in truth](../paper2/figures/teaser.png)
@@ -48,8 +50,9 @@ the range of what the walls still allow (brightest over darkest):
   from {EL(0)} to {EL(1)}.
 - **Broken assumptions widen the range instead of making it wrong.** With striped walls, posters and planks the capture reports
   {100*np.mean(m.col(P('patterned',4),'accuracy')):.0f}% error of its own instead of {100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}%, and the range grows from {rng(P('as assumed',4))} to {rng(P('patterned',4))}. It holds the truth in {m.coverage(st)[0]} of {len(st)} such cases.
-- **The estimate rarely does harm.** It is worse than the capture as it is in {len(worse)} of {len(sheets)} cases, most of them objects in the lamp room with HDR photos: one lamp is already in the photos, little is missing, and the
-  estimate adds light that is not there.
+- **The estimate hardly ever does harm.** With the sheet of paper it is farther from the truth than the capture as it is in {len(worse)} of {len(sheets)} cases.
+- **The sheet alone is not enough.** If everything unseen sends the same light, as much as the sheet asks for, the objects are off by {sheet_only('hdr')} (HDR) and {sheet_only('clipped')} (ordinary photos). The sheet tells how much light is missing,
+  the walls tell where it is.
 - **The planner knows where to look.** Range after adding shots to four photos of the table and one of the paper:
 
 | Shots added | 0 | 1 | 2 | 4 | 6 |
@@ -76,9 +79,9 @@ A white cube at {len({(r["room"], r["place"]) for r in photos})} places, 4 or 12
 |---|---:|---:|---:|
 {real_photos}
 
-- With ordinary photos the estimate helps in every room ({", ".join(change(k, "clip") for k in m.REAL)} with four). **Use it for these.**
-- With HDR photos it helps in the two smaller rooms ({change("classroom", "hdr")}, {change("conference", "hdr")}) {f"""and does harm in the lecture room ({change("lectureroom", "hdr")}), where the photos already show most of the light. To explain the walls it adds a few very bright lamps that no photo of the
-  place shows, often where there are none.""" if harm else f"""and does no harm in the lecture room ({change("lectureroom", "hdr")}), where the photos already show most of the light."""}
+- The estimate helps in every room, with ordinary photos ({", ".join(change(k, "clip") for k in m.REAL)} with four) and with HDR photos ({", ".join(change(k, "hdr") for k in m.REAL)}). Only where the photos already show nearly all of the light, as twelve HDR photos
+  of the lecture room do, it adds a little that is not there ({change("lectureroom", "hdr", 12)}).
+- The sheet alone, with the same light from everything unseen, is off by {alone("clip", 4)} with four ordinary photos and by {alone("hdr", 4)} with four HDR photos. With twelve HDR photos it does as well as the walls ({alone("hdr", 12)}).
 - The ranges are wide, because these captures explain their own walls to within {100*m.by_room(photos,lambda g:m.col(g,'accuracy').mean()):.0f}% only ({100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}% in the synthetic rooms).{f" Without a sheet of paper {m.word(len(missed))} of them start above the truth." if missed and all(r["lo"] > 1 and not r["paper"] for r in missed) else ""}
 {fold}- The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
 

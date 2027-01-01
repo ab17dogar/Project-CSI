@@ -1,0 +1,83 @@
+% The supplement of What the Walls Know, anonymous. Build: python3 make_supplement.py; pdflatex supplement (x2)
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,array,booktabs,graphicx,longtable,microtype,needspace}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\renewcommand{\thefigure}{S\arabic{figure}}\renewcommand{\thetable}{S\arabic{table}}\renewcommand{\thesection}{S\arabic{section}}
+\hypersetup{pdftitle={What the Walls Know: Light-Aware Capture for Object Insertion. Supplement}}
+\title{\bfseries What the Walls Know:\\Light-Aware Capture for Object Insertion\\[4pt]\large Supplement: every case, and all settings}
+\author{}\date{}
+\begin{document}
+\maketitle\vspace{-3em}
+\noindent Brightness is always relative to the truth, in the green channel. \emph{Error}: mean distance from the truth, in percent. \emph{Range}: the brightest possible value divided by the darkest, geometric mean.
+\emph{Holds}: how many ranges contain the truth. \emph{Own}: $\varepsilon$, the error that a capture finds on its own walls.
+
+\section{A few photos of the table, and the whole room}
+Fig.~\ref{fig:cases} has every case behind Fig.~4 and Table~1 of the paper: three objects, and for four photos three sets of them.
+
+\begin{figure}[!ht]
+\centering\includegraphics[width=\textwidth]{supp_cases}
+\caption{The brightness of every object in every set of photos: as captured, as estimated with a sheet of paper, and everything that the walls allow, without and with the sheet.}\label{fig:cases}
+\end{figure}
+\clearpage
+
+\section{The planner, room by room}
+\begin{figure}[!ht]
+\centering\includegraphics[width=\textwidth]{supp_plans}
+\caption{How far the possible answers still differ after each shot that is added to four photos of the table and one of the sheet. Mean over the three objects and two starting sets. Nothing clips under the glowing ceiling.}\label{fig:plans}
+\end{figure}
+
+\section{Away from the sheet}
+\begin{figure}[!ht]
+\centering\includegraphics[width=\textwidth]{supp_elsewhere}
+\caption{White cubes at twelve random places in each of the six rooms, lit by what four photos of the table show: the error of their brightness, by their distance from the sheet. Lines: means over cubes at similar distances.}\label{fig:elsewhere}
+\end{figure}
+
+\section{Would the true light pass?}
+\begin{figure}[!ht]
+\centering\includegraphics[width=\textwidth]{supp_tolerance}
+\caption{The mean error that a capture allows, and the one that the true light makes on its tiles. Above the line, the true light fails the capture's own test.}\label{fig:tolerance}
+\end{figure}
+\clearpage
+
+\section{Ablation, room by room}
+\begin{table}[!ht]
+\centering\footnotesize\setlength{\tabcolsep}{3.2pt}
+\input{tables/supplement_ablation}
+\caption{Four photos of the table, three sets of them: error of the three objects (\%) and range.}\label{tab:ablation}
+\end{table}
+
+\section{Trained captures, room by room}
+\begin{table}[!ht]
+\centering\footnotesize\setlength{\tabcolsep}{5pt}
+\input{tables/supplement_trained}
+\caption{A white cube at three places in each capture; estimate and range with a sheet of paper.}\label{tab:trained}
+\end{table}
+\clearpage
+
+\section{Real rooms: variants}
+\begin{table}[!ht]
+\centering\footnotesize\setlength{\tabcolsep}{3.2pt}
+\input{tables/supplement_variants}
+\caption{Four photos of each place and a sheet of paper.}\label{tab:variants}
+\end{table}
+
+\section{Settings}
+\begin{table}[!ht]
+\centering\footnotesize
+\input{tables/supplement_settings}
+\caption{Every constant of the method.}\label{tab:settings}
+\end{table}
+\clearpage
+
+\section{Real rooms: every case}
+The white cube in every case behind Fig.~7 and Table~3 of the paper: as captured, as estimated, and its range, without a sheet of paper, with one, and with one that is folded (four photos only). \emph{Alone}: what the sheet can do without the walls.
+
+{\footnotesize\setlength{\tabcolsep}{4pt}
+\input{tables/supplement_real}}
+\end{document}

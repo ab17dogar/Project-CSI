@@ -66,7 +66,7 @@ start one per room. All of Secs. 4.1 to 4.5, 4.8 and 4.9 together take about 16 
 | Sec. 3.5, white walls in the worst case | `python3 benchmarks/light_aware.py example room_lamps` |
 | Sec. 4.1, main result, colors | `python3 benchmarks/light_aware.py subject ROOMS`, `... colors ROOMS` |
 | A real mirror ball, and learned ones | `python3 benchmarks/learned_light.py photos`, `python3 benchmarks/chrome_balls.py ...`, `python3 benchmarks/learned_light.py evaluate` |
-| Pictures | `python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr` |
+| Pictures | `python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr room_lamps:hdr` |
 | Sec. 4.2, which photo next | `python3 benchmarks/light_aware.py plan ROOMS`, and with `--clipped --strategies subject surface bracket "look ahead"` |
 | Sec. 4.3, anywhere in the room | `python3 benchmarks/light_aware.py elsewhere ROOMS` |
 | Sec. 4.4, is the tolerance honest? | `python3 benchmarks/light_aware.py tolerance ROOMS` |

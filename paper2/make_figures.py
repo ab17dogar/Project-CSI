@@ -77,6 +77,13 @@ def coverage(rows):
     return int(col(rows, "holds").sum()), len(rows)
 
 
+def trust(rows):
+    """The cases in thirds, from the narrowest range to the widest: where each third ends, and how far the estimates are off in each."""
+    w, e = col(rows, "hi") / col(rows, "lo"), np.abs(col(rows, "estimate") - 1)
+    thirds = np.array_split(np.argsort(w), 3)
+    return [w[k].max() for k in thirds], [e[k].mean() for k in thirds]
+
+
 def by_room(rows, f):
     """f per room, then averaged: rooms count equally."""
     groups = defaultdict(list)
@@ -182,17 +189,21 @@ def fig_subject(rows):
     fig.savefig(FIG / "subject.pdf", metadata={"CreationDate": None})
 
 
-def fig_plan(hdr, clipped, name="plan", worst=0.19, start="4 photos of the subject and a sheet of paper"):
-    style = {"subject": ("more photos of the subject", MUTED, (0, (1, 1.2))), "random": ("random", MUTED, "-"),
-             "surface": ("most new surface (oracle)", ORANGE, "-"), "bracket": ("the same, every photo bracketed", ORANGE, (0, (3, 1.2))),
-             "response": ("where light would matter", GREEN, "-"), "look ahead": ("where the worst case hides (ours)", BLUE, "-")}
+STRATEGIES = {"subject": ("more photos of the subject", MUTED, (0, (1, 1.2))), "random": ("random", MUTED, "-"),
+              "surface": ("most new surface (oracle)", ORANGE, "-"), "bracket": ("the same, every photo bracketed", ORANGE, (0, (3, 1.2))),
+              "response": ("where light would matter", GREEN, "-"), "look ahead": ("where the worst case hides (ours)", BLUE, "-")}
+
+
+def fig_plan(hdr, clipped, name="plan", start="4 photos of the subject and a sheet of paper"):
     fig, axes = plt.subplots(2, 2, figsize=(7.1, 3.7), sharex=True, sharey="row")
+    worst = 0
     for j, (rows, title) in enumerate(((hdr, "Photos with full dynamic range"), (clipped, "Ordinary photos; a short exposure counts as a shot"))):
         steps = sorted({int(r["added"]) for r in rows})
-        for s in [k for k in style if any(r["strategy"] == k for r in rows)]:
-            label, c, ls = style[s]
+        for s in [k for k in STRATEGIES if any(r["strategy"] == k for r in rows)]:
+            label, c, ls = STRATEGIES[s]
             for i, f in enumerate((ratio, lambda q: off(q, "estimate"))):
                 y = [by_room(pick(rows, strategy=s, added=n), f) for n in steps]
+                worst = max(worst, *y) if i else worst
                 axes[i, j].plot(steps, y, color=c, ls=ls, lw=2 if s == "look ahead" else 1.4, marker="o", ms=3.5, mec="white", mew=0.6,
                                 label=label, zorder=5 if s == "look ahead" else 3)
         axes[0, j].set_title(title, fontsize=7.5, loc="left")
@@ -202,8 +213,10 @@ def fig_plan(hdr, clipped, name="plan", worst=0.19, start="4 photos of the subje
     axes[1, 0].set_ylabel("error of the estimate")
     axes[1, 0].yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f}%")
     axes[0, 0].set_ylim(bottom=1)
-    axes[1, 0].set_ylim(0, worst)
-    axes[1, 0].set_yticks(np.arange(0, worst, 0.05 if worst < 0.3 else 0.1))
+    axes[0, 0].set_yticks(np.arange(1, axes[0, 0].get_ylim()[1], 0.5))
+    top = 1.9 * worst  # the legend needs room
+    axes[1, 0].set_ylim(0, top)
+    axes[1, 0].set_yticks(np.arange(0, top, next(d for d in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5) if top / d < 6)))
     for ax in axes.ravel():
         ax.grid(axis="y", color=GRID, lw=0.5)
         ax.tick_params(length=0)
@@ -211,18 +224,19 @@ def fig_plan(hdr, clipped, name="plan", worst=0.19, start="4 photos of the subje
     fig.savefig(FIG / f"{name}.pdf", metadata={"CreationDate": None})
 
 
-CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off",
+CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off", "camera raised the contrast": "camera raised the contrast",
          "room 0.5 m larger than assumed": "room 0.5 m larger than assumed", "paper 10% darker than assumed": "paper 10% darker than assumed", "glossy": "satin walls, polished floor",
          "clutter": "unseen furniture blocks light", "patterned": "planks, stripes, posters, rug"}
 
 
 def fig_stress(rows):
     """Every single range: does it hold the truth?"""
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 3.0), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 3.2), sharey=True)
     for ax, n in zip(axes, (4, 12)):
         y, ticks = 0.0, []
         for case, label in CASES.items():
-            q = pick(rows, case=case, photos=n)
+            if not (q := pick(rows, case=case, photos=n)):
+                continue
             top = y
             for kind, c in (("hdr", BLUE), ("clipped", ORANGE)):
                 for r in sorted(pick(q, input=kind), key=lambda r: r["hi"]):
@@ -309,6 +323,11 @@ def ablation_table(rows):
                 if q[0]["lo"] != "":
                     out[f"AblRange{name}{K}"] = f"{by_room(q, ratio):.1f}"
     out["AblKnownHdr"], out["AblKnownClip"] = known
+    for room, name in (("room_uplight", "Uplight"), ("room_glow", "Glow"), ("room_panels", "Panels")):
+        if q := pick(rows, method="unseen = what the sheet asks for", room=room):
+            out[f"AblSheet{name}"] = pct(off(q, "estimate"))
+    times = sorted(float(out[f"AblRangePaint{K}"]) / float(out[f"AblRangeOurs{K}"]) for K in ("Hdr", "Clip"))
+    out["AblPaintTimes"] = " to ".join(dict.fromkeys(word(round(x)) for x in times))
     return out
 
 
@@ -334,6 +353,8 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
         miss = [r for r in rows if not r["holds"]]
         out[f"MissBy{name}"] = pct(max([max(r["lo"] - 1, 1 - r["hi"]) for r in miss], default=0))
     everything = subject + hdr + clipped + elsewhere + stress
+    ends, errors = trust(pick(subject, paper=1) + hdr + clipped + pick(elsewhere, paper=1) + stress)
+    out.update(TrustNarrow=f"{ends[0]:.1f}", TrustWide=f"{ends[1]:.1f}", TrustErrNarrow=pct(errors[0]), TrustErrWide=pct(errors[2]))
     out["HoldsAll"], out["OfAll"] = (f"{v:,}".replace(",", "\\,") for v in coverage(everything))
     miss = [r for r in everything if not r["holds"]]
     # The text says that every exception is a capture whose own light is too bright.
@@ -344,6 +365,8 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
         out["MissLoHigh"] = f"{100 * max(r['lo'] - 1 for r in miss):.1f}"
     sheet = pick(subject, paper=1)
     out["EstWorse"], out["EstCases"] = str(sum(abs(r["estimate"] - 1) > abs(r["known"] - 1) for r in sheet)), str(len(sheet))
+    errors = np.abs(col([r for r in sheet if r["photos"] <= 24], "estimate") - 1)
+    out["EstNinety"], out["EstFarthest"] = pct(np.quantile(errors, 0.9)), pct(errors.max())
     out["ElseNear"], out["ElseFar"] = (f"{f(col(elsewhere, 'distance')):.1f}" for f in (min, max))
     for name, rows in (("Hdr", hdr), ("Clip", clipped)):
         for s in sorted({r["strategy"] for r in rows}):
@@ -366,6 +389,9 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
             out[f"StressRatio{C}{N}"] = f"{by_room(q, ratio):.1f}"
     for case, C in (("as assumed", "Base"), ("paper 10% darker than assumed", "DarkPaper")):
         out[f"StressEst{C}"] = pct(by_room(pick(stress, case=case), lambda g: off(g, "estimate")))
+    for case, C in (("glossy", "Satin"), ("camera raised the contrast", "Contrast")):
+        if q := pick(stress, case=case, photos=4):
+            out[f"StressEst{C}"] = pct(by_room(q, lambda g: off(g, "estimate")))
     for r in ("clay", "plastic", "metal", "chrome"):
         for n, N in ((4, "Four"), (12, "Twelve"), (30, "Thirty")):
             q = pick(materials, object=r, photos=n)
@@ -379,7 +405,8 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
         ok = (col(tolerance, "true_mean") <= col(tolerance, "mean")) & (col(tolerance, "true_tail") <= col(tolerance, "tail")) & \
              (col(tolerance, "true_paper") <= col(tolerance, "paper"))
         out.update(TolPass=str(int(ok.sum())), TolAll=str(len(ok)), TolMean=f"{100 * col(tolerance, 'mean').mean():.1f}",
-                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}", TolExcess=f"{max(np.ceil(100 * (col(tolerance, 'true_mean') / col(tolerance, 'mean')).max() - 100), 0):.0f}")
+                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}", TolExcess=f"{max(np.ceil(100 * (col(tolerance, 'true_mean') / col(tolerance, 'mean')).max() - 100), 0):.0f}",
+                   TolExcessLarge=f"{max(np.ceil(100 * (col(tolerance, 'true_tail') / col(tolerance, 'tail')).max() - 100), 0):.0f}")
     out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
     return out
@@ -490,8 +517,8 @@ def trained_table(groups):
                 q, t = pick(rows, capture=name), [d["traced"] for (_, n), d in info.items() if n == name]
                 a, b = pick(q, paper=0), pick(q, paper=1)
                 cells += [f"{100 * np.mean([d[k] for d in t]):.0f}" for k in ("off_median_m", "off_90_m")]
-                cells += [f"{100 * by_room(q, lambda g: col(g, 'accuracy').mean()):.0f}", f"{100 * by_room(a, lambda g: off(g, 'known')):.0f}",
-                          f"{100 * by_room(b, lambda g: off(g, 'estimate')):.0f}", f"{by_room(b, ratio):.1f}", "%d/%d" % coverage(q)]
+                cells += [pct(by_room(q, lambda g: col(g, "accuracy").mean())), pct(by_room(a, lambda g: off(g, "known"))),
+                          pct(by_room(b, lambda g: off(g, "estimate"))), f"{by_room(b, ratio):.1f}", "%d/%d" % coverage(q)]
             body.append(" & ".join(cells))
     titles = "" if len(groups) == 1 else "".join(rf"& \multicolumn{{7}}{{c}}{{{title}}} " for title, _, _ in groups) + r"\\ " + "".join(
         rf"\cmidrule(lr){{{2 + 7 * k}-{8 + 7 * k}}}" for k in range(len(groups))) + "\n"
@@ -502,7 +529,7 @@ def trained_table(groups):
 def trained_numbers(rows, info, prefix="Tr"):
     """Macros for Sec. Trained captures, added to numbers.tex. Tr: the rooms
     the settings were chosen on, Te: the others."""
-    out = {}
+    out, own = {}, []
     for base in ("casual", "complete"):
         for option, tag in (("plain", "Plain"), ("nodepth", "Rays"), ("", "Depth"), ("hdr", "Hdr")):
             name = base + "-" * bool(option) + option
@@ -512,16 +539,16 @@ def trained_numbers(rows, info, prefix="Tr"):
             a, b, key = pick(q, paper=0), pick(q, paper=1), base.capitalize() + tag
             out["TrOff" + key] = f"{100 * np.mean([d['off_median_m'] for d in t]):.0f}"
             out["TrOffNinety" + key] = f"{100 * np.mean([d['off_90_m'] for d in t]):.0f}"
-            out["TrOwn" + key] = f"{100 * by_room(q, lambda g: col(g, 'accuracy').mean()):.0f}"
-            out["TrKnown" + key] = f"{100 * by_room(a, lambda g: off(g, 'known')):.0f}"
-            out["TrEst" + key] = f"{100 * by_room(b, lambda g: off(g, 'estimate')):.0f}"
+            own.append(by_room(q, lambda g: col(g, "accuracy").mean()))
+            out["TrOwn" + key] = pct(own[-1])
+            out["TrKnown" + key] = pct(by_room(a, lambda g: off(g, "known")))
+            out["TrEst" + key] = pct(by_room(b, lambda g: off(g, "estimate")))
             out["TrRange" + key] = f"{by_room(b, ratio):.1f}"
     out["TrHolds"], out["TrAll"] = coverage(rows)
-    out["TrKnownAll"], out["TrEstAll"] = f"{100 * off(rows, 'known'):.0f}", f"{100 * off(rows, 'estimate'):.0f}"
-    own = [float(v) for k, v in out.items() if k.startswith("TrOwn")]
+    out["TrKnownAll"], out["TrEstAll"] = pct(off(rows, "known")), pct(off(rows, "estimate"))
     psnr = [r["psnr"] for r in rows if "hdr" not in r["capture"]]
     out["TrPsnrLow"], out["TrPsnrHigh"] = f"{min(psnr):.0f}", f"{max(psnr):.0f}"
-    out["TrOwnLow"], out["TrOwnHigh"] = f"{min(own):.0f}", f"{max(own):.0f}"
+    out["TrOwnLow"], out["TrOwnHigh"] = pct(min(own)), pct(max(own))
     with open(HERE / "numbers.tex", "a") as f:
         f.write("".join(f"\\newcommand{{\\{prefix + k[2:]}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
@@ -599,6 +626,12 @@ def real_rooms(rows):
     out["RealPaperHolds"], out["RealPaperAll"] = coverage(sheet)
     out |= {"RealBetter": sum(abs(r["estimate"] - 1) < abs(r["known"] - 1) for r in sheet), "RealOwnMean": pct(by_room(rows, lambda g: col(g, "accuracy").mean())),
             "RealMissedWord": word(len(missed))}
+    errors, (_, thirds) = np.abs(col(sheet, "estimate") - 1), trust(sheet)
+    out |= {"RealTrustErrRest": pct(np.mean(thirds[:2])), "RealTrustErrWide": pct(thirds[2]), "RealMedian": pct(np.median(errors)), "RealNinety": pct(np.quantile(errors, 0.9)), "RealWorst": pct(errors.max())}
+    worse = [r for r in sheet if abs(r["estimate"] - 1) >= abs(r["known"] - 1)]
+    out |= {"RealWorseWord": word(len(worse)), "RealWorseKnown": pct(off(worse, "known") if len(worse) < 2 else np.abs(col(worse, "known") - 1).max())}
+    if "one_light" in sheet[0]:
+        out["RealOneHallClip"] = pct(off(pick(sheet, room="lectureroom", kind="clip", photos=4), "one_light"))
     if missed:
         out |= {"RealMissLow": pct(min(col(missed, "lo")) - 1), "RealMissHigh": pct(max(col(missed, "lo")) - 1)}
     for n, count in ((4, "Four"), (12, "Twelve")):  # where the estimate fails: the lecture room with full dynamic range
@@ -654,14 +687,26 @@ def real_plan(hdr, clipped):
             for n, count in enumerate(few):
                 q = pick(rows, strategy=s, added=n)
                 name = f"{kind}{s.title().replace(' ', '')}{count}"
-                out |= {f"RealPlan{name}": f"{by_room(q, ratio):.1f}", f"RealPlanErr{name}": f"{100 * by_room(q, lambda g: off(g, 'estimate')):.0f}", f"RealPlanKnown{name}": f"{100 * by_room(q, lambda g: off(g, 'known')):.0f}"}
+                out |= {f"RealPlan{name}": f"{by_room(q, ratio):.1f}", f"RealPlanErr{name}": pct(by_room(q, lambda g: off(g, "estimate"))), f"RealPlanKnown{name}": pct(by_room(q, lambda g: off(g, "known")))}
         out[f"RealPlanShort{kind}"] = sum(r["action"] == "short" for r in pick(rows, strategy="look ahead"))
         out |= dict(zip((f"RealPlanHolds{kind}", f"RealPlanAll{kind}"), coverage(rows)))
     out["RealPlanCases"] = len({(r["room"], r["place"]) for r in hdr + clipped})
-    worst = max(by_room(pick(rows, strategy=s, added=n), lambda g: off(g, "estimate")) for rows in (hdr, clipped) for s in {r["strategy"] for r in rows} for n in range(len(few)))
-    fig_plan(hdr, clipped, "real_plan", 1.12 * worst, "4 photos of the place and a sheet of paper")
+    fig_plan(hdr, clipped, "real_plan", "4 photos of the place and a sheet of paper")
     with open(HERE / "numbers.tex", "a") as f:
         f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+
+
+def cost_numbers(rows):
+    """Seconds on one core, from the fastest to the slowest of three rooms; CostStep...: the means with the 400 tiles of the planner; CostReal: a place in the real rooms."""
+    rooms, real = [r for r in rows if "choose" in r], [r for r in rows if "total" in r]
+    every, few = [r for r in rooms if r["tiles"] > 450], [r for r in rooms if r["tiles"] <= 450]
+    mean = lambda *keys: f"{sum(col(few, k).mean() for k in keys):.0f}"
+    span = lambda q, key, to=0: f"{round(col(q, key).min(), to):.0f}--{round(col(q, key).max(), to):.0f}"
+    out = {"CostTiles": span(every, "tiles", -1), "CostSimulate": span(every, "simulate"), "CostSolve": span(every, "solve"), "CostStepState": mean("simulate", "solve"), "CostStepChoose": mean("choose")}
+    if real:
+        out.update(CostReal=span(real, "total"), CostRealUnknowns=span(real, "unknowns", -2))
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in out.items()))
 
 
 def main():
@@ -676,34 +721,38 @@ def main():
     fig_stress(data["stress"])
     tables(data["subject"], data["elsewhere"])
     numbers(*data.values(), load("light_power"))
-    plan = data["plan_clipped"]
-    later = [100 * by_room(pick(plan, strategy=k, added=n), lambda g: off(g, "estimate")) for k in {r["strategy"] for r in plan} for n in range(1, 7)]
+    later = [by_room(pick(plan, strategy=k, added=n), lambda g: off(g, "estimate")) for plan in (data["plan_hdr"], data["plan_clipped"]) for k in {r["strategy"] for r in plan} for n in range(1, 7)]
     settings = load("light_estimates")
     with open(HERE / "numbers.tex", "a") as f:
         for kind, tag in (("hdr", "Hdr"), ("clipped", "Clip")):  # 2 to 24 photos of the table, not one lucky number of them
             few = [r for r in pick(data["subject"], input=kind, paper=1) if r["photos"] <= 24]
             for key, name in (("known", "Known"), ("estimate", "Est")):
-                f.write(f"\\newcommand{{\\{name}Few{tag}}}{{{100 * np.mean([by_room(pick(few, photos=n), lambda g: off(g, key)) for n in (2, 4, 8, 24)]):.0f}}}\n")
-        f.write(f"\\newcommand{{\\PlanErrClipMin}}{{{min(later):.0f}}}\n\\newcommand{{\\PlanErrClipMax}}{{{max(later):.0f}}}\n")
+                f.write(f"\\newcommand{{\\{name}Few{tag}}}{{{pct(np.mean([by_room(pick(few, photos=n), lambda g: off(g, key)) for n in (2, 4, 8, 24)]))}}}\n")
+        f.write(f"\\newcommand{{\\PlanErrMin}}{{{pct(min(later))}}}\n\\newcommand{{\\PlanErrMax}}{{{pct(max(later))}}}\n")
         lamps = [r for r in pick(data["subject"], input="hdr", photos=4) if r["room"] == "room_lamps"]
         f.write(f"\\newcommand{{\\LampsKnown}}{{{100 * off(pick(lamps, paper=0), 'known'):.0f}}}\n\\newcommand{{\\LampsEst}}{{{100 * off(pick(lamps, paper=1), 'estimate'):.0f}}}\n")
         for key in ("tolerance", "best", "one", "two", "three"):
             for kind, tag in ((None, "All"), ("hdr", "Hdr"), ("clipped", "Clip")):
                 q = settings if kind is None else pick(settings, input=kind)
                 bias = by_room(q, lambda g: col(g, "estimate_" + key).mean() - 1)
-                f.write(f"\\newcommand{{\\Set{key.capitalize()}{tag}}}{{{100 * by_room(q, lambda g: off(g, 'estimate_' + key)):.0f}}}\n"
+                f.write(f"\\newcommand{{\\Set{key.capitalize()}{tag}}}{{{pct(by_room(q, lambda g: off(g, 'estimate_' + key)))}}}\n"
                         f"\\newcommand{{\\SetBias{key.capitalize()}{tag}}}{{{abs(100 * bias):.0f}}}\n")
         # The color of the objects: red or blue relative to green, whichever is farther off
         colors = load("light_colors")
         for light in ("captured", "alone", "linked"):
             if q := pick(colors, light=light):
-                f.write(f"\\newcommand{{\\Color{light.capitalize()}}}{{{100 * by_room(q, lambda g: np.maximum(np.abs(col(g, 'red') / col(g, 'green') - 1), np.abs(col(g, 'blue') / col(g, 'green') - 1)).mean()):.0f}}}\n")
+                f.write(f"\\newcommand{{\\Color{light.capitalize()}}}{{{pct(by_room(q, lambda g: np.maximum(np.abs(col(g, 'red') / col(g, 'green') - 1), np.abs(col(g, 'blue') / col(g, 'green') - 1)).mean()))}}}\n")
+        # What the worst case makes of the white walls of the lamp room, from four ordinary photos without and with a sheet of paper
+        example = load("light_example")
+        for paper, P in ((0, ""), (1, "Paper")):
+            if q := pick(example, input="clipped", paper=paper):
+                light = col(q, "light").mean()
+                f.write(f"\\newcommand{{\\ExampleLight{P}}}{{{light:.1f}}}\n\\newcommand{{\\ExampleAlbedo{P}}}{{{0.7 / light:.2f}}}\n")
         # The objects lit by what a ball mirrors (learned_light.py): a real one, and those that a diffusion model paints
         balls = load("light_learned")
         for method, name in (("mirror ball", "Ball"), ("DiffusionLight-Turbo", "Learned")):
             if q := [r for r in balls if r["method"] == method]:
-                e = 100 * np.abs(col(q, "brightness") - 1)
-                f.write(f"\\newcommand{{\\{name}Error}}{{{e.mean():.0f}}}\n\\newcommand{{\\{name}Worst}}{{{e.max():.0f}}}\n")
+                f.write(f"\\newcommand{{\\{name}Error}}{{{pct(off(q, 'brightness'))}}}\n\\newcommand{{\\{name}Worst}}{{{pct(np.abs(col(q, 'brightness') - 1).max())}}}\n")
     chosen, others = load_trained(), load_trained("light_trained_test")
     if chosen[0]:
         trained_table([("Lamps, window", *chosen)] + [("Ceiling panels, partition, glowing ceiling", *others)] * bool(others[0]))
@@ -711,15 +760,17 @@ def main():
         if others[0]:
             trained_numbers(*others, prefix="Te")
             both, ceiling = chosen[0] + others[0], [r for r in others[0] if r["room"] in ("room_panels", "room_glow")]
-            held, own = coverage(both), [100 * by_room(pick(rows, capture=c), lambda g: col(g, "accuracy").mean()) for rows in (chosen[0], others[0]) for c in {r["capture"] for r in rows}]
+            held, own = coverage(both), [by_room(pick(rows, capture=c), lambda g: col(g, "accuracy").mean()) for rows in (chosen[0], others[0]) for c in {r["capture"] for r in rows}]
             psnr = [r["psnr"] for r in both if "hdr" not in r["capture"]]
             clips = [r for r in others[0] if r["room"] != "room_glow"]  # there nothing is brighter than white
             with open(HERE / "numbers.tex", "a") as f:  # Ta: all five rooms; Ceiling: the two lit from the ceiling
                 f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {
-                    "TaHolds": held[0], "TaAll": held[1], "TaOwnLow": f"{min(own):.0f}", "TaOwnHigh": f"{max(own):.0f}", "TaPsnrLow": f"{min(psnr):.0f}", "TaPsnrHigh": f"{max(psnr):.0f}",
-                    "TeEstCompleteClipping": f"{100 * by_room(pick(clips, capture='complete', paper=1), lambda g: off(g, 'estimate')):.0f}",
-                    **{f"Te{n}{tag}Ceiling": f"{100 * by_room(pick(ceiling, capture=c, paper=p), lambda g: off(g, k)):.0f}"
+                    "TaHolds": held[0], "TaAll": held[1], "TaOwnLow": pct(min(own)), "TaOwnHigh": pct(max(own)), "TaPsnrLow": f"{min(psnr):.0f}", "TaPsnrHigh": f"{max(psnr):.0f}",
+                    "TeEstCompleteClipping": pct(by_room(pick(clips, capture="complete", paper=1), lambda g: off(g, "estimate"))),
+                    **{f"Te{n}{tag}Ceiling": pct(by_room(pick(ceiling, capture=c, paper=p), lambda g: off(g, k)))
                        for n, k, p in (("Known", "known", 0), ("Est", "estimate", 1)) for tag, c in (("Hdr", "casual-hdr"), ("Depth", "casual"))}}.items()))
+    if cost := load("light_cost"):
+        cost_numbers(cost)
     if real := load("light_real"):
         real_rooms(real)
         if "one_light" in real[0]:

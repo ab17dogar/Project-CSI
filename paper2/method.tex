@@ -17,7 +17,8 @@ patches ($0.6$\,m) of a box around the capture, each with an unknown radiance;
 \emph{unseen space}, where a lamp could hang that no photo shows: voxels ($0.6$\,m) with an unknown
 emission, counted only where a grid of $12$\,cm cells was crossed by no camera ray;
 and \emph{clipped surfaces}, whose place is known and whose radiance exceeds the recorded one by an
-unknown amount, one per connected cluster. Clusters that mostly face up, such as brightly lit tables, are left out: they reflect light but emit none.
+unknown amount, one per connected cluster. What faces up reflects light but emits none. So clusters that face up, such as brightly lit tables and what lies on them, are left out. And the patches on the lower side of the box, which are
+parts of the floor, send at most $95\%$ of the light that reaches them, which is linear in $x$ as well.
 Let $x \ge 0$ collect all of them for one color channel.
 
 Light transport is linear in $x$. The light at any point, and the appearance of any object,
@@ -36,9 +37,9 @@ $s = 1/\rho$ the relation becomes linear in all unknowns,
 \begin{equation}\label{eq:tile}
   s_{w(k)} L_k = E_k + F_k x , \qquad 1/\rho_{\max} \le s \le 1/\rho_{\min},
 \end{equation}
-and tiles of the same paint $w$ share one $s$. Light varies gradually along a wall and
+and tiles of the same paint $w$ share one $s$ (we use $\rho_{\min} = 0.03$ and $\rho_{\max} = 0.95$). Light varies gradually along a wall and
 paint does not~\cite{Land1971}, so we take as one paint the connected parts of a
-plane along which the radiance changes gradually. A sharp shadow
+plane along which the radiance, freed from noise, changes by less than $10\%$ from one Gaussian to the next. A sharp shadow
 cuts a segment without need, which costs information but not correctness.
 An object with any material, path traced in the capture, looks like $O + G x$, for a pixel or for the mean
 over the object.
@@ -48,8 +49,9 @@ Real tiles never satisfy Eq.~\eqref{eq:tile} exactly, and a few not at all: cont
 edges, a leak in the geometry. Let $e_k = |s_{w(k)} L_k - t_k(x)|$. We call $(s, x)$ consistent if
 \begin{align}\label{eq:consistent}
   \sum_k \frac{e_k}{m_k} &\le \varepsilon \sum_k \frac{t_k(x)}{m_k} ,\\
-  \sum_k \frac{\bigl(e_k - \kappa\, t_k(x)\bigr)_+}{m_k} &\le \tau \sum_k \frac{t_k(x)}{m_k} . \label{eq:tail}
+  \sum_k \frac{\bigl(e_k - \kappa\, t_k(x)\bigr)_+}{m_k} &\le \tau \sum_k \frac{t_k(x)}{m_k} , \label{eq:tail}
 \end{align}
+and if no patch $j$ of the floor shines: $x_j \le \rho_{\max}\, t_j(x)$, where $t_j$ is the light that reaches it.
 The first condition bounds the mean relative error; the fixed weights $1/m_k$ make tiles count equally ($m_k$ is the light
 that tile $k$ shows under the current estimate). The second bounds what \emph{large} errors, above $\kappa$, add up to. Without it, the
 whole error budget could be spent on the few tiles near a bright lamp that is not there. A hard limit per tile would be simpler and wrong: a
@@ -64,7 +66,7 @@ linear in $(s, x)$ after the usual splitting of absolute values. Everything belo
 solved exactly.
 
 \paragraph*{The capture rates itself.}
-How large may the errors be? We fit light to half of the tiles, as described next, and let it predict the other half. Of the best prediction,
+How large may the errors be? We fit light to a random half of the tiles, as described next, and let it predict the other half. Of the best prediction,
 $\varepsilon$ is the mean relative error, $\kappa$ the $90$th percentile, and $\tau$ the mean excess over $\kappa$. Whatever
 makes the model wrong for this capture enters here: patterned or glossy surfaces, noise,
 exposure errors, poor geometry. When an assumption fails, the tolerance should grow and the
@@ -74,7 +76,7 @@ answer should become wider instead of wrong. Secs.~\ref{sec:tolerance} and~\ref{
 There are more unknowns than tiles, so the light that fits best fits noise. Two other questions have useful answers.
 The \emph{estimate} is the simplest light that fits well: we minimize the total variation of $x$, over
 neighboring patches and between patches and the captured surface next to them, and charge unseen
-lamps for their contrast with the dark. Unseen walls then continue the seen ones, and lamps are few. How well it has to fit, the
+lamps for their contrast with the dark. What clipped is bright for certain, and its light is almost free. Unseen walls then continue the seen ones, and lamps are few. How well it has to fit, the
 test above tells as well. For eleven limits on the mean error, from $60\%$ down to $1\%$, it finds the simplest light for one half of the tiles and lets it predict the other. The best prediction is often
 only a hair ahead of that of a much simpler light. We therefore follow the one-standard-error rule of cross-validation~\cite{Breiman1984} and take the simplest light whose prediction is at most one
 standard error worse than the best, where tiles of one paint count as one observation: a lamp that the walls do not clearly ask for is left out. Such a light may fit less closely than Eqs.~\eqref{eq:consistent} and~\eqref{eq:tail} demand. The object's brightness is therefore moved into its range if it lies outside.
@@ -93,12 +95,16 @@ which matters where no captured surface faces it.
 \subsection{A sheet of paper}\label{sec:paper}
 Eq.~\eqref{eq:tile} leaves one direction almost free. Walls painted a tenth as bright
 under ten times the light look the same, as long as unknown light dominates the known. The worst case exploits this:
-from four photos of the lamp room it concludes that the white walls, albedo $0.7$, could be dark gray, $0.14$, under $4.5$ times the light. Any surface
+from four ordinary photos of the lamp room it concludes that the white walls, albedo $0.7$, could be dark gray, $\ExampleAlbedo$, under \ExampleLight{} times the light. Any surface
 of known albedo closes that direction. We use the cheapest one, a sheet of white
-paper: one extra photo shows it lying on the table, and it becomes one more tile
-with $\rho = 0.85 \pm 5\%$ and an error of at most $2\varepsilon$, since it is a measurement. Unlike a
-mirror ball~\cite{Debevec1998} it needs no high dynamic range, and it need not lie where the
-object will stand: the walls carry its scale through the room (Sec.~\ref{sec:elsewhere}).
+paper, with another one underneath so that the table does not shine through: one extra photo shows it lying on the table, and it becomes one more tile
+with $\rho = 0.85 \pm 5\%$ and an error of at most $2\varepsilon$. So much for the range, which has to be safe. The estimate takes the sheet for what it is, a measurement: it
+has to show it as the photo does, with $\rho = 0.85$ and to within $1\%$, or else as closely as consistent light can. In the example, the walls can now be no darker than $\ExampleAlbedoPaper$. Unlike a
+mirror ball~\cite{Debevec1998} the sheet needs no high dynamic range, and it need not lie where the
+object will stand: the walls carry its scale through the room (Secs.~\ref{sec:elsewhere} and~\ref{sec:real}).
+
+A flat sheet hardly notices light from the side. \emph{Folded} in the middle, it stands like a roof of $45^\circ$, and its halves show the light from two sides. After a quarter turn, a second photo shows the light from the other two. The sheet then
+counts as four tiles of one paint. A matte surface blurs the light so much that few directions tell most of it~\cite{Ramamoorthi2001}.
 
 \subsection{Which photo next?}\label{sec:planner}
 The range names its own worst cases, the light $x^-$ and $x^+$ behind the two limits. They tell where light could hide that would
@@ -114,5 +120,6 @@ procedure can stop when the range is as narrow as the application requires.
 
 \subsection{Implementation}
 The simulation extends a CPU path tracer for Gaussian captures; rays are combined with light samples toward
-bright Gaussians by multiple importance sampling \todo{cite the companion paper on sampling}. The
-programs have up to $900$ tiles and $200$--$500$ unknowns and are solved with HiGHS~\cite{Huangfu2018}.
+bright Gaussians by multiple importance sampling~\cite{Companion}. Four points per tile, and per patch of the floor, send out $2048$ rays each, and points on the sheet and on the objects $16$ times as many.
+That is more than it seems to take: the worst case looks for light that reaches the object and no probe, and where there is none, it finds it in the noise. With a quarter of the rays, the error of the estimate doubled in a test with three rooms. The
+programs have up to $900$ tiles and $200$--$500$ unknowns, in real rooms up to $4\,600$, and are solved with HiGHS~\cite{Huangfu2018}.
