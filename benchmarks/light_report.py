@@ -398,6 +398,7 @@ def main():
     ap.add_argument("--paper", type=float, nargs=3, metavar=("X", "Y", "Z"), help="its center, in capture coordinates")
     ap.add_argument("--paper-srgb", type=float, nargs=3, help="its color in the photo, 0 to 255 (default: as captured)")
     ap.add_argument("--paper-albedo", type=float, default=0.85)
+    ap.add_argument("--folded", type=Path, help="instead: paper.json of own_room.py, with the place of a folded sheet, the ways its halves face and their colors")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--out", type=Path, default=Path("light_report"))
     args = ap.parse_args()
@@ -409,8 +410,11 @@ def main():
     cameras = load_cameras(args.cameras)
     args.out.mkdir(parents=True, exist_ok=True)
     find = lambda pixel: point_at(args.out, args.ply, args.transfer, cameras, args.cameras, *pixel)
-    r = analyse(args.ply, cameras, find(args.on) if args.on else args.at, args.out, args.transfer, find(args.paper_in) if args.paper_in else args.paper,
-                color, args.paper_albedo, args.unit, args.size, args.threads, standing=args.on is not None, windows=ROUGH)
+    paper, facing = find(args.paper_in) if args.paper_in else args.paper, None
+    if args.folded:
+        paper, color, facing = (np.array(json.loads(args.folded.read_text())["folded"][k]) for k in ("center", "color", "facing"))
+    r = analyse(args.ply, cameras, find(args.on) if args.on else args.at, args.out, args.transfer, paper, color, args.paper_albedo, args.unit, args.size, args.threads,
+                standing=args.on is not None, windows=ROUGH, facing=facing)
     (args.out / "report.json").write_text(json.dumps(r, indent=2))
     lum = lambda key: float(np.dot(r[key], LUM))
     print(f"Room {' x '.join(f'{v:.1f}' for v in r['room_m'])} m{' (scale guessed)' if r['scale_guessed'] else ''}, "

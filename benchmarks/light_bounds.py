@@ -485,18 +485,27 @@ class consistent_light:
 
         attempt(60)
         done = (highspy.HighsModelStatus.kOptimal, highspy.HighsModelStatus.kInfeasible)
-        for solver, presolve in (("simplex", "choose"), ("simplex", "off"), ("ipm", "choose")):
+        for solver, presolve in (("ipm", "choose"), ("simplex", "choose"), ("simplex", "off")):
             if h.getModelStatus() in done:
                 break
             h.clearSolver()  # from scratch: the simplex method can get stuck, for hours if it may
             h.setOptionValue("solver", solver)
             h.setOptionValue("presolve", presolve)
-            attempt(60 if solver == "simplex" else 600)
+            attempt(600)
         if h.getModelStatus() not in done:
             if must:
                 raise RuntimeError(f"linear program: {h.getModelStatus()}")
             return None
         return None if h.getModelStatus() == done[1] else np.array(h.getSolution().col_value)
+
+    def _possible(self, tol):
+        """Does any light meet this tolerance? To find out that none does takes longer than all else, but less without a
+        variation to minimize, and in large rooms less with the interior-point method."""
+        h = self._build(tol)
+        if h.getNumNz() > 300_000:
+            h.setOptionValue("solver", "ipm")
+            h.setOptionValue("run_crossover", "off")  # where the light is does not matter here
+        return self._run(h, -1, x=np.zeros(self.X), must=False) is not None
 
     def estimate(self, edges):
         """The consistent light that predicts best (self.x, for the range and
@@ -510,6 +519,8 @@ class consistent_light:
             doublings = SHEET * 2.0 ** np.arange(20)
             sheets = [dict(measured=v, nominal=True) for v in doublings[doublings < t.measured]] + sheets
         for sheet in sheets:
+            if sheet is not sheets[-1] and not self._possible(tolerance(t.mean, t.knee, t.tail, **sheet)):
+                continue
             simple = None
             if t.simple is not None and not t.simple == t.fit < t.mean:
                 budget = tolerance(t.simple) if t.simple >= t.mean else tolerance(t.simple, t.knee, t.tail)
@@ -541,9 +552,11 @@ class consistent_light:
         that is the only condition, and None means no light meets it; without
         one, the tolerance is relaxed until some light does."""
         slack = 1.0
-        for _ in range(passes):
+        for turn in range(passes):
             while True:
                 tol = self._relaxed(slack) if budget is None else budget if isinstance(budget, tolerance) else tolerance(budget)
+                if turn == 0 and budget is not None and not self._possible(tol):
+                    return None
                 h = self._build(tol, edges)
                 if self.basis is not None and len(self.basis.col_status) == h.getNumCol():
                     h.setBasis(self.basis)  # the last solution is close

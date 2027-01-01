@@ -15,6 +15,15 @@ light in a captured room. Repeat shortly before the submission.
 The advice to hold out whole blocks of data instead of single ones, where neighbours are alike, is that of [Roberts et al. 2017](https://doi.org/10.1111/ecog.02881)
 (Ecography 40, 913-929); the test in the real rooms follows it.
 
+The same day, for a sheet of paper that is folded and stands like a roof, six more searches. Not found: folded paper as a light probe, or a matte probe that only has to narrow what walls
+leave open. Matte probes with several faces are not new, and the paper says so:
+
+| Work | What it does | Relation |
+|---|---|---|
+| [View-in-Context](https://dominoweb.draco.res.ibm.com/reports/rc23053.pdf), Kalaiah, Rushmeier and Bernardini (IBM Research Report RC23053, January 2004) | the light at a place from six photos of a cube that one makes of copier paper, and from the shadows it casts, instead of a mirror ball. **Search summaries only**: the server refuses the file from here; the title is that of its running header and has to be checked | the nearest to the folded sheet; cited |
+| [The Shading Probe](https://doi.org/10.1145/2542355.2542380), Calian, Mitchell, Nowrouzezahrai and Kautz (SIGGRAPH Asia Technical Briefs 2013) | a printed matte probe with many faces measures shading instead of light, without high dynamic range | the same reason to like matte paper; cited |
+| [An Efficient Representation for Irradiance Environment Maps](https://cseweb.ucsd.edu/~ravir/papers/envmap/), Ramamoorthi and Hanrahan (SIGGRAPH 2001) | nine numbers describe the light on matte surfaces | why four directions tell most of it; cited |
+
 ## Fourth check, 25 December 2026: bounding and planning the light of a capture
 
 For the light-aware capture paper ([../paper2](../paper2)). Seven targeted searches, again

@@ -6,8 +6,8 @@
     python3 benchmarks/real_rooms.py mine --steps train noise           # 3DGS and the sampling study of the first paper
     python3 benchmarks/own_room.py PHOTOS --room mine --steps compare   # against the photos of the real objects
 
-PHOTOS holds the folders 1_table, 2_room, 3_lamps and 4_objects with the camera's own files: RAW, or JPEG if there is
-no RAW. Needs OpenCV, pycolmap and, for RAW, rawpy.
+PHOTOS holds the folders 1_table, 2_room, 3_lamps, 4_objects and 5_paper with the camera's own files: RAW, or JPEG if
+there is no RAW. Needs OpenCV, pycolmap and, for RAW, rawpy.
 
   check    finds the exposure series and tells what is wrong with them: missing or blurred photos, lamps that are white
            in the darkest one, changed settings, markers that cannot be read
@@ -15,7 +15,8 @@ no RAW. Needs OpenCV, pycolmap and, for RAW, rawpy.
            the centre of the sheet at (0, 0.75, 0), x along its long side, z toward its lower edge
   photos   one linear HDR photo per series: the lens and the camera's tone curve and shading are undone, the darker
            photos aligned and merged. 1 is white in the brightest photo of a series. Writes the data sets
-           complete(-hdr), rounds 1 to 3, and casual(-hdr), round 1 only, in the format of trained_rooms.py
+           complete(-hdr), rounds 1 to 3, and casual(-hdr), round 1 only, in the format of trained_rooms.py. Also
+           paper.json for light_report.py --folded: the light on white paper, flat (the marker sheet) and folded (round 5)
   compare  virtual copies of the real objects in the trained captures, from where round 4 was photographed: the light on
            them, and their shadows. The objects are moved from their crosses to where their outlines are in the photos,
            and get the one color each that fits best. Results: benchmarks/results/real_objects/<room>
@@ -37,7 +38,7 @@ import numpy as np
 
 from capture_rooms import OUT
 
-ROUNDS = ("1_table", "2_room", "3_lamps", "4_objects")
+ROUNDS = ("1_table", "2_room", "3_lamps", "4_objects", "5_paper")
 RAW, PICTURE = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw"}, {".jpg", ".jpeg", ".tif", ".tiff", ".png"}
 SHEET = json.loads(Path(__file__).with_name("marker_sheet.json").read_text())
 TABLE = 0.75       # height of the table in the synthetic rooms, which the sheet's plane gets here too
@@ -822,7 +823,7 @@ def photos(args, P, camera):
     view = Pinhole(P["lens"], size, args.width)
     unit = float(np.median([p["files"][0]["exposure"] for p in P["photos"]]))
     steps = [float(np.median([p["files"][j]["exposure"] / p["files"][0]["exposure"] for p in P["photos"]])) for j in range(len(P["photos"][0]["files"]))]
-    train, objects = [p for p in P["photos"] if p["round"] != ROUNDS[3]], [p for p in P["photos"] if p["round"] == ROUNDS[3]]
+    train, objects, roof = ([p for p in P["photos"] if p["round"] in r] for r in (ROUNDS[:3], ROUNDS[3:4], ROUNDS[4:]))
     # How far apart the exposures really are: a first pass over some series, whose photos should agree in brightness.
     some = train[::max(1, len(train) // 24)]
     with ProcessPoolExecutor(args.threads) as pool:
@@ -831,8 +832,8 @@ def photos(args, P, camera):
         real = [1.0] + (np.array(steps[1:]) * np.cumprod(gains)).tolist()
         print("Exposures below the first photo: " + ", ".join(f"{1 / b:.2f} times (the camera says {1 / a:.2f})" for a, b in zip(steps[1:], real[1:])), flush=True)
         done = list(pool.map(merge, [(camera, view, p, corners, unit, real, 2) for p in train]))
-        near = [close_up(P["lens"], size, np.array(p["c2w"])) for p in objects]
-        fixed = list(pool.map(merge, [(camera, v, p, corners, unit, real, 2) for (v, _), p in zip(near, objects)]))
+        near = [close_up(P["lens"], size, np.array(p["c2w"])) for p in objects + roof]
+        fixed = list(pool.map(merge, [(camera, v, p, corners, unit, real, 2) for (v, _), p in zip(near, objects + roof)]))
     turns = np.array([[a for a, _ in r[3]] for r in done])
     spread = np.array([[g for _, g in r[3]] for r in done])
     print(f"The camera turned by {np.median(turns.max(1)):.2f} degrees within a series (median), at most {turns.max():.2f}; brightness of the darker photos within {100 * np.std(np.log(spread)):.1f}%", flush=True)
@@ -867,11 +868,63 @@ def photos(args, P, camera):
     np.save(d / "points.npy", np.unique(data["points"], axis=0))
     for i, (p, (hdr, *_)) in enumerate(zip(objects, fixed)):
         np.save(room / "objects" / f"o{i:02d}.npy", hdr.astype(np.float16))
-    (room / "objects" / "photos.json").write_text(json.dumps([{"file": f"o{i:02d}.npy", "width": v.w, "height": v.h, "focal": v.f, "c2w": c2w.tolist(), "photo": p["name"]} for i, (p, (v, c2w)) in enumerate(zip(objects, near))]))
+    about = lambda name, v, c2w, p: {"file": name, "width": v.w, "height": v.h, "focal": v.f, "c2w": np.asarray(c2w).tolist(), "photo": p["name"]}
+    (room / "objects" / "photos.json").write_text(json.dumps([about(f"o{i:02d}.npy", *v, p) for i, (p, v) in enumerate(zip(objects, near))]))
+    table = [(about(f"p{i:03d}.npy", view, p["c2w"], p), r[0]) for i, (p, r) in enumerate(zip(train, done)) if p["round"] == ROUNDS[0]]
+    light_on_paper(room / "paper.json", table, [(about("", *v, p), r[0]) for p, v, r in zip(roof, near[len(objects):], fixed[len(objects):])])
     bright = max(float(r[0].max()) for r in done)
     (room / "capture.json").write_text(json.dumps({"room": f"real_{args.room}", "exposure_stops": 0, "photos": len(train), "source": "own photos", "spot": [[0.0, TABLE, 0.05], 0.74, 0], "table": TABLE,
                                                    "exposures": real, "corners": corners, "brightest": bright}, indent=2) + "\n")
     print(f"{len(train)} photos of the room and {len(objects)} of the objects, {view.w} x {view.h}; the brightest pixel is {bright:.0f} times white", flush=True)
+
+
+def into(view, X):
+    """Pixels of the points X in a pinhole photo."""
+    M = np.array(view["c2w"])
+    q = (X - M[:3, 3]) @ M[:3, :3]
+    return np.stack([view["focal"] * q[:, 0] / q[:, 2] + view["width"] / 2, view["focal"] * q[:, 1] / q[:, 2] + view["height"] / 2], 1)
+
+
+def half_of_roof(facing, inner=0.7, n=15):
+    """Points on the inner part of the half of the folded paper that faces this way, and its normal. Its lower edges are on
+    the square of the marker sheet, so it stands at 45 degrees."""
+    c, h, up = on_table(SHEET["roof"]["center"])[0], SHEET["roof"]["side"] / 2000, np.array([0.0, 1.0, 0.0])
+    a, b = (v.reshape(-1, 1) * inner for v in np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, n)))
+    return c + h / 2 * ((1 + b) * facing + (1 - b) * up) + h * a * np.cross(up, facing), (facing + up) * 0.5 ** 0.5
+
+
+def color_at(view, image, X, normal, least):
+    """Median color of a matte surface at the points X, and how much it varies there. None if the photo does not show all
+    of them, or if the surface is turned away: its normal and the direction to the camera have a cosine below `least`."""
+    way, p = np.array(view["c2w"])[:3, 3] - X.mean(0), into(view, X)
+    if way @ normal < least * np.linalg.norm(way) or (p < 1).any() or (p > (view["width"] - 1, view["height"] - 1)).any():
+        return None
+    c = cv2.remap(image.astype(np.float32), *np.float32(p.T - 0.5), cv2.INTER_LINEAR).reshape(-1, 3)
+    m = np.median(c, 0)
+    return m, float(np.abs(c / np.maximum(m, 1e-6) - 1).mean())
+
+
+def light_on_paper(path, table, roof):
+    """The color of white paper, lying and folded, from HDR photos (view, image) of round 1 and of round 5."""
+    blank = on_table([(x, y) for x in np.linspace(122, 195, 12) for y in np.linspace(62, 143, 12)])  # the middle of the marker sheet
+    flat = [c[0] for v, im in table if (c := color_at(v, im, blank, (0, 1, 0), 0.5))]
+    out = {"flat": {"center": blank.mean(0).tolist(), "color": np.median(flat, 0).tolist()}} if flat else {}
+    if flat:
+        print(f"White paper on the table: {np.round(out['flat']['color'], 3)} in {len(flat)} photos, which agree to {100 * np.std(np.array(flat)[:, 1]) / np.median(flat, 0)[1]:.1f}%", flush=True)
+    if len(roof) > 1:
+        around = np.array([(1.0, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)])
+        seen = [[color_at(v, im, *half_of_roof(f), 0.25) for f in around] for v, im in roof]
+        # The fold runs one way in the first photos and across in the others. Seen the wrong way, a half is not evenly bright.
+        uneven = np.array([[np.mean([c[1] for c in (s[k], s[k + 2]) if c] or [1.0]) for k in (0, 1)] for s in seen])
+        n = len(roof)
+        cost, turned, first = min((sum(uneven[i, (first + (i >= turned)) % 2] for i in range(n)), turned, first) for turned in range(1, n) for first in (0, 1))
+        colors = [[seen[i][k][0] for i in range(n) if (first + (i >= turned)) % 2 == k % 2 and seen[i][k]] for k in range(4)]
+        if all(colors):
+            out["folded"] = {"center": on_table(SHEET["roof"]["center"])[0].tolist(), "facing": around.tolist(), "color": [np.mean(c, 0).tolist() for c in colors]}
+            print(f"Folded, its halves: {', '.join(f'{np.mean(c, 0)[1]:.3f}' for c in colors)} (green; to +x, +z, -x, -z), even to {100 * cost / n:.1f}%; turned after photo {turned}", flush=True)
+        else:
+            print("Some half of the folded paper is in no photo of round 5: one series from each side, and again after a quarter turn", flush=True)
+    path.write_text(json.dumps(out, indent=1) + "\n")
 
 
 def write_points(path, points, colors):
@@ -976,11 +1029,6 @@ def place(objects, views, images):
     """Moves the objects from their crosses to where their outlines are in the photos."""
     logs = [cv2.GaussianBlur(np.log(np.maximum(im.mean(-1), 0) + 0.02 * float(im.mean())).astype(np.float32), (0, 0), 1.2) for im in images]
 
-    def project(view, X):
-        M = np.array(view["c2w"])
-        q = (X - M[:3, 3]) @ M[:3, :3]
-        return np.stack([view["focal"] * q[:, 0] / q[:, 2] + view["width"] / 2, view["focal"] * q[:, 1] / q[:, 2] + view["height"] / 2], 1)
-
     def fit(start):
         """The positions that fit best from this one, and how far the outlines are off."""
         objects.p = start.copy()
@@ -1001,7 +1049,7 @@ def place(objects, views, images):
         for view, L in zip(views, logs):
             eye = np.array(view["c2w"])[:3, 3]
             for i in (1, 2, 3):
-                p = project(view, objects.outline(i, eye, objects.p))
+                p = into(view, objects.outline(i, eye, objects.p))
                 t = np.roll(p, -1, 0) - np.roll(p, 1, 0)
                 n = np.stack([t[:, 1], -t[:, 0]], 1) / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
                 n *= np.sign(((p - p.mean(0)) * n).sum(1, keepdims=True))   # outward
@@ -1022,7 +1070,7 @@ def place(objects, views, images):
                 for j in range(7):
                     q2 = objects.p.copy()
                     q2[j] += 1e-4
-                    col.append(((project(view, objects.outline(i, eye, q2, objects.p)) - p) * n).sum(1)[free][sure] / 1e-4)
+                    col.append(((into(view, objects.outline(i, eye, q2, objects.p)) - p) * n).sum(1)[free][sure] / 1e-4)
                 J.append(np.stack(col, 1))
                 r.append(off)
         return np.concatenate(J), np.concatenate(r)

@@ -20,8 +20,9 @@ import cv2
 # A4 landscape, millimetres from the lower left corner: centres of the markers (id: x, y) and of the crosses.
 SIZE, MARKERS = 40.0, {0: (32, 178), 1: (265, 178), 2: (32, 32), 3: (265, 32), 4: (148.5, 32)}
 CROSSES = {"A": (85, 88), "B": (148.5, 160), "C": (212, 88)}
+ROOF = {"center": (148.5, 128.25), "side": 148.5}  # half a sheet of A4, folded in the middle, stands at 45 degrees if its lower edges are on this square
 INK, SOFT, LINE = "#1d2327", "#59636b", "#c9d0d5"
-ROUND = {1: "#1f6fb5", 2: "#c2571a", 3: "#2f7d4f", 4: "#7b4aa3"}
+ROUND = {1: "#1f6fb5", 2: "#c2571a", 3: "#2f7d4f", 4: "#7b4aa3", 5: "#9a2f4f"}
 
 
 def marker(i, x, y, size):
@@ -49,8 +50,12 @@ def marker_sheet():
                  f'<text x="{x + 12}" y="{y - 6}" font-size="8" font-weight="700">{name}</text>')
     o.append('<path d="M98.5 199.5v5M98.5 202h100M198.5 199.5v5" stroke="#000" stroke-width="0.35" fill="none"/>')
     o += [f'<path d="M{98.5 + 10 * k} 200.8v2.4" stroke="#000" stroke-width="0.25"/>' for k in range(1, 10)]
+    (rx, ry), h = ROOF["center"], ROOF["side"] / 2
+    o.append('<path d="' + "".join(f"M{rx + i * h:.2f} {210 - ry - j * (h - 7):.2f}v{-7 * j}h{-7 * i}" for i in (-1, 1) for j in (-1, 1)) + '" stroke="#000" stroke-width="0.35" fill="none"/>'
+             f'<text x="{rx - h + 2}" y="{210 - ry - h + 6}" font-size="3.4" fill="#444">folded paper</text>')
     o.append('<text x="201" y="203.2" font-size="3.6">must measure 100 mm</text>'
-             '<text x="148.5" y="9" font-size="3.6" text-anchor="middle">Print at 100% (no &#8220;fit to page&#8221;), lay it flat on the table and tape down the corners.</text>')
+             '<text x="90" y="176" font-size="3.6" text-anchor="middle">Print at 100% (no &#8220;fit to page&#8221;),</text>'
+             '<text x="90" y="181.5" font-size="3.6" text-anchor="middle">lay it flat on the table and</text><text x="90" y="187" font-size="3.6" text-anchor="middle">tape down the corners.</text>')
     notes = {"A": "white ball", "B": "box", "C": "silver ball"}
     for name, (x, y) in CROSSES.items():
         o.append(f'<text x="{x + 12}" y="{210 - y - 1.6}" font-size="3.4" fill="#444">{notes[name]}</text>')
@@ -149,7 +154,7 @@ Plan one evening: about an hour to prepare and an hour and a half to take the ph
 <ul class="check">
 <li><b>A camera with manual mode, or a phone</b> with an app that takes exposure series: Open Camera (Android, free), ProCam 8 or ProCamera (iPhone, paid functions). A tripod, even a small one, makes the photos better.</li>
 <li><b>Two lamps with large closed shades</b>, not dimmed, for example round paper lanterns of 40 cm. The bulb must not be visible from anywhere. Small shades are too bright for the photos.</li>
-<li><b>The marker sheet</b> on page 3, printed at 100%, and one blank sheet of white paper.</li>
+<li><b>The marker sheet</b> on page 3, printed at 100%, and two blank sheets of white paper.</li>
 <li><b>Three real objects to compare with</b>: a matte white ball (polystyrene, 6 to 10 cm, from a craft shop), a mirror-like silver Christmas ball of about the same size, and a plain cardboard box of up to 8 cm.</li>
 <li>Tape, and posters or printed pages for bare walls.</li>
 </ul>
@@ -157,7 +162,7 @@ Plan one evening: about an hour to prepare and an hour and a half to take the ph
 <h2>2. Prepare the room</h2>
 <ul>
 <li><b>Wait until it is dark</b>, close the curtains and switch on only the lamps. Daylight would change while you work.</li>
-<li><b>Place the table</b> so that you can walk around it. Tape the marker sheet and the blank sheet flat onto it and leave part of the table free.</li>
+<li><b>Place the table</b> so that you can walk around it. Tape the marker sheet and one blank sheet flat onto it and leave part of the table free.</li>
 <li><b>Give every bare wall some detail</b>: posters, or a printed page about every half metre, also a few on the ceiling if you can. The software finds out where you stood from such detail. All pages must be <b>different</b>: the same page in two places leads it astray.</li>
 <li><b>Cover mirrors</b>, switch off screens and put away everything private. Pictures of this room will be printed in the paper.</li>
 <li><b>From the first photo to the last, nothing moves</b>: no lamp, no chair, no curtain. Nobody else is in the pictures.</li>
@@ -179,28 +184,29 @@ Save RAW and JPEG, about 15 GB in all, or only JPEG, about 2 GB. One <b>series</
 <p><b>Test before you start.</b> Take one series with a lamp in the picture. If the lamp is plain white in photo C, take all photos 2 or 4 times shorter, or use a larger shade.
 A weaker bulb does not help, because it makes the walls darker too. Then take photo C five times. If the lamp changes or shows stripes, its bulb flickers: use another one.</p>
 </div>
-<div class="foot"><span>Photo guide, 28 December 2026</span><span>1 / 3</span></div>
+<div class="foot"><span>Photo guide, 1 January 2027</span><span>1 / 3</span></div>
 """
 
 PAGE2 = f"""
 <h2 style="margin-top:0">4. Take the photos</h2>
-<p>About 180 series, which makes 540 photos. The numbers in the plan show where you stand in each round, the arrows where the camera looks.</p>
+<p>About 180 series, which makes 550 photos. The numbers in the plan show where you stand in each round, the arrows where the camera looks.</p>
 <div class="route">
-<div>{plan()}</div>
-<div>
-<div class="round"><i style="background:{ROUND[1]}">1</i><b>The table, 60 series.</b> Walk around it in three circles: camera at chest height, at eye height, and held high looking down. The marker sheet is in nearly every photo.</div>
-<div class="round"><i style="background:{ROUND[2]}">2</i><b>The room, 90 series.</b> Move along the walls with your back to them and photograph across the room. At every spot look left, straight and right. Do it once level and once tilted up, so that the ceiling and all corners are covered, and take a few of the floor.</div>
-<div class="round"><i style="background:{ROUND[3]}">3</i><b>The lamps, 15 series.</b> Each lamp from all sides you can reach, about 1 m away.</div>
-<div class="round" style="margin-bottom:0"><i style="background:{ROUND[4]}">4</i><b>The real objects, 12 series.</b> White ball on cross A, box on B, silver ball on C; a small loop of tape underneath keeps the balls in place. Everything else stays as it is. Take 12 spots around the table, close enough that the objects are large in the picture.</div>
-</div>
-</div>
-
+<div>{plan()}
 <h2>Three rules for all rounds</h2>
 <ul>
 <li><b>Step sideways, do not just turn.</b> Half a step between two photos. Neighbouring photos show about two thirds of the same things.</li>
 <li><b>Hold still until the series is finished.</b> Repeat it if a photo is blurred.</li>
 <li><b>Keep your shadow off the table</b>, so do not stand between a lamp and the table.</li>
 </ul>
+</div>
+<div>
+<div class="round"><i style="background:{ROUND[1]}">1</i><b>The table, 60 series.</b> Walk around it in three circles: camera at chest height, at eye height, and held high looking down. The marker sheet is in nearly every photo.</div>
+<div class="round"><i style="background:{ROUND[2]}">2</i><b>The room, 90 series.</b> Move along the walls with your back to them and photograph across the room. At every spot look left, straight and right. Do it once level and once tilted up, so that the ceiling and all corners are covered, and take a few of the floor.</div>
+<div class="round"><i style="background:{ROUND[3]}">3</i><b>The lamps, 15 series.</b> Each lamp from all sides you can reach, about 1 m away.</div>
+<div class="round"><i style="background:{ROUND[4]}">4</i><b>The real objects, 12 series.</b> White ball on cross A, box on B, silver ball on C; a small loop of tape underneath keeps the balls in place. Everything else stays as it is. Take 12 spots around the table, close enough that the objects are large in the picture.</div>
+<div class="round" style="margin-bottom:0"><i style="background:{ROUND[5]}">5</i><b>The folded paper, 4 series.</b> Put the objects away. Cut the second blank sheet in half, fold one half in the middle and stand it on the marker sheet like a roof, its lower edges on the four corner marks. One series from each side, looking down steeply. Turn it by a quarter, and two more.</div>
+</div>
+</div>
 
 <h2>5. Check before you tidy up</h2>
 <div class="two">
@@ -211,7 +217,7 @@ PAGE2 = f"""
 </ul>
 <ul class="check">
 <li>Rounds 1 to 3 have at least 150 series.</li>
-<li>Round 4 has 12, with all three objects on their crosses.</li>
+<li>Round 4 has 12, with all three objects on their crosses, and round 5 has 4.</li>
 <li>The table is filled in below.</li>
 </ul>
 </div>
@@ -224,13 +230,13 @@ PAGE2 = f"""
 
 <h2>6. Hand over the photos</h2>
 <ul>
-<li>Copy the <b>original files</b> into four folders: <b>1_table, 2_room, 3_lamps, 4_objects</b>. The test photos are not needed.</li>
+<li>Copy the <b>original files</b> into five folders: <b>1_table, 2_room, 3_lamps, 4_objects, 5_paper</b>. The test photos are not needed.</li>
 <li>Do not edit, rename or crop them, and do not send them through a messenger or by e-mail. That shrinks them and deletes the exposure times I need.</li>
 <li>Put the folders on your computer, tell me where they are, and give me the values from the table above.</li>
 </ul>
-<div class="note"><p><b>If you are short of time</b>, rounds 1, 3 and 4 matter most. For round 2, 40 series that cover every wall and the ceiling once are the minimum.
+<div class="note"><p><b>If you are short of time</b>, rounds 1, 3, 4 and 5 matter most. For round 2, 40 series that cover every wall and the ceiling once are the minimum.
 Everything has to be done on the same evening, because afterwards the light and the things in the room are never quite the same.</p></div>
-<div class="foot"><span>Photo guide, 28 December 2026</span><span>2 / 3</span></div>
+<div class="foot"><span>Photo guide, 1 January 2027</span><span>2 / 3</span></div>
 """
 
 if __name__ == "__main__":
@@ -244,5 +250,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "guide.html").write_text(html)
         subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}", f"file://{tmp}/guide.html"], check=True, capture_output=True)
-    (here / "marker_sheet.json").write_text(json.dumps({"dictionary": "DICT_4X4_50", "marker_mm": SIZE, "markers": MARKERS, "crosses": CROSSES, "scale_bar_mm": 100}, indent=1) + "\n")
+    (here / "marker_sheet.json").write_text(json.dumps({"dictionary": "DICT_4X4_50", "marker_mm": SIZE, "markers": MARKERS, "crosses": CROSSES, "roof": ROOF, "scale_bar_mm": 100}, indent=1) + "\n")
     print(pdf)

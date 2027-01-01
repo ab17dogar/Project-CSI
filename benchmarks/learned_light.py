@@ -15,7 +15,13 @@ The balls are 8-bit images with a gamma of 2.4, cut to the ball. For
 comparison, the same is done with a real mirror ball: placed where the objects
 will stand, photographed from the same four places with full dynamic range.
 
-Results: benchmarks/results/light_learned/
+    python3 benchmarks/learned_light.py photos --real      # and with real photos: one for every place of real_light.py
+    python3 benchmarks/learned_light.py evaluate --real    # a white cube lit by these balls, against all photos of the room
+
+There the photo is that one of the place's first four that has the place
+nearest to its middle, where the ball is painted.
+
+Results: benchmarks/results/light_learned/objects.csv and real.csv
 """
 import argparse
 import csv
@@ -89,16 +95,21 @@ def merge(balls):
     return linear[0] * (out / np.maximum(linear[0] @ lum, 1e-6))[..., None]
 
 
-def environment(ball, pose, height=128):
+def directions(height):
+    """Of the pixels of an environment map, and the solid angle of each."""
+    v, u = np.meshgrid((np.arange(height) + 0.5) / height * np.pi, (np.arange(2 * height) + 0.5) / height * np.pi - np.pi, indexing="ij")
+    return np.stack([np.sin(v) * np.cos(u), np.cos(v), np.sin(v) * np.sin(u)], -1), np.sin(v) * (np.pi / height) ** 2
+
+
+def environment(ball, pose, height=128, up=(0, 1, 0)):
     """The ball's reflection as an environment map in the room's axes. The camera is far away and looks at its center."""
     from scipy.ndimage import map_coordinates
     e, a = (np.asarray(v, float) for v in pose)
     back = (e - a) / np.linalg.norm(e - a)
-    right = np.cross((0, 1, 0), back)
+    right = np.cross(up, back)
     right /= np.linalg.norm(right)
     up = np.cross(back, right)
-    v, u = np.meshgrid((np.arange(height) + 0.5) / height * np.pi, (np.arange(2 * height) + 0.5) / height * np.pi - np.pi, indexing="ij")
-    d = np.stack([np.sin(v) * np.cos(u), np.cos(v), np.sin(v) * np.sin(u)], -1)
+    d = directions(height)[0]
     n = np.stack([d @ right, d @ up, d @ back + 1], -1)     # halfway between the direction and the camera
     n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
     S = ball.shape[0]
@@ -164,16 +175,73 @@ def evaluate(names, spp):
         print(f"{m}: brightness off by {100 * np.mean(e):.0f}% on average, {100 * np.max(e):.0f}% at worst")
 
 
+def real_places(name):
+    """A real room, and of every place the photo to paint a ball into."""
+    from real_light import in_picture, real_room
+    room, out = real_room(name, 4, "planning_learned"), {}
+    for number, place in enumerate(room.places):
+        middle = room.middle(place)
+        near = room.showing(middle)
+        if len(near) >= 4:
+            first = np.random.default_rng(number).choice(near, 4, replace=False)  # as in real_light.py
+            out[place] = min(sorted(first), key=lambda k: np.hypot(*in_picture(room.cameras[k], middle)[:2]))
+    return room, out
+
+
+def real_photos(names):
+    PHOTOS.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        room, chosen = real_places(name)
+        for place, k in chosen.items():
+            x = np.clip(np.load(room.photos / f"{room.cameras[k][0]}.npy").astype(float), 0, 1)
+            x = np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - 0.055)
+            h, w = x.shape[:2]
+            square = np.zeros((max(h, w), max(h, w), 3))
+            square[(max(h, w) - h) // 2:][:h, (max(h, w) - w) // 2:][:, :w] = x
+            out = PHOTOS / f"real_{name}_{place}.jpg"
+            Image.fromarray((255 * square + 0.5).astype(np.uint8)).resize((SIZE[0], SIZE[0]), Image.LANCZOS).save(out, quality=95)
+            print("wrote", out, "from", room.cameras[k][0], flush=True)
+
+
+def real_evaluate(names):
+    """The light on the five visible faces of the white cube of real_light.py, from the painted ball alone."""
+    from light_report import white_cube
+    from real_light import SIZE as EDGE
+    rows, (d, angle) = [], directions(128)
+    for name in names:
+        room, chosen = real_places(name)
+        cube = white_cube(np.zeros(3), 0.5 * EDGE * room.metre, standing=True).receivers.astype(float)
+        points, normals = cube[:, :3] @ room.frame.axes, cube[:, 3:] @ room.frame.axes
+        for place, k in chosen.items():
+            files = [DATA / "balls" / f"real_{name}_{place}_ev{round(10 * x)}.png" for x in STOPS]
+            if not all(f.is_file() for f in files):
+                continue
+            _, e, _, u, f, *_ = room.cameras[k]  # f looks through the middle of the photo
+            env = environment(merge([np.asarray(Image.open(q).convert("RGB")) / 255.0 for q in files]), (e, e + f), up=u)[..., 1]
+            light = np.mean([(env * np.maximum(d @ n, 0) * angle).sum() / np.pi for n in normals[::4]])
+            truth = room.light(room.middle(place) + points, normals)[0][1]
+            rows.append({"room": name, "place": place, "photo": room.cameras[k][0], "method": "DiffusionLight-Turbo", "brightness": light / truth})
+            print(f"{name:12s} {place:7s} {rows[-1]['brightness']:.2f}", flush=True)
+    with open(DATA / "real.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows({**r, "brightness": f"{r['brightness']:.5g}"} for r in rows)
+    e = [abs(r["brightness"] - 1) for r in rows]
+    print(f"brightness off by {100 * np.mean(e):.0f}% on average, {100 * np.max(e):.0f}% at worst")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=("photos", "evaluate"))
-    ap.add_argument("rooms", nargs="*", default=ROOMS)
+    ap.add_argument("rooms", nargs="*")
     ap.add_argument("--spp", type=int, default=512)
+    ap.add_argument("--real", action="store_true", help="the real rooms of real_light.py")
     args = ap.parse_args()
-    if args.step == "photos":
-        photos(args.rooms, args.spp)
+    if args.real:
+        from real_rooms import ROOMS as REAL
+        (real_photos if args.step == "photos" else real_evaluate)(args.rooms or list(REAL))
     else:
-        evaluate(args.rooms, args.spp)
+        (photos if args.step == "photos" else evaluate)(args.rooms or ROOMS, args.spp)
 
 
 if __name__ == "__main__":
