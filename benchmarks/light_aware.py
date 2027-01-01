@@ -7,6 +7,7 @@
     python3 benchmarks/light_aware.py stress    room_lamps-patterned    # one assumption broken
     python3 benchmarks/light_aware.py ablation | materials | tolerance | estimates | colors | power  room_uplight
     python3 benchmarks/light_aware.py example   room_lamps              # what the worst case makes of the white walls
+    python3 benchmarks/light_aware.py cost      room_lamps              # seconds, on a machine that does nothing else
 
 A room (capture_rooms.py) is photographed partly, the photos are fused into
 Gaussians, and light_bounds.py works out which light is consistent with them.
@@ -18,6 +19,7 @@ import argparse
 import csv
 import subprocess
 from dataclasses import replace
+from time import perf_counter
 
 import numpy as np
 
@@ -738,9 +740,30 @@ def run_example(s, args, albedo=0.7):
     return rows
 
 
+def run_cost(s, args):
+    """E12: seconds on one core to simulate a capture state, to find its tolerance, the estimate and the ranges of the three objects, and
+    to choose the next photo. Four photos of the subject and a sheet of paper, with all tiles and with the 400 of the planner."""
+    rows, photos = [], subject_sets(s, 4, 3)[0]
+    for clipped in (False, True):
+        g = s.capture(photos, clipped)
+        for most in (900, 400):
+            at = [perf_counter()]
+            st = s.simulate(g, photos, tiles_at_most=most)
+            at.append(perf_counter())
+            r = s.light(st)
+            at.append(perf_counter())
+            next_action(s, st, r, "look ahead", None, None, clipped)
+            at.append(perf_counter())
+            rows.append({"room": s.name, "photos": 4, "set": 0, "input": "clipped" if clipped else "hdr", "tiles": len(st["tiles"].segment), "unknowns": int((r["model"].limit > 0).sum()),
+                         **dict(zip(("simulate", "solve", "choose"), np.diff(at)))})
+            q = rows[-1]
+            print(f"{s.name:14s} {q['input']:8s}{q['tiles']} tiles, {q['unknowns']} unknowns: simulate {q['simulate']:.1f} s, solve {q['solve']:.1f} s, choose the next photo {q['choose']:.1f} s", flush=True)
+    return rows
+
+
 EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress, "ablation": run_ablation,
                "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates, "colors": run_colors, "power": run_power,
-               "example": run_example}
+               "example": run_example, "cost": run_cost}
 
 
 def main():
