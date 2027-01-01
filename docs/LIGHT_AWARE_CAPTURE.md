@@ -166,6 +166,7 @@ python3 benchmarks/light_aware.py ablation  room_lamps ...       # simpler ways,
 python3 benchmarks/light_aware.py materials room_lamps ...       # matte against mirror, per block of pixels
 python3 benchmarks/light_aware.py tolerance room_lamps ...       # would the true light pass the capture's own test?
 python3 benchmarks/light_aware.py estimates | colors | power  room_lamps ...   # how closely to fit, the objects' colors, another notion of simple light
+python3 benchmarks/light_aware.py alone | cap  room_lamps ...    # what the sheet can do without the walls, and whether our limit on the brightness of hidden lamps matters
 python3 benchmarks/light_aware.py example   room_lamps           # what the worst case makes of the white walls, with and without paper
 python3 benchmarks/light_aware.py cost      room_lamps ...       # seconds per capture state and per decision, on a machine that does nothing else
 python3 benchmarks/real_cost.py conference:table lectureroom:place3     # the same for a place in a real room

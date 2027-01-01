@@ -7,6 +7,7 @@
     python3 benchmarks/light_aware.py elsewhere room_panels             # objects anywhere in the room
     python3 benchmarks/light_aware.py stress    room_lamps-patterned    # one assumption broken
     python3 benchmarks/light_aware.py ablation | materials | tolerance | estimates | colors | power  room_uplight
+    python3 benchmarks/light_aware.py alone | cap  room_glow            # what the sheet of paper can do without the walls
     python3 benchmarks/light_aware.py example   room_lamps              # what the worst case makes of the white walls
     python3 benchmarks/light_aware.py cost      room_lamps              # seconds, on a machine that does nothing else
 
@@ -776,9 +777,87 @@ def run_cost(s, args):
     return rows
 
 
+def run_alone(s, args):
+    """E13: what do the walls add to the sheet of paper? Without them only the sheet has to be explained, flat or folded: by the simplest light
+    that shows it as its photos do (alone), or for a flat one by the same light from everywhere (uniform). Four photos of the subject. The
+    objects on the table, whose estimate from walls and sheet E6 has, and for the first set of photos white cubes anywhere in the room, with the walls, too."""
+    rows, t = [], s.per_object(s.truth[:, 1])
+    for i, photos in enumerate(subject_sets(s, 4, 3)):
+        if i == 0:
+            places, C = cubes(s, photos, args.cubes)
+            C.receivers.astype("<f4").tofile(s.dir / "cubes.f32")
+            subprocess.run([str(x) for x in (BINARY, "--reference", OUT / s.name / "room.xml", "--receivers", s.dir / "cubes.f32", "--spp", 8192,
+                                             "--threads", s.threads, "--out", s.dir / "cubes")], check=True)
+            there = np.fromfile(s.dir / "cubes_reference.f32", "<f4").reshape(args.cubes, -1, 3).mean(1)[:, 1]
+        for clipped in (False, True):
+            g, far = s.capture(photos, clipped), None
+            for folded in (False, True):
+                st = s.simulate(g, photos, folded=folded)
+                a, b, T, hull = st["a"], st["b"], st["tiles"], st["hull"]
+                groups = [(s.names, np.zeros(len(t)), s.per_object(b.known[:, 1]), s.per_object(b.response[:, 1]), t)]
+                if i == 0:
+                    if far is None:
+                        (s.dir / "cubes_state").mkdir(exist_ok=True)
+                        q, _ = run_transport(s.dir / "state.xml", s.dir / "cubes_state", hull, CELL, C, cluster=st["clusters"], share=g["share"], unseen=st["unseen"],
+                                             refine=st["refine"], rays=4 * RAYS, light_samples=256, threads=s.threads)
+                        far = [f"cube {k}" for k in range(args.cubes)], np.linalg.norm(places - PAPER_AT, axis=1), q.known[:, 1].reshape(args.cubes, 6).mean(1), q.response.reshape(args.cubes, 6, -1).mean(1), there
+                    groups.append(far)
+                matters = (a.response.sum(0) > 1e-9) | np.any([G.sum(0) > 1e-9 for _, _, _, G, _ in groups], 0)
+                limit, edges = np.where(matters, LIMIT, 0.0), variation(a, hull, g, 1)
+                tol = tile_accuracy(T, a, hull, g, limit)
+                sheet = consistent_light(T, a, 1, limit, tolerance(1.0, measured=tol.measured, fit=1.0), use=T.known)
+                lights = {"alone": (sheet, sheet.estimate(edges))}
+                if not folded:
+                    lights["uniform"] = None, one_light(T, a)
+                if i == 0:
+                    both = consistent_light(T, a, 1, limit, tol)
+                    lights["walls"] = both, both.estimate(edges)
+                for method, (m, x) in lights.items():
+                    for names, distance, K, G, true in groups[method == "walls":]:
+                        for k, name in enumerate(names):
+                            r = {"room": s.name, "set": i, "input": "clipped" if clipped else "hdr", "sheet": "folded" if folded else "flat", "method": method, "object": name,
+                                 "distance": distance[k], "accuracy": tol.mean, "known": K[k] / true[k], "estimate": (K[k] + G[k] @ x) / true[k], "lo": "", "hi": "", "holds": ""}
+                            if m is not None:
+                                lo, hi = m.extremes(G[k])[:2]
+                                r.update(lo=(K[k] + lo) / true[k] * (1 - tol.mean), hi=(K[k] + hi) / true[k] * (1 + tol.mean))
+                                r.update(estimate=np.clip(r["estimate"], r["lo"], r["hi"]), holds=int(r["lo"] <= 1 <= r["hi"]))
+                            rows.append(r)
+                        q = rows[-len(names):]
+                        print(f"{s.name:14s} #{i} {q[0]['input']:8s}{q[0]['sheet']:7s}{method:8s}{'cubes' if len(names) > 3 else 'objects':8s}off by {100 * np.mean([abs(r['estimate'] - 1) for r in q]):5.1f}%"
+                              + ("" if m is None else f", range {np.exp(np.mean([np.log(r['hi'] / r['lo']) for r in q])):.2f}, holds {sum(r['holds'] for r in q)}/{len(q)}"), flush=True)
+    return rows
+
+
+def run_cap(s, args):
+    """E14: does it matter that no unknown source is brighter than LIMIT? The range of the objects with a quarter of this cap, with the cap itself
+    and with four times as much, from walls and sheet and from the sheet alone, flat and folded. The first four photos of the subject."""
+    rows, photos, t = [], subject_sets(s, 4, 3)[0], s.per_object(s.truth[:, 1])
+    for clipped in (False, True):
+        g = s.capture(photos, clipped)
+        for folded in (False, True):
+            st = s.simulate(g, photos, folded=folded)
+            a, b, T, hull = st["a"], st["b"], st["tiles"], st["hull"]
+            K, G, edges = s.per_object(b.known[:, 1]), s.per_object(b.response[:, 1]), variation(a, hull, g, 1)
+            matters = (a.response.sum(0) > 1e-9) | (G.sum(0) > 1e-9)
+            tol = tile_accuracy(T, a, hull, g, np.where(matters, LIMIT, 0.0))
+            for method, use, allowed in (("alone", T.known, tolerance(1.0, measured=tol.measured, fit=1.0)), ("walls", None, tol)):
+                said = []
+                for cap in (LIMIT / 4, LIMIT, 4 * LIMIT):
+                    m = consistent_light(T, a, 1, np.where(matters, cap, 0.0), allowed, use=use)
+                    m.estimate(edges)
+                    ends = np.array([m.extremes(v)[:2] for v in G])
+                    lo, hi = (K + ends[:, 0]) / t * (1 - tol.mean), (K + ends[:, 1]) / t * (1 + tol.mean)
+                    rows += [{"room": s.name, "set": 0, "input": "clipped" if clipped else "hdr", "sheet": "folded" if folded else "flat", "method": method, "cap": cap, "object": o,
+                              "accuracy": tol.mean, "lo": lo[k], "hi": hi[k], "holds": int(lo[k] <= 1 <= hi[k])} for k, o in enumerate(s.names)]
+                    said.append(f"{np.exp(np.log(hi / lo).mean()):.2f}")
+                q = rows[-1]
+                print(f"{s.name:14s} {q['input']:8s}{q['sheet']:7s}{method:6s} range with a cap of {LIMIT / 4:.0f}, {LIMIT:.0f}, {4 * LIMIT:.0f}: " + ", ".join(said), flush=True)
+    return rows
+
+
 EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress, "ablation": run_ablation,
                "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates, "colors": run_colors, "power": run_power,
-               "example": run_example, "cost": run_cost}
+               "example": run_example, "cost": run_cost, "alone": run_alone, "cap": run_cap}
 
 
 def main():
@@ -789,7 +868,7 @@ def main():
     ap.add_argument("--name", default=None)
     ap.add_argument("--first", action="store_true", help="subject: only the first set of four photos, into results/first_look")
     ap.add_argument("--clipped", action="store_true", help="plan: ordinary photos, whose lamps clip")
-    ap.add_argument("--cubes", type=int, default=12, help="elsewhere: number of places")
+    ap.add_argument("--cubes", type=int, default=12, help="elsewhere, alone: number of places")
     ap.add_argument("--steps", type=int, default=6)
     ap.add_argument("--starts", type=int, nargs="+", default=[0, 1], help="plan: which sets of 4 photos to start from")
     ap.add_argument("--strategies", nargs="+", default=["subject", "random", "surface", "response", "look ahead"])

@@ -696,6 +696,41 @@ def real_plan(hdr, clipped):
         f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
 
+def walls_table():
+    """What do the walls add to the sheet of paper? Without them only the sheet has to be explained. Table walls.tex, and macros for the text: AloneAtFlatHdr, WallsRangeRealElseFoldClip, ...
+    All with four photos. Nothing is written until every study is there."""
+    load4 = lambda name: pick(load(name), photos=4)
+    alone, ablation, real, real_alone = load("light_alone"), load("light_ablation"), pick(load4("light_real"), paper=1), load4("light_real_alone")
+    objects, cubes = ([r for r in alone if r["object"].startswith("cube") == far] for far in (False, True))
+    near, far = pick(real_alone, apart=0), [r for r in real_alone if r["apart"]]
+    flat, fold = dict(sheet="flat", method="alone"), dict(sheet="folded", method="alone")
+    distance = lambda rows, key: rf"${min(col(rows, key)):.1f}$--${max(col(rows, key)):.1f}$\,m" if rows else ""
+    apart, apart_folded = load4("light_real_apart"), load4("light_real_apart_folded")
+    groups = [("At", "Synthetic rooms: three objects beside the sheet", pick(objects, **flat), pick(ablation, method="ours"), pick(objects, **fold), pick(ablation, method="ours, sheet folded")),
+              ("Else", f"Synthetic rooms: cubes, {distance(cubes, 'distance')} from it", pick(cubes, **flat), pick(load4("light_elsewhere"), paper=1), pick(cubes, **fold), pick(cubes, sheet="folded", method="walls")),
+              ("RealAt", "Real rooms: a cube above the sheet", pick(near, paper=1), real, pick(near, paper=2), load4("light_real_folded")),
+              ("RealElse", f"Real rooms: a cube, {distance(apart, 'apart')} from it", pick(far, paper=1), apart, pick(far, paper=2), apart_folded)]
+    if not all(all(g[2:]) for g in groups) or len({r["room"] for r in alone}) < len(ROOMS):
+        return print("tables/walls.tex is not written: a study is missing")
+    body, out = [], {}
+    for name, label, *parts in groups:
+        body.append(rf"\multicolumn{{9}}{{l}}{{\emph{{{label}}}}}")
+        for kinds, K, photos in ((("hdr",), "Hdr", "full range"), (("clipped", "clip"), "Clip", "ordinary")):
+            cells = [r"\quad " + photos]
+            for rows, who in zip(parts, ("AloneFlat", "WallsFlat", "AloneFold", "WallsFold")):
+                q = [r for r in rows if r.get("input", r.get("kind")) in kinds]
+                wide = by_room(q, ratio)
+                cells += [pct(by_room(q, lambda g: off(g, "estimate"))), f"{wide:.1f}" if wide < 10 else f"{wide:.0f}"]
+                out[f"{who[:5]}{name}{who[5:]}{K}"], out[f"{who[:5]}Range{name}{who[5:]}{K}"] = cells[-2:]
+                out[f"{who[:5]}Holds{name}{who[5:]}{K}"] = "%d of %d" % coverage(q)
+            body.append(" & ".join(cells))
+    write_table("walls", r"& \multicolumn{4}{c}{sheet flat} & \multicolumn{4}{c}{sheet folded} \\ \cmidrule(lr){2-5}\cmidrule(lr){6-9}" "\n" + r"& \multicolumn{2}{c}{alone} & \multicolumn{2}{c}{with walls} " * 2 + r"\\" "\n" +
+                ("& err. & range " * 4).rstrip(), body, "lrrrrrrrr")
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in out.items()))
+    return out
+
+
 def cost_numbers(rows):
     """Seconds on one core, from the fastest to the slowest of three rooms; CostStep...: the means with the 400 tiles of the planner; CostReal: a place in the real rooms."""
     rooms, real = [r for r in rows if "choose" in r], [r for r in rows if "total" in r]
@@ -776,6 +811,7 @@ def main():
         if "one_light" in real[0]:
             real_variants(real)
         fig_real(real, load("light_real_folded"))
+        walls_table()
     if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
         real_plan(hdr, clipped)
     for name, cases in PICTURES.items():

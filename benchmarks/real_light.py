@@ -18,6 +18,7 @@ so is trained, the light in the trained capture itself, a check of the truth. lo
 which no photo shows anything. <room>.json: how much light the truth sends back to the cameras, relative to the photos.
 The light that truly arrives at the tiles of the walls is tested, too: accuracy, tail and sheet are the errors that a capture
 allows (mean, above the knee, of the paper), and true_mean, true_tail and true_sheet those of the true light, counted in the same way.
+With --alone --photos 4 --name light_real_alone, the walls are left out (paper 1: flat, 2: folded).
 apart is the distance from the cube to the sheet in metres: 0, or with --apart that to the nearest other place, where it lies then.
 one_light is what the sheet can do without the walls: all unseen surfaces send the same light, as much as the sheet asks for; for
 a folded one the simplest light that shows its four halves as they are.
@@ -202,6 +203,41 @@ def study(name, args):
             write(out / f"{name}.csv", FIELDS, rows)
 
 
+def without_walls(name, args):
+    """What the sheet of paper can do alone (light_real_alone): flat or folded, below the cube or at the nearest other place. Only the sheet has to be
+    explained: by the simplest light that shows it as its photos do, and for the range by any light. For the same photos as in the study itself, which
+    has found how far each capture is off on its own walls."""
+    room, rows = real_room(name, args.threads, args.work), []
+    out = common.RESULTS_DIR / args.name
+    out.mkdir(parents=True, exist_ok=True)
+    with open(common.RESULTS_DIR / "light_real" / f"{name}.csv") as f:
+        own = {tuple(r[k] for k in ("place", "photos", "set", "kind")): float(r["accuracy"]) for r in csv.DictReader(f) if r["paper"] == "1"}
+    for number, (place, p) in enumerate(room.places.items()):
+        if args.places and place not in args.places:
+            continue
+        far = lambda other: np.linalg.norm(room.places[other] - p) / room.metre
+        rng, near = np.random.default_rng(number), room.showing(room.middle(place))
+        sheets = [(on, facing, room.paper(on, facing)) for on in (place, min((k for k in room.places if k != place), key=far)) for facing in (None, AROUND)]
+        for n, s in [(n, s) for n in args.photos for s in range(args.sets) if len(near) >= n]:
+            chosen = sorted(rng.choice(near, n, replace=False))
+            if args.only and n not in args.only:
+                continue
+            for kind in args.kinds:
+                views, said = room.look(chosen, 2, kind == "clip"), []
+                for on, facing, paper in sheets:
+                    r = analyse(room.ply, [room.cameras[k] for k in chosen], p + (GAP - 0.02) * room.metre * UP, room.work / "report", "linear", room.places[on], paper, ALBEDO, 1 / room.metre, SIZE,
+                                args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH, facing=facing, brief=True, alone=own[place, str(n), str(s), kind])
+                    if not said:
+                        R, cube = np.array(r["axes"]), white_cube(np.zeros(3), 0.5 * SIZE * room.metre, standing=True).receivers.astype(float)
+                        light = room.light(room.middle(place) + cube[:, :3] @ R, cube[:, 3:] @ R)[0]
+                    q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": 1 if facing is None else 2, "apart": far(on), "truth": light[1], "accuracy": own[place, str(n), str(s), kind],
+                         **{k: r[v][1] / light[1] for k, v in (("known", "as_captured"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))}}
+                    rows.append({**q, "holds": int(q["lo"] <= 1 <= q["hi"])})
+                    said.append(f"{q['estimate']:.2f} [{q['lo']:.2f}, {q['hi']:.2f}]")
+                print(f"{name} {place} {n} photos, set {s}, {kind:4s} {q['known']:.2f} -> without the walls " + "; ".join(f"{a} {b}" for a, b in zip(("flat", "folded", "elsewhere, flat", "folded"), said)), flush=True)
+            write(out / f"{name}.csv", list(rows[0]), rows)
+
+
 def write(path, fields, rows):
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -218,6 +254,7 @@ def main():
     ap.add_argument("--kinds", nargs="+", default=["hdr", "clip"], choices=["hdr", "clip"], help="photos with full range, ordinary ones")
     ap.add_argument("--apart", action="store_true", help="the sheet of paper lies at the nearest other place, not below the cube")
     ap.add_argument("--folded", action="store_true", help="the sheet of paper is folded and stands like a roof, in two photos")
+    ap.add_argument("--alone", action="store_true", help="what the sheet can do without the walls, flat and folded, below the cube and at the nearest other place")
     ap.add_argument("--places", nargs="+", help="some of table, place1, ..., place4 (default: all)")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--work", default="planning", help="folder in captures/real_<room> for intermediate files; two runs in one room at the same time need two")
@@ -227,7 +264,7 @@ def main():
     args = ap.parse_args()
     light_report.PROBES, light_report.BLOCK = args.probes, args.blocks
     for room in args.rooms:
-        study(room, args)
+        (without_walls if args.alone else study)(room, args)
 
 
 if __name__ == "__main__":
