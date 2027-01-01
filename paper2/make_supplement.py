@@ -154,6 +154,9 @@ def ablation(rows):
                   + ("& error & range " * len(names)).rstrip(), out, "l" + "rr" * len(names))
 
 
+wide = lambda x: f"{x:.1f}" if x < 10 else f"{x:.0f}"
+
+
 def span(r):
     return f"{r['lo']:.2f}--{r['hi']:.2f}"
 
@@ -178,12 +181,12 @@ def real_cases(rows, folded):
 
 
 def real_variants(rows):
-    """The variants of the study in the real rooms, room by room, four photos each, next to the same cases of the study itself."""
+    """The variants of the study in the real rooms, room by room, four photos each, next to the same cases of the study itself, and below them what the sheet can do without the walls."""
     key = lambda r: tuple(r[k] for k in ("room", "place", "photos", "set", "kind"))
     flat = {key(r): r for r in pick(rows, paper=1)}
     body = []
-    for folder, label in ((None, "as in the paper"), ("light_real_folded", "sheet folded"), ("light_real_apart", "sheet at the nearest other place"), ("light_real_blocks", r"blocks of $1.2$\,m held out"),
-                          ("light_real_near", r"light measured $1.2$\,cm in front of the walls")):
+    for folder, label in ((None, "as in the paper"), ("light_real_folded", "sheet folded"), ("light_real_apart", "sheet elsewhere"), ("light_real_apart_folded", "sheet folded, elsewhere"), ("light_real_blocks", r"blocks of $1.2$\,m held out"),
+                          ("light_real_near", r"walls measured at $1.2$\,cm")):
         q = pick(rows, paper=1, photos=4) if folder is None else [r for r in load(folder) if r["paper"] and r["photos"] == 4]
         if not q:
             missing.append(folder)
@@ -194,9 +197,19 @@ def real_variants(rows):
                 part = pick(q, room=room, kind=kind)
                 cells += [pct(off(part, "estimate")), f"{ratio(part):.1f}"] if part else ["", ""]
         body.append(" & ".join(cells + ["%d/%d" % coverage(q)]))
-        if folder is None:  # what the sheet can do without the walls
-            body.append(" & ".join(["the same light from everywhere, as the sheet asks for"] + [x for room in m.REAL for kind in ("hdr", "clip") for x in (pct(off(pick(q, room=room, kind=kind), "one_light")), "--")] + [""]))
+        if folder is None:
+            uniform = " & ".join(["the same light from everywhere"] + [x for room in m.REAL for kind in ("hdr", "clip") for x in (pct(off(pick(q, room=room, kind=kind), "one_light")), "--")] + [""])
         assert all(key(r) in flat for r in q)
+    alone = pick(load("light_real_alone"), photos=4)
+    if not alone:
+        missing.append("light_real_alone")
+    head = lambda text: rf"\multicolumn{{14}}{{l}}{{\emph{{{text}}}}}"
+    body = [head("Walls and sheet"), *body, head("The sheet alone"), uniform]
+    for apart, where in ((False, ""), (True, ", elsewhere")):
+        for paper, how in ((1, "flat"), (2, "folded")):
+            if q := [r for r in alone if (r["apart"] > 0) == apart and r["paper"] == paper]:
+                body.append(" & ".join([f"simplest light, {how}{where}"] + [x for room in m.REAL for kind in ("hdr", "clip") for part in (pick(q, room=room, kind=kind),) for x in (pct(off(part, "estimate")), wide(ratio(part)))]
+                                       + ["%d/%d" % coverage(q)]))
     m.write_table("supplement_variants", "".join(rf"& \multicolumn{{4}}{{c}}{{{n}}} " for n in m.REAL.values()) + r"& \\ " + "".join(rf"\cmidrule(lr){{{2 + 4 * k}-{5 + 4 * k}}}" for k in range(3)) + "\n"
                   + r"& \multicolumn{2}{c}{full range} & \multicolumn{2}{c}{ordinary} " * 3 + r"& \\" + "\n" + "& error & range " * 6 + "& holds", body, "l" + "rr" * 6 + "r")
 
@@ -233,11 +246,11 @@ def settings():
             (r"$\kappa$: percentile of the errors", r"$90$", ""),
             ("simplest light within so many standard errors", rf"${lb.SIMPLER:.0f}$", "the usual rule; ablation"),
             ("cost of unseen space and of clipped surfaces", r"$4$ patch sides and $0.05$", "a lamp in space shines to all sides; what clipped is bright for certain"),
-            ("largest unknown radiance", rf"${la.LIMIT:.0f}$", "more than any lamp in the synthetic rooms"),
+            ("largest unknown radiance", rf"${la.LIMIT:.0f}$", "more than any lamp in the synthetic rooms; with a sheet of paper it does not matter (Sec.~3.4)"),
             ("stress test: raised contrast of sRGB values $v$", r"$v + \frac{1}{2}(3v^2 - 2v^3 - v)$", "typical for JPEGs"),
             ("real rooms: light measured in front of a wall by", rf"${lr.PROBES:.0f}$ standard deviations of its roughness", "how well tiles agree"),
             ("real rooms: cube and sheet above the captured surface", rf"${100 * rl.GAP:.0f}$\,cm", "where the light no longer changes with the height")]
-    m.write_table("supplement_settings", "setting & value & chosen by", [" & ".join(r) for r in rows], "lll")
+    m.write_table("supplement_settings", "setting & value & chosen by", [" & ".join(r) for r in rows], r"ll>{\raggedright\arraybackslash}p{6.2cm}")
 
 
 def main():

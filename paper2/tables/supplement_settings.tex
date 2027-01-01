@@ -1,4 +1,4 @@
-\begin{tabular}{lll}\toprule
+\begin{tabular}{ll>{\raggedright\arraybackslash}p{6.2cm}}\toprule
 setting & value & chosen by \\ \midrule
 tiles on the visible surfaces & $0.3$\,m, at most $900$ ($400$ for the planner) & ablation \\
 patches of unseen surfaces, voxels of unseen space & $0.6$\,m & the size of hidden light that one is willing to consider \\
@@ -13,7 +13,7 @@ sheet of paper: error in the estimate & $1\%$, doubled until consistent light ex
 $\kappa$: percentile of the errors & $90$ &  \\
 simplest light within so many standard errors & $1$ & the usual rule; ablation \\
 cost of unseen space and of clipped surfaces & $4$ patch sides and $0.05$ & a lamp in space shines to all sides; what clipped is bright for certain \\
-largest unknown radiance & $200$ & more than any lamp in the synthetic rooms \\
+largest unknown radiance & $200$ & more than any lamp in the synthetic rooms; with a sheet of paper it does not matter (Sec.~3.4) \\
 stress test: raised contrast of sRGB values $v$ & $v + \frac{1}{2}(3v^2 - 2v^3 - v)$ & typical for JPEGs \\
 real rooms: light measured in front of a wall by & $3$ standard deviations of its roughness & how well tiles agree \\
 real rooms: cube and sheet above the captured surface & $12$\,cm & where the light no longer changes with the height \\ \bottomrule

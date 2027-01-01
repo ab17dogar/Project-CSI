@@ -65,6 +65,7 @@ start one per room. All of Secs. 4.1 to 4.5, 4.8 and 4.9 together take about 16 
 |---|---|
 | Sec. 3.5, white walls in the worst case | `python3 benchmarks/light_aware.py example room_lamps` |
 | Sec. 4.1, main result, colors | `python3 benchmarks/light_aware.py subject ROOMS`, `... colors ROOMS` |
+| Sec. 4.1, what the walls add to the sheet of paper; the cap of Sec. 3.4 | `python3 benchmarks/light_aware.py alone ROOMS`, `... cap ROOMS`, `python3 benchmarks/real_light.py --photos 4 --alone` |
 | A real mirror ball, and learned ones | `python3 benchmarks/learned_light.py photos`, `python3 benchmarks/chrome_balls.py ...`, `python3 benchmarks/learned_light.py evaluate` |
 | Pictures | `python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr room_lamps:hdr` |
 | Sec. 4.2, which photo next | `python3 benchmarks/light_aware.py plan ROOMS`, and with `--clipped --strategies subject surface bracket "look ahead"` |
@@ -72,7 +73,7 @@ start one per room. All of Secs. 4.1 to 4.5, 4.8 and 4.9 together take about 16 
 | Sec. 4.4, is the tolerance honest? | `python3 benchmarks/light_aware.py tolerance ROOMS` |
 | Sec. 4.5, one assumption broken | `python3 benchmarks/light_aware.py stress room_lamps room_lamps-patterned room_lamps-glossy room_lamps-clutter` and the same for `room_window` |
 | Sec. 4.6, trained captures | `python3 benchmarks/trained_rooms.py room_window room_lamps room_panels room_partition room_glow --steps photos train report` (a GPU, or `--device cpu` and a day) |
-| Sec. 4.7, real photographs | `python3 benchmarks/real_light.py`, and with `--folded`, `--apart`, `--blocks 1.2`, `--probes 0`; `python3 benchmarks/real_plan.py conference classroom`. First get the photos and train the captures with `benchmarks/real_rooms.py`, whose header says where they are |
+| Sec. 4.7, real photographs | `python3 benchmarks/real_light.py`, and with `--folded`, `--apart`, `--folded --apart`, `--blocks 1.2`, `--probes 0`, all but the first of these with `--photos 4`; `python3 benchmarks/real_plan.py conference classroom`. First get the photos and train the captures with `benchmarks/real_rooms.py`, whose header says where they are |
 | Sec. 4.8, ablation | `python3 benchmarks/light_aware.py ablation ROOMS`, `... estimates ROOMS`, `... power ROOMS` |
 | Sec. 4.9, matte and mirror | `python3 benchmarks/light_aware.py materials room_lamps room_panels room_window room_uplight` |
 | Sec. 4.10, cost | `python3 benchmarks/light_aware.py cost room_lamps room_window room_uplight`, `python3 benchmarks/real_cost.py lectureroom:place3 conference:table`, on a machine that does nothing else |

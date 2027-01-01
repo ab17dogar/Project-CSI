@@ -49,9 +49,22 @@ shading, the error falls from \KnownBlocksHdrFour\% to \EstBlocksHdrFourPaper\%,
 
 \paragraph*{A sheet of paper.} Without a known albedo, the walls exclude only extreme answers: with four photos the brightest possible object is \RatioHdrFour{}
 times as bright as the darkest. The sheet of paper brings this down to \RatioHdrFourPaper{}, and from \RatioClipFour{} to \RatioClipFourPaper{} for ordinary photos.
-One photo of the sheet thus does more than twenty more photos of the table, which without paper reach \RatioHdrTwentyFour{} and \RatioClipTwentyFour{}. The estimate gains as well: without the sheet it is off by \EstHdrFour\% and \EstClipFour\%. The sheet cannot do it alone.
-If all unseen surfaces send the same light, as much as the sheet asks for, the objects are off by \AblSheetHdr\% and \AblSheetClip\% (Table~\ref{tab:ablation}). Folded, the sheet narrows the range further, to \AblRangeFoldHdr{} and \AblRangeFoldClip{}. But one has to know how white it is: if it is
+One photo of the sheet thus does more than twenty more photos of the table, which without paper reach \RatioHdrTwentyFour{} and \RatioClipTwentyFour{}. The estimate gains as well: without the sheet it is off by \EstHdrFour\% and \EstClipFour\%. Folded, the sheet narrows the range further, to \AblRangeFoldHdr{} and \AblRangeFoldClip{}. But one has to know how white it is: if it is
 $10\%$ darker than assumed, the estimate is off by \StressEstDarkPaper\% instead of \StressEstBase\% (Sec.~\ref{sec:stress}).
+
+\ifdefined\AloneAtFlatHdr
+\begin{table}[t]
+\centering\footnotesize\setlength{\tabcolsep}{3.2pt}
+\input{tables/walls}
+\caption{What the walls add to the sheet of paper, with four photos: error in \% and range of the brightness, if only the sheet has to be explained (alone) and if the walls have to be, too.}
+\label{tab:walls}
+\end{table}
+
+\paragraph*{What do the walls add?} Paper has served as a light probe before~\cite{Alldrin2006,Kalaiah2004,Calian2013}. We therefore repeat the experiments without the walls: the light only has to show the sheet as its photos do (Table~\ref{tab:walls}).
+For matte objects right beside the sheet, the simplest such light is a good estimate. It is off by \AloneAtFlatHdr\% and \AloneAtFlatClip\%, and with a folded sheet by \AloneAtFoldHdr\% and \AloneAtFoldClip\%. Elsewhere in the real rooms it is not, if the photos are ordinary: it is off by \AloneRealElseFlatClip\%,
+and folded by \AloneRealElseFoldClip\%, which the walls bring down to \WallsRealElseFlatClip\% and \WallsRealElseFoldClip\%. Above all, the sheet alone \emph{bounds} nothing. An object sees light that hardly reaches the sheet, and only our cap on the radiance of unseen light ends these ranges: with four times the cap,
+they grow from \CapAloneFlatOurs{} to \CapAloneFlatFour{}, and from \CapAloneFoldOurs{} to \CapAloneFoldFour{} if it is folded. With the walls none grows by more than \CapWallsMost\%. The sheet says how bright the light is, the walls say where it can be.
+\fi
 
 \paragraph*{Does the range hold?} In all \OfSubject{} cases here, and in \HoldsAll{} of \OfAll{} in all experiments with fused captures together. In the \MissWord{} exceptions the light that the capture \emph{already shows} is
 \MissKnownLow--\MissKnownHigh\% too much, and the range begins up to \MissLoHigh\% above the truth. The captured lamps have to be right for this: before we scaled them, objects started out up to $11\%$ too bright, and $120$ of $3\,348$ ranges began above
