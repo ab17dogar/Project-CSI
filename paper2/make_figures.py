@@ -364,7 +364,7 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
 
 
 PICTURES = {"teaser": [("real_conference", "clipped", "")],
-            "pictures": [("room_window", "clipped", "Window\nordinary photos"), ("room_uplight", "hdr", "Uplighter\nfull dynamic range"),
+            "pictures": [("room_window", "clipped", "Window\nordinary photos"), ("room_uplight", "hdr", "Uplighter\nfull dynamic range"), ("room_lamps", "hdr", "Lamps\nfull dynamic range"),
                          ("real_classroom", "clipped", "Classroom (real)\nordinary photos")]}
 SEEN = {"known": "as captured", "estimate": "our estimate", "darkest": "darkest possible", "brightest": "brightest possible", "truth": "truth"}
 
@@ -439,7 +439,7 @@ def fig_pictures(name, cases):
             x += w + 0.03
         if n == 0:
             fig.text((left + tall * w / 2) / width, 1 - 0.115 / height, "4 photos", ha="center", va="baseline", fontsize=6.8)
-    fig.savefig(FIG / f"{name}.pdf", dpi=250, metadata={"CreationDate": None})
+    fig.savefig(FIG / f"{name}.pdf", dpi=300, metadata={"CreationDate": None})
     if name == "teaser":  # for the guide
         fig.savefig(FIG / "teaser.png", dpi=220)
     plt.close(fig)

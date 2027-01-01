@@ -14,7 +14,7 @@ and the \emph{range}, the brightest possible value divided by the darkest. All a
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{pictures}
-\caption{Objects in two synthetic rooms and in a real one, lit by what four photos of the table show, by our estimate, and by the darkest and the brightest light that the walls allow. Above them: all that the objects see, the direction of the camera in the
+\caption{Objects in three synthetic rooms and in a real one, lit by what four photos of the table show, by our estimate, and by the darkest and the brightest light that the walls allow. Above them: all that the objects see, the direction of the camera in the
 middle; hatched: what no photo shows. Numbers: brightness relative to the truth. In the real room, all photos together stand in for it. Always the first set of photos that we drew. The darkest and the brightest light are those for the green
 channel, in the color of what the estimate adds. Photographs of the real room: data set of EAG-PT~\cite{EAGPT2026}, CC BY 4.0.}
 \label{fig:pictures}
@@ -35,7 +35,8 @@ Bars: everything the walls allow. Dots: our estimate. Black: the capture as it i
 \label{tab:subject}
 \end{table}
 
-Fig.~\ref{fig:pictures} shows what four photos miss, and what the walls say about it. Fig.~\ref{fig:subject} and Table~\ref{tab:subject} show the main result. Four photos of the table light the objects with an error of
+Fig.~\ref{fig:pictures} shows what four photos miss, and what the walls say about it. Our estimate lights the objects much like the room does, but it does not always look like the room: where the walls cannot tell, it gathers the hidden
+light in a few patches. In \emph{Lamps} the photos already show a lamp, and the estimate ends up as far above the truth as the capture is below it. Fig.~\ref{fig:subject} and Table~\ref{tab:subject} show the main result. Four photos of the table light the objects with an error of
 \KnownErrHdrFour\%, and \KnownErrClipFour\% if the photos clip. The estimate from the \emph{same} photos and one of a sheet of paper is off by \EstHdrFourPaper\% and
 \EstClipFourPaper\%; averaged over $2$ to $24$ photos, by \EstFewHdr\% and \EstFewClip\%. The walls do about as well as a real mirror ball~\cite{Debevec1998} at the place of the objects, photographed with full dynamic range, which lights them with an error of \BallError\%
 (\BallWorst\% at worst): it shows all of the light, but only as it arrives at one point. In \EstWorse{} of \EstCases{} cases our estimate is worse than the capture as it is. Most of these are objects in the lamp room with full dynamic range: one lamp is already in
