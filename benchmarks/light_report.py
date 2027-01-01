@@ -12,7 +12,8 @@ gives its center in the capture's own coordinates instead.
     ... --paper-in IMG_031 700 540
 
 A sheet of white paper narrows the answer more than most photos do. Lay it
-flat anywhere in the room while you take the photos, and name a pixel of it. If it
+flat anywhere in the room while you take the photos, with another one underneath
+so that the table does not shine through, and name a pixel of it. If it
 is not part of the capture: --paper X Y Z and its color in a photo of the same
 exposure, --paper-srgb 212 208 199 (0 to 255, away from 255).
 

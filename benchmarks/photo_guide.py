@@ -154,7 +154,7 @@ Plan one evening: about an hour to prepare and an hour and a half to take the ph
 <ul class="check">
 <li><b>A camera with manual mode, or a phone</b> with an app that takes exposure series: Open Camera (Android, free), ProCam 8 or ProCamera (iPhone, paid functions). A tripod, even a small one, makes the photos better.</li>
 <li><b>Two lamps with large closed shades</b>, not dimmed, for example round paper lanterns of 40 cm. The bulb must not be visible from anywhere. Small shades are too bright for the photos.</li>
-<li><b>The marker sheet</b> on page 3, printed at 100%, and two blank sheets of white paper.</li>
+<li><b>The marker sheet</b> on page 3, printed at 100%, and four blank sheets of the same white paper.</li>
 <li><b>Three real objects to compare with</b>: a matte white ball (polystyrene, 6 to 10 cm, from a craft shop), a mirror-like silver Christmas ball of about the same size, and a plain cardboard box of up to 8 cm.</li>
 <li>Tape, and posters or printed pages for bare walls.</li>
 </ul>
@@ -162,7 +162,7 @@ Plan one evening: about an hour to prepare and an hour and a half to take the ph
 <h2>2. Prepare the room</h2>
 <ul>
 <li><b>Wait until it is dark</b>, close the curtains and switch on only the lamps. Daylight would change while you work.</li>
-<li><b>Place the table</b> so that you can walk around it. Tape the marker sheet and one blank sheet flat onto it and leave part of the table free.</li>
+<li><b>Place the table</b> so that you can walk around it. Tape the marker sheet flat onto it with a blank sheet underneath, and beside it two blank sheets on top of each other. Paper must always lie double, or the table shines through. Leave part of the table free.</li>
 <li><b>Give every bare wall some detail</b>: posters, or a printed page about every half metre, also a few on the ceiling if you can. The software finds out where you stood from such detail. All pages must be <b>different</b>: the same page in two places leads it astray.</li>
 <li><b>Cover mirrors</b>, switch off screens and put away everything private. Pictures of this room will be printed in the paper.</li>
 <li><b>From the first photo to the last, nothing moves</b>: no lamp, no chair, no curtain. Nobody else is in the pictures.</li>
@@ -204,7 +204,7 @@ PAGE2 = f"""
 <div class="round"><i style="background:{ROUND[2]}">2</i><b>The room, 90 series.</b> Move along the walls with your back to them and photograph across the room. At every spot look left, straight and right. Do it once level and once tilted up, so that the ceiling and all corners are covered, and take a few of the floor.</div>
 <div class="round"><i style="background:{ROUND[3]}">3</i><b>The lamps, 15 series.</b> Each lamp from all sides you can reach, about 1 m away.</div>
 <div class="round"><i style="background:{ROUND[4]}">4</i><b>The real objects, 12 series.</b> White ball on cross A, box on B, silver ball on C; a small loop of tape underneath keeps the balls in place. Everything else stays as it is. Take 12 spots around the table, close enough that the objects are large in the picture.</div>
-<div class="round" style="margin-bottom:0"><i style="background:{ROUND[5]}">5</i><b>The folded paper, 4 series.</b> Put the objects away. Cut the second blank sheet in half, fold one half in the middle and stand it on the marker sheet like a roof, its lower edges on the four corner marks. One series from each side, looking down steeply. Turn it by a quarter, and two more.</div>
+<div class="round" style="margin-bottom:0"><i style="background:{ROUND[5]}">5</i><b>The folded paper, 4 series.</b> Put the objects away. Cut the last blank sheet in half, lay the halves on top of each other, fold both in the middle and stand them on the marker sheet like a roof, the lower edges on the four corner marks. One series from each side, looking down steeply. Turn it by a quarter, and two more.</div>
 </div>
 </div>
 

@@ -136,8 +136,8 @@ to take along, for both papers at once, with a marker sheet to print (`benchmark
 
 1. **Prepare.** A room with matte walls and two lamps with large closed shades, at night. COLMAP needs detail to find the camera positions, so choose a room with
    posters, books and furniture, or tape different printed pages to bare walls. A phone with a
-   depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). The marker sheet and a sheet of white office paper lie flat on the table;
-   half of another one will be folded.
+   depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). The marker sheet and a sheet of white office paper lie flat on the table, each
+   with another sheet underneath, or the table shines through. The two halves of one more will be folded together.
    Focus, white balance and ISO stay fixed. Every spot gets a series of three exposures: one for the walls, then 3 and 6 stops darker.
 2. **Casual capture.** Around the table, as anyone would take photos of it, 60 spots. The casual capture uses only the exposure for the walls.
 3. **Complete capture.** These and about 105 spots more: everything, ceiling and corners included, and each lamp from all sides.
