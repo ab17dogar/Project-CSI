@@ -32,7 +32,7 @@ import light_report
 from capture_rooms import OUT, scene_xml, write_ply
 from capture_views import load_cameras, photograph
 from light_aware import VOXEL
-from light_bounds import LUM, misfit, no_surfaces, run_transport, tiles
+from light_bounds import LUM, RAYS, half_sheet, misfit, no_surfaces, run_transport, tiles
 from light_report import ROUGH, analyse, assemble, white_cube
 from overlap_study import read_gaussians
 from real_rooms import ROOMS, seen_through, spot_of, table_height
@@ -40,6 +40,7 @@ from real_rooms import ROOMS, seen_through, spot_of, table_height
 FIELDS = "room place photos set kind paper apart truth trained lost known one_light estimate lo hi accuracy tiles holds tail sheet true_mean true_tail true_sheet".split()
 SIZE, GAP, ALBEDO = 0.2, 0.12, 0.85  # the cube and its height above the captured surface, in metres; the paper
 UP = np.array([0.0, 1.0, 0.0])
+AROUND = np.array([(1.0, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)])  # the halves of a folded sheet, photographed twice, the second time after a quarter turn
 
 
 def cameras_of(folder, photos):
@@ -126,10 +127,10 @@ class real_room:
         corners, normals = T.receivers[:, :3].reshape(-1, T.per_tile, 3), T.receivers[:, 3:] @ (self.frame.axes @ frame.axes.T).T
         on_walls = (T.center[:, None] + corners - corners.mean(1, keepdims=True)).reshape(-1, 3)
         at = np.concatenate([self.frame.move(frame.back(on_walls)) + GAP * normals, normals], 1).astype(np.float32)
-        a, _ = run_transport(self.work / "all" / "state.xml", self.work / "all", self.box, max(self.box[1] - self.box[0]), replace(T, receivers=at), rays=1024, threads=self.threads)
+        a, _ = run_transport(self.work / "all" / "state.xml", self.work / "all", self.box, max(self.box[1] - self.box[0]), replace(T, receivers=at), rays=RAYS // 2, threads=self.threads)
         e, k = misfit(T, a.known[:, 1]), np.nonzero(T.known)[0]
         return {"tail": tol.tail, "sheet": tol.measured, "true_mean": e.mean(), "true_tail": np.maximum(e - tol.knee, 0).mean(),
-                "true_sheet": abs(ALBEDO * a.known[k[0], 1] / T.radiance[k[0], 1] - 1) if len(k) else np.nan}
+                "true_sheet": np.abs(ALBEDO * a.known[k, 1] / T.radiance[k, 1] - 1).max() if len(k) else np.nan}
 
     def showing(self, p, reach=5.0, margin=0.85):
         """The photos that show the point p: in the picture, at most `reach` metres away, and not hidden."""
@@ -144,8 +145,11 @@ class real_room:
         """Of a cube that stands there."""
         return self.places[place] + (0.5 * SIZE + GAP) * self.metre * UP
 
-    def paper(self, place):
-        """The color of a white sheet that lies there, from the light above the captured surface, where it no longer changes with the height."""
+    def paper(self, place, facing=None):
+        """The color of a white sheet that lies there, or of the halves of a folded one, from the light above the captured surface, where it no longer
+        changes with the height."""
+        if facing is not None:
+            return np.array([ALBEDO * self.light(self.places[place] + self.metre * (GAP * UP + p), n)[0] for p, n in map(half_sheet, facing)])
         return ALBEDO * self.light(self.places[place] + self.metre * np.array([(i, GAP, j) for i in (-0.05, 0.05) for j in (-0.07, 0.07)]), UP)[0]
 
 
@@ -160,33 +164,35 @@ def study(name, args):
             continue
         far = lambda other: np.linalg.norm(room.places[other] - p) / room.metre
         on = min((k for k in room.places if k != place), key=far) if args.apart else place  # where the sheet lies
-        rng, near, paper = np.random.default_rng(number), room.showing(room.middle(place)), room.paper(on)
-        print(f"{name} {place}: {len(near)} photos show it, white paper at {on}, {far(on):.1f} m away, would be {paper[1]:.2f}", flush=True)
+        rng, near, paper = np.random.default_rng(number), room.showing(room.middle(place)), room.paper(on, AROUND if args.folded else None)
+        print(f"{name} {place}: {len(near)} photos show it, white paper at {on}, {far(on):.1f} m away, would be {np.round(paper[..., 1], 2)}", flush=True)
         for n, s in [(n, s) for n in args.photos for s in range(args.sets) if len(near) >= n]:
             chosen, light = sorted(rng.choice(near, n, replace=False)), None
-            for kind, with_paper in [(k, w) for k in args.kinds for w in ((1,) if args.apart else (0, 1))]:
-                start = time.time()
-                if not with_paper or args.apart:
-                    views = room.look(chosen, 2, kind == "clip")
+            for kind in args.kinds:
+                start, views = time.time(), room.look(chosen, 2, kind == "clip")
                 try:
                     above = p + (GAP - 0.02) * room.metre * UP  # light_report.py leaves 2 cm below the cube
-                    r = analyse(room.ply, [room.cameras[k] for k in chosen], above, room.work / "report", "linear", room.places[on] if with_paper else None, paper if with_paper else None, ALBEDO, 1 / room.metre, SIZE,
-                                args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH, check=room.would_pass)
+                    r = analyse(room.ply, [room.cameras[k] for k in chosen], above, room.work / "report", "linear", room.places[on], paper, ALBEDO, 1 / room.metre, SIZE,
+                                args.threads, standing=True, views=views, clipping=kind == "clip", windows=ROUGH, check=room.would_pass,
+                                facing=AROUND if args.folded else None, brief=True)
                 except no_surfaces as e:
                     print(f"{name} {place} {n} {s} {kind}: {e}", flush=True)
                     continue
                 if light is None:  # on a cube that is turned like the one in the report
-                    R, cube = np.array(r["axes"]), white_cube(np.zeros(3), 0.5 * SIZE * room.metre).receivers.astype(float)
+                    R, cube = np.array(r["axes"]), white_cube(np.zeros(3), 0.5 * SIZE * room.metre, standing=True).receivers.astype(float)
                     faces = room.middle(place) + cube[:, :3] @ R, cube[:, 3:] @ R
                     light, lost = room.light(*faces)
                     check = light_on(*faces, room.trained, room.work, room.hull, args.threads)[0]
-                q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": with_paper, "apart": far(on) if with_paper else np.nan, "truth": light[1], "trained": check[1] / light[1], "lost": lost,
-                     **{k: r[v][1] / light[1] if v in r else np.nan for k, v in (("known", "as_captured"), ("one_light", "one_light"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
-                     **{k: r[k] for k in ("accuracy", "tiles", "tail", "sheet", "true_mean", "true_tail", "true_sheet")}}
-                q["holds"] = int(q["lo"] <= 1 <= q["hi"])
-                rows.append(q)
-                print(f"{name} {place} {n} photos, set {s}, {kind:4s}{' paper' if with_paper else '      '} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} [{q['lo']:.2f}, {q['hi']:.2f}]"
-                      f"{'' if q['holds'] else ' MISSES'}  (trained {q['trained']:.2f}, {r['tiles']} tiles, the true light is off by {q['true_mean']:.3f} on them, {time.time() - start:.0f} s)", flush=True)
+                with_sheet = (2, r) if args.folded else (1, r)
+                for paper_is, q in [with_sheet] if args.folded or args.apart else [(0, {**r, **r["without_paper"], "one_light": [np.nan] * 2, "true_sheet": np.nan}), with_sheet]:
+                    q = {"room": name, "place": place, "photos": n, "set": s, "kind": kind, "paper": paper_is, "apart": far(on) if paper_is else np.nan, "truth": light[1],
+                         "trained": check[1] / light[1], "lost": lost,
+                         **{k: q[v][1] / light[1] for k, v in (("known", "as_captured"), ("one_light", "one_light"), ("estimate", "estimate"), ("lo", "darkest"), ("hi", "brightest"))},
+                         **{k: q[k] for k in ("accuracy", "tiles", "tail", "sheet", "true_mean", "true_tail", "true_sheet")}}
+                    q["holds"] = int(q["lo"] <= 1 <= q["hi"])
+                    rows.append(q)
+                    print(f"{name} {place} {n} photos, set {s}, {kind:4s}{('      ', ' paper', ' fold ')[paper_is]} own error {q['accuracy']:.3f}: {q['known']:.2f} -> {q['estimate']:.2f} [{q['lo']:.2f}, {q['hi']:.2f}]"
+                          f"{'' if q['holds'] else ' MISSES'}  (trained {q['trained']:.2f}, {r['tiles']} tiles, the true light is off by {q['true_mean']:.3f} on them, {time.time() - start:.0f} s)", flush=True)
             write(out / f"{name}.csv", FIELDS, rows)
 
 
@@ -204,6 +210,7 @@ def main():
     ap.add_argument("--sets", type=int, default=3, help="random sets of photos for each number of them and each place")
     ap.add_argument("--kinds", nargs="+", default=["hdr", "clip"], choices=["hdr", "clip"], help="photos with full range, ordinary ones")
     ap.add_argument("--apart", action="store_true", help="the sheet of paper lies at the nearest other place, not below the cube")
+    ap.add_argument("--folded", action="store_true", help="the sheet of paper is folded and stands like a roof, in two photos")
     ap.add_argument("--places", nargs="+", help="some of table, place1, ..., place4 (default: all)")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--work", default="planning", help="folder in captures/real_<room> for intermediate files; two runs in one room at the same time need two")

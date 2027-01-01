@@ -178,7 +178,7 @@ def real(name, clip, args):
     shown = [v["rgb"].copy() for v in views]
     g, _, frame = assemble(views, cameras, [c[3] for c in cameras], work, clip, 1 / room.metre, args.threads, ROUGH)
     st = simulate(g, views, frame.move(p) + (0, 0.5 * SIZE + 0.02, 0), work, frame.move(p), room.paper("table"), ALBEDO, SIZE, threads=args.threads)
-    c = capture(work, st["hull"], CELL, *lamps(g, 3.5 * VOXEL), st["unseen"], st["refine"], **into(frame))
+    c = capture(work, st["hull"], CELL, st["clusters"], st["shares"], st["unseen"], st["refine"], **into(frame))
     all_photos = capture(room.work / "all", room.box, max(room.box[1] - room.box[0]), **into(room.frame))
 
     def truth(view, rows, spp):

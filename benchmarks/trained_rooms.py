@@ -215,14 +215,14 @@ def report_all(room, args):
               f"brighter than white), opacity {t['opacity']:.3f}, surfaces off by {100 * t['off_median_m']:.1f} cm (median), "
               f"{100 * t['off_90_m']:.1f} cm (90%)", flush=True)
         for k, (place, at) in enumerate(PLACES.items()):
-            for with_paper in (False, True):
-                try:
-                    r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if kind(name)[1]["linear"] else "srgb",
-                                PAPER_AT if with_paper else None, paper if with_paper else None, unit=1.0, threads=args.threads)
-                except no_surfaces as e:  # a failed training: no rows, but the other captures still count
-                    trained[name]["report"] = f"failed: {e}"
-                    print(f"{room:14s} {name:13s} {place:7s}{' paper' if with_paper else '      '} FAILED: {e}", flush=True)
-                    continue
+            try:
+                r = analyse(d / "point_cloud.ply", load_cameras(d / "cameras.json"), at, d / "report", "linear" if kind(name)[1]["linear"] else "srgb",
+                            PAPER_AT, paper, unit=1.0, threads=args.threads, brief=True)
+            except no_surfaces as e:  # a failed training: no rows, but the other captures still count
+                trained[name]["report"] = f"failed: {e}"
+                print(f"{room:14s} {name:13s} {place:7s} FAILED: {e}", flush=True)
+                continue
+            for with_paper, r in ((False, {**r, **r["without_paper"]}), (True, r)):
                 q = {"room": room, "capture": name, "place": place, "paper": int(with_paper), "truth": truth[k], "known": r["as_captured"][1] / truth[k],
                      "estimate": r["estimate"][1] / truth[k], "lo": r["darkest"][1] / truth[k], "hi": r["brightest"][1] / truth[k],
                      "accuracy": r["accuracy"], "psnr": psnr["psnr_held_out"] or psnr["psnr_trained"]}

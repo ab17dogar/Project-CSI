@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
-from light_bounds import (RHO_MAX, RHO_MIN, SHEET, consistent_light, lamps, misfit, paint_segments, standard_error, tile_accuracy,  # noqa: E402
-                          tiles, tolerance, transport, unseen_cells, variation)
-from light_report import rebuild, settle  # noqa: E402
+from light_bounds import (RHO_MAX, RHO_MIN, SHEET, consistent_light, lamps, misfit, paint_segments, standard_error,  # noqa: E402
+                          tile_accuracy, tiles, tolerance, transport, unseen_cells, variation, with_paper)
+from light_report import rebuild, settle, white_cube  # noqa: E402
 
 
 def random_room(r):
@@ -299,6 +299,52 @@ def test_tables_do_not_shine():
     label, share = lamps({"p": p, "n": n, "probe": flat, "share": np.ones(len(p))}, 0.14)
     assert (label[:101] == -1).all() and (share[:101] == 0).all(), "the table and its crumb are no lamp"
     assert sorted({*label[101:201]} | {*label[201:]}) == [0, 1] and (share[101:] == 1).all(), "the window and the lamp are"
+
+
+def test_bright_spots_face_where_they_lie():
+    """Spots that clipped and have no normal of their own: a cup on a table, the top of a desk of which nothing is flat enough to have
+    one, a bulb below the ceiling, and a round lamp in the open."""
+    u, v = (q.ravel() for q in np.meshgrid(np.arange(0, 0.8, 0.04), np.arange(0, 0.8, 0.04)))
+    level = lambda x, height: np.stack([u + x, 0 * u + height, v], 1)
+    ball = lambda x, y, z: np.array([(x, y, z), (x, y + 0.04, z), (x + 0.04, y, z), (x, y, z + 0.04)])
+    parts = [(level(0, 0.75), 1, True, 0), (ball(0.4, 0.8, 0.4), 1, False, 1), (level(2, 0.9), 1, False, 1),
+             (level(4, 2.6), -1, True, 0), (ball(4.4, 2.5, 0.4), 1, False, 1), (ball(6, 1.5, 0.4), 1, False, 1)]
+    g = {"p": np.concatenate([q for q, *_ in parts]), "n": np.concatenate([np.tile([0.0, up, 0.0], (len(q), 1)) for q, up, *_ in parts])}
+    g["probe"], g["share"] = (np.concatenate([np.full(len(q), kind[k]) for q, *kind in parts]) for k in (1, 2))
+    of = np.repeat(np.arange(len(parts)), [len(q) for q, *_ in parts])
+    label = lamps(g, 0.14, eyes=[(3, 1.5, 3), (1, 1.6, 2)])[0]
+    found = [sorted({*label[of == k].tolist()}) for k in range(6)]
+    assert found == [[-1], [-1], [-1], [-1], [0], [1]], f"the bulb and the round lamp, neither the cup nor the desk: {found}"
+    label = lamps(g, 0.14, eyes=[(3, 0.5, 3), (1, 0.4, 2)])[0]
+    assert (label[of == 2] >= 0).all(), "seen from below, the desk is a light in the ceiling"
+
+
+def test_a_folded_sheet_tells_where_light_comes_from():
+    """Hidden light from above and from four sides, and a cube without its lower face. A flat sheet of paper hardly notices light from
+    the sides. The halves of a folded one, photographed twice, tell how much there is from each."""
+    from scipy.sparse import csr_matrix
+    around = np.array([(1.0, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)])
+    to_light = np.concatenate([[(0, 1.0, 0)], (around + (0, 0.15, 0)) / np.linalg.norm((1, 0.15))])
+    light, arrives = np.array([1.0, 2.0, 0.2, 0.1, 0.4]), lambda normal: 0.3 * np.maximum(np.asarray(normal) @ to_light.T, 0)
+    cube = white_cube(np.zeros(3), 0.1, standing=True)
+    assert len(cube.segment) == 5 and cube.normal[:, 1].min() > -0.5 and len(white_cube(np.zeros(3), 0.1).segment) == 6
+    G, ranges = arrives(cube.normal).mean(0), []
+    dark = tiles(np.zeros((4, 6), np.float32), 4, np.full((1, 3), 1e-9), np.zeros(1, int), np.zeros(1, bool), np.zeros((1, 3)), np.array([[0, -1.0, 0]]))
+    for facing in (None, around):
+        normal = np.array([[0, 1.0, 0]]) if facing is None else (around + (0, 1, 0)) * 0.5 ** 0.5
+        color = np.repeat(0.85 * (arrives(normal) @ light)[:, None], 3, 1)
+        T = with_paper(dark, color[0] if facing is None else color, (1.0, 0.75, 2.0), facing)
+        assert np.allclose(T.normal[1:], normal) and T.known.tolist() == [False] + [True] * len(normal) and len(set(T.segment[1:])) == 1
+        points = T.receivers.reshape(-1, 4, 6)[1:]
+        assert np.allclose(((points[..., :3] - T.center[1:, None]) * normal[:, None]).sum(-1), 0.012, atol=1e-6), "the points lie on the paper"
+        assert np.allclose(T.center[1:].mean(0), (1.0, 0.75 + (facing is not None) * 0.25 * 0.297 * 0.5 ** 0.5, 2.0)), "the paper where it should"
+        a = transport(np.full((len(T.known), 3), 1e-6), arrives(T.normal), 5, 0, 0, (1, 1, 1))
+        m = consistent_light(T, a, 1, np.full(5, 200.0), tolerance(1.0, measured=0.1), use=T.known)
+        m.simplest((csr_matrix(np.eye(5)), np.zeros(5), np.ones(5)))
+        lo, hi = m.extremes(G)[:2]
+        assert lo < G @ light < hi
+        ranges.append(hi / lo)
+    assert ranges[1] < 3 and ranges[0] > 3 * ranges[1], ranges
 
 
 if __name__ == "__main__":

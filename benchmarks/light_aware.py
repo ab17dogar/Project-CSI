@@ -24,7 +24,7 @@ import common
 from capture_planning import room as photo_room
 from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
                            write_room)
-from light_bounds import (BINARY, SHEET, consistent_light, hull_receivers, in_color, lamps, make_tiles, misfit, one_light, run_transport, same_light, tile_accuracy, tiles, unseen_cells,
+from light_bounds import (BINARY, RAYS, SHEET, consistent_light, hull_receivers, in_color, half_sheet, lamps, make_tiles, misfit, one_light, run_transport, same_light, tile_accuracy, tiles, unseen_cells,
                           tolerance, variation, with_paper)
 
 VOXEL, CELL, TILE = 0.04, 0.6, 0.3
@@ -77,6 +77,7 @@ def camera(pose, fov=75.0, aspect=4 / 3):
 
 
 PAPER_AT = (0.0, 0.7505, 0.05)  # on the table, where the objects will stand
+AROUND = np.array([(1.0, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)])  # the ways that the halves of a folded sheet face
 
 
 def paper_radiance(name, spp):
@@ -92,6 +93,19 @@ def paper_radiance(name, spp):
         v = render_view(common.find_renderer(None), xml, ((0.35, 1.4, 0.9), PAPER_AT), OUT / name / "planning" / "paper", 160, 40, spp, 77)
         on = v["valid"] & (np.abs(v["p"] - PAPER_AT) < (0.45 * w, 2e-3, 0.45 * h)).all(-1)
         np.save(cache, v["rgb"][on].mean(0))
+    return np.load(cache)
+
+
+def folded_radiance(name, spp, threads):
+    """Two extra photos: the sheet folded (half_sheet), and after a quarter turn. The path-traced light on its four halves."""
+    cache = OUT / name / "planning" / "folded.npy"
+    if not cache.is_file():
+        faces = [half_sheet(f) for f in AROUND]
+        r, work = np.concatenate([np.concatenate([PAPER_AT + p + 0.002 * n, np.tile(n, (len(p), 1))], 1) for p, n in faces]), OUT / name / "planning"
+        r.astype("<f4").tofile(work / "folded.f32")
+        subprocess.run([str(x) for x in (BINARY, "--reference", OUT / name / "room.xml", "--receivers", work / "folded.f32", "--spp", spp, "--threads", threads,
+                                         "--out", work / "folded")], check=True)
+        np.save(cache, 0.85 * np.fromfile(work / "folded_reference.f32", "<f4").reshape(len(faces), -1, 3).mean(1))
     return np.load(cache)
 
 
@@ -157,8 +171,8 @@ class study:
             vs = [{**v, "rgb": v["rgb"] if i in short else np.minimum(v["rgb"], self.white), "short": i in short} for i, v in zip(photos, vs)]
         return same_light(g, vs, [camera(self.poses[i]) for i in photos], self.dir, self.threads, VOXEL, self.white)
 
-    def simulate(self, g, photos, rays=512, spp=96, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0,
-                 tiles_at_most=900):
+    def simulate(self, g, photos, rays=RAYS, spp=384, tile=TILE, cell=CELL, hull_margin=0.02, label="state", seed=1, short=(), paper=1.0,
+                 tiles_at_most=900, folded=False):
         write_ply(self.dir / f"{label}.ply", g, VOXEL)
         field = f'<GaussianField file="{label}.ply"/>'
         (self.dir / f"{label}.xml").write_text(scene_xml("", field))
@@ -168,7 +182,8 @@ class study:
         n = np.maximum(1, np.round((hull[1] - hull[0]) / cell)).astype(int)
         refine = int(np.ceil(cell / FINE))
         unseen = unseen_cells([self.views[i] for i in photos], *hull, n * refine)
-        T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile, most=tiles_at_most), self.paper * paper, PAPER_AT)
+        sheet = (folded_radiance(self.name, {"room_uplight": 262144}.get(self.name, 32768), self.threads), PAPER_AT, AROUND) if folded else (self.paper * paper, PAPER_AT)
+        T = with_paper(make_tiles(g, g["share"], VOXEL, size=tile, most=tiles_at_most), *sheet)
         cl, clipped = lamps(g, 3.5 * VOXEL)
         work = self.dir / label
         work.mkdir(exist_ok=True)
@@ -473,7 +488,7 @@ def run_elsewhere(s, args):
             work = s.dir / "cubes_state"
             work.mkdir(exist_ok=True)
             b, _ = run_transport(s.dir / "state.xml", work, st["hull"], CELL, C, cluster=st["clusters"], share=st["g"]["share"],
-                                 unseen=st["unseen"], refine=st["refine"], rays=1024, light_samples=64, threads=s.threads)
+                                 unseen=st["unseen"], refine=st["refine"], rays=4 * RAYS, light_samples=256, threads=s.threads)
             K, G = b.known[:, 1].reshape(args.cubes, 6).mean(1), b.response.reshape(args.cubes, 6, -1).mean(1)
             for paper in (False, True):
                 r = s.light(st, paper, ranges=False, elsewhere=G)
@@ -558,7 +573,7 @@ def run_ablation(s, args):
     """E6: simpler ways to complete the light, the parts of the method, and
     the sizes of its patches and tiles. 4 photos of the subject."""
     rows = []
-    for i, photos in enumerate(subject_sets(s, 4, 1)):
+    for i, photos in enumerate(subject_sets(s, 4, 3)):
         for clipped in (False, True):
             key = dict(set=i, input="clipped" if clipped else "hdr")
             g = s.capture(photos, clipped)
@@ -590,7 +605,7 @@ def run_ablation(s, args):
             m = consistent_light(T, a, 1, full["model"].limit, full["tolerance"])
             add("best fit", without_range(plain(best_fit(m))))
             add("every tile its own paint", s.light(st, uniform_paint=False))
-            for name, kw in (("patches 0.4 m", {"cell": 0.4}), ("patches 0.9 m", {"cell": 0.9}), ("tiles 0.45 m", {"tile": 0.45})):
+            for name, kw in (("ours, sheet folded", {"folded": True}), ("patches 0.4 m", {"cell": 0.4}), ("patches 0.9 m", {"cell": 0.9}), ("tiles 0.45 m", {"tile": 0.45})):
                 add(name, s.light(s.simulate(g, photos, label="size", **kw)))
     return rows
 
@@ -674,13 +689,13 @@ def run_power(s, args, rho=0.7):
     they send beyond that comes from lamps, and hidden lamps have as little power as possible. The captures of E6."""
     from scipy.sparse import eye
     rows = []
-    for i, photos in enumerate(subject_sets(s, 4, 1)):
+    for i, photos in enumerate(subject_sets(s, 4, 3)):
         for clipped in (False, True):
             st = s.simulate(s.capture(photos, clipped), photos)
             a, T, hull, g = (st[k] for k in ("a", "tiles", "hull", "g"))
             K, G, t = (s.per_object(v) for v in (st["b"].known[:, 1], st["b"].response[:, 1], s.truth[:, 1]))
             h, _ = run_transport(s.dir / "state.xml", s.dir / "state", hull, CELL, hull_receivers(hull, a.grid), None, None, *lamps(g, 3.5 * VOXEL), st["unseen"], st["refine"],
-                                 rays=512, threads=s.threads)
+                                 threads=s.threads)
             # In terms of what the lamps send, y, the light is x = x0 + M y.
             matters, p = (a.response.sum(0) > 1e-9) | (G.sum(0) > 1e-9), a.patches
             on, H, M, x0 = matters[:p], h.response * matters, np.eye(len(matters)), np.zeros(len(matters))

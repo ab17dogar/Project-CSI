@@ -36,7 +36,7 @@ class shots:
         self.work.mkdir(exist_ok=True)
         self.table, self.paper = room.frame.move(room.places[place]), room.paper(place)
         self.cube = self.table + (0.5 * SIZE + GAP) * UP
-        r = white_cube(self.cube, SIZE / 2).receivers.astype(float)
+        r = white_cube(self.cube, SIZE / 2, standing=True).receivers.astype(float)
         self.truth = light_on(r[:, :3], r[:, 3:], room.work / "all" / "state.xml", room.work / "all", room.box, room.threads)[0][1]
         self.poses = [(room.turned[k][1], k) for k in photos]
         self.views = [room.views[k] for k in photos]  # small ones, for the oracle
@@ -58,7 +58,7 @@ class shots:
         """What the capture of these photos knows of the light on the walls, on the paper and on the cube."""
         views = [{**self.photo(i, i in short), "short": i in short} for i in photos]
         g = fused(views, [self.room.turned[self.photos[i]] for i in photos], self.work, self.clipped, self.room.threads)
-        st = simulate(g, views, self.cube, self.work, self.table, self.paper, ALBEDO, SIZE, threads=self.room.threads, most=400)
+        st = simulate(g, views, self.cube, self.work, self.table, self.paper, ALBEDO, SIZE, threads=self.room.threads, most=400, standing=True)
         nearest = cKDTree(g["p"])
         g["inv"] = np.concatenate([nearest.query(v["p"][v["valid"]])[1] for v in views])
         return st | {"photos": list(photos), "short": list(short), "pixels": [int(v["valid"].sum()) for v in views]}

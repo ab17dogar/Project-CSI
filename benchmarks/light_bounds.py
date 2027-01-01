@@ -56,18 +56,35 @@ class tiles:
             self.rho = np.tile([RHO_MIN, RHO_MAX], (len(self.segment), 1))
         self.known = self.rho[:, 1] < 1.5 * self.rho[:, 0]
 
+    def only(self, k):
+        """Some of them."""
+        return tiles(self.receivers.reshape(-1, self.per_tile, 6)[k].reshape(-1, 6), self.per_tile,
+                     *(v[k] for v in (self.radiance, self.segment, self.suspect, self.center, self.normal, self.rho)))
 
-def with_paper(T, radiance, center, size=(0.21, 0.297), albedo=0.85, tolerance=0.05):
+
+def half_sheet(facing, width=0.21, half=0.1485):
+    """A sheet of A4, folded in the middle, stands like a roof of 45 degrees. Four points on the half that faces this (horizontal)
+    way, relative to the middle of the sheet on the ground, and its normal."""
+    up, out = np.array([0.0, 1.0, 0.0]), np.asarray(facing, float)
+    along, s, t = np.cross(up, out), np.array([0.25, 0.75, 0.25, 0.75])[:, None] * half, np.array([-0.25, -0.25, 0.25, 0.25])[:, None] * width
+    return (s * out + (half - s) * up) * 0.5 ** 0.5 + t * along, (out + up) * 0.5 ** 0.5
+
+
+def with_paper(T, radiance, center, facing=None, size=(0.21, 0.297), albedo=0.85, tolerance=0.05):
     """T and one more tile: a sheet of white paper lying at `center`, whose
-    radiance one extra photo shows."""
-    u, v = np.meshgrid((np.arange(2) - 0.5) * 0.5, (np.arange(T.per_tile // 2) + 0.5) / (T.per_tile // 2) - 0.5)
-    p = np.array(center) + np.stack([u.ravel() * size[0], np.full(u.size, 0.012), v.ravel() * size[1]], 1)
-    up = np.array([0.0, 1.0, 0.0])
-    r = np.concatenate([p, np.tile(up, (len(p), 1))], 1).astype(np.float32)
-    add = lambda a, b: np.concatenate([a, np.asarray(b)[None]])
-    return tiles(np.concatenate([T.receivers, r]), T.per_tile, add(T.radiance, radiance), add(T.segment, T.segment.max() + 1),
-                 add(T.suspect, False), add(T.center, center), add(T.normal, up),
-                 add(T.rho, (albedo * (1 - tolerance), albedo * (1 + tolerance))))
+    radiance one extra photo shows. Or, with the directions `facing`, as many
+    halves of a folded sheet (half_sheet), and the radiance of each."""
+    up, n = np.array([0.0, 1.0, 0.0]), T.per_tile
+    if facing is None:
+        u, v = np.meshgrid((np.arange(2) - 0.5) * 0.5, (np.arange(n // 2) + 0.5) / (n // 2) - 0.5)
+        faces, radiance = [(np.stack([u.ravel() * size[0], np.zeros(u.size), v.ravel() * size[1]], 1), up)], [radiance]
+    else:
+        faces = [half_sheet(f) for f in facing]
+    r = np.concatenate([np.concatenate([center + p + 0.012 * normal, np.tile(normal, (len(p), 1))], 1) for p, normal in faces]).astype(np.float32)
+    add, k = lambda a, b: np.concatenate([a, np.asarray(b)]), len(faces)
+    return tiles(np.concatenate([T.receivers, r]), n, add(T.radiance, radiance), add(T.segment, np.full(k, T.segment.max() + 1)), add(T.suspect, np.zeros(k, bool)),
+                 add(T.center, [center + p.mean(0) for p, _ in faces]), add(T.normal, [normal for _, normal in faces]),
+                 add(T.rho, np.tile((albedo * (1 - tolerance), albedo * (1 + tolerance)), (k, 1))))
 
 
 def paint_segments(p, n, c, spacing, step=0.10, smooth=4, sigma=0.15, smallest=30):
@@ -152,17 +169,41 @@ def clusters(p, share, reach):
     return label
 
 
-def lamps(g, reach):
+def lamps(g, reach, eyes=None):
     """The clusters that may be lamps: per Gaussian, which one, and the part of its pixels that clipped. Those that
     mostly face up, such as tables and floors, are left out: they reflect light but emit none. g["probe"], if it is
-    there, says which Gaussians have a normal. Only these can tell, and of a rough table they are few."""
+    there, says which Gaussians have a normal. Only these can tell, and of a rough table they are few. A cluster
+    without any, such as a bright spot on a table, faces where the surface does on which it lies (lies_on_top)."""
     label = clusters(g["p"], g["share"], reach)
     on = label >= 0
     if on.any():
         tells, n = on & g.get("probe", True), label.max() + 1
-        up = np.bincount(label[tells], g["n"][tells, 1] > 0.9, n) > 0.5 * np.bincount(label[tells], minlength=n)
+        votes = np.bincount(label[tells], minlength=n)
+        up = np.bincount(label[tells], g["n"][tells, 1] > 0.9, n) > 0.5 * votes
+        if (votes == 0).any():
+            up[votes == 0] = lies_on_top(g, label, np.nonzero(votes == 0)[0], eyes)
         label[on] = np.where(up, -1, np.cumsum(~up) - 1)[label[on]]
     return label, np.where(label >= 0, g["share"], 0)
+
+
+def lies_on_top(g, label, which, eyes=None, near=0.15, patch=0.10):
+    """Which of these clusters, without normals of their own, lie on something that faces up? The normals around them tell, or,
+    if these do not face up or are missing, too, the plane through everything captured there, if it is level and the photos
+    look down on it."""
+    from scipy.spatial import cKDTree
+    probe, out = np.nonzero(g["probe"])[0], np.zeros(len(which), bool)
+    trees = [(cKDTree(g["p"][k]), k, r) for k, r in ((probe, near), (np.arange(len(g["p"])), patch)) if len(k)]
+    for j, c in enumerate(which):
+        p = g["p"][label == c]
+        for tree, k, r in trees:
+            around = k[np.unique(np.concatenate(tree.query_ball_point(p, r)).astype(int))]
+            if k is probe:
+                out[j] |= len(around) > 0 and (g["n"][around, 1] > 0.9).mean() > 0.5
+            elif len(around) >= 8 and eyes is not None:
+                q = g["p"][around]
+                w, V = np.linalg.eigh(np.cov(q.T))
+                out[j] |= w[0] < 0.15 * w[1] and abs(V[1, 0]) > 0.9 and (np.asarray(eyes)[:, 1] > q[:, 1].mean()).mean() > 0.5
+    return out
 
 
 def unseen_cells(views, lo, hi, n):
@@ -219,6 +260,12 @@ def same_light(g, views, cameras, work, threads, spacing, white=1.0):
 # Simulation
 # --------------------------------------------------------------------------
 
+# Rays from every receiver; a tile has four. The worst cases look for light that reaches the object and no probe, and noise in the
+# responses would hide some of it and invent more. The object and a sheet of paper count more than any tile of the walls. They get
+# so many times as many rays.
+RAYS, FINER = 2048, 16
+
+
 @dataclass
 class transport:
     known: np.ndarray            # (rows, 3)
@@ -249,8 +296,9 @@ def hull_receivers(hull, grid):
 
 
 def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows=None, cluster=None, share=None,
-                  unseen=None, refine=1, rays=1024, light_samples=64, spp=128, threads=4, seed=1, through=False):
-    """light_transport for tiles, for object pixels, or both. through: for pixels of objects that captured surfaces hide, too."""
+                  unseen=None, refine=1, rays=RAYS, light_samples=64, spp=128, threads=4, seed=1, through=False):
+    """light_transport for tiles, for object pixels, or both. through: for pixels of objects that captured surfaces hide, too.
+    Tiles of known albedo are measurements, and simulated FINER."""
     cmd = [BINARY, "--field", field_xml, "--hull", *hull[0], *hull[1], "--cell", cell, "--out", work / "lt", "--rays", rays,
            "--light-samples", light_samples, "--spp", spp, "--threads", threads, "--seed", seed]
     if tiles_ is not None:
@@ -277,6 +325,10 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
     if rows is not None:
         d = np.fromfile(work / "lt_rows.f32", "<f4").reshape(-1, 5 + 3 * size).astype(float)
         b = transport(d[:, :3], d[:, 5:].reshape(len(d), size, 3).transpose(0, 2, 1), *shape)
+    if tiles_ is not None and tiles_.known.any() and not tiles_.known.all():
+        fine, _ = run_transport(field_xml, work, hull, cell, tiles_.only(tiles_.known), None, None, cluster, share, unseen, refine, FINER * rays,
+                                FINER * light_samples, threads=threads, seed=seed + 1)
+        a.known[tiles_.known], a.response[tiles_.known] = fine.known, fine.response
     return a, b
 
 
@@ -355,42 +407,49 @@ class consistent_light:
         self.program = self.basis = None
 
     def _build(self, tol, edges=None):
-        """Variables s, x, t / m, e / m, the excess of large errors and, with
-        edges (D, value, weight), one bound per edge on |D x - value|."""
-        from scipy.sparse import coo_matrix, csr_matrix, eye, hstack, vstack
-        n, m = self.n, 0 if edges is None else len(edges[1])
+        """Variables s, x, t / m, the error of each tile / m, above and below
+        what it should show, the excess of large errors and, with edges
+        (D, value, weight), D x - value, again above and below."""
+        from scipy.sparse import coo_matrix, csr_matrix, diags, eye, hstack, vstack
+        n, d, I, inf = self.n, 1 / self.level, eye(self.n, format="csr"), highspy.kHighsInf
         q = n if np.isfinite(tol.tail) else 0
-        d = 1 / self.level
-        I = eye(n, format="csr")
         s = coo_matrix((self.L * d, (np.arange(n), self.seg)), shape=(n, self.S)).tocsr()
-        both = np.nonzero(~self.suspect)[0]
-        zero = lambda r, c: csr_matrix((r, c))
-        ones = lambda v: csr_matrix(np.full((1, n), float(v)))
-        inf = highspy.kHighsInf
+        counts = (~self.suspect).astype(float)  # a tile that may emit may be brighter
+        pair = np.zeros(0, int)
+        if edges is not None:
+            D, value, weight = edges[0].tocsr(), edges[1], edges[2]
+            # An unknown against darkness costs what it is. All other edges need two more variables.
+            alone = (np.diff(D.indptr) == 1) & (np.asarray(D.sum(1)).ravel() > 0) & (value == 0)
+            pair = np.nonzero(~alone)[0]
+        m = len(pair)
+        widths = (self.S, self.X, n, n, n, q, m, m)
+        zero, row = lambda r, c: csr_matrix((r, c)), lambda v: csr_matrix(np.broadcast_to(np.asarray(v, float), (1, n)))
         A, lower, upper = [], [], []
 
         def add(blocks, lo, hi):
             rows = next(b.shape[0] for b in blocks if b is not None)
-            A.append(hstack([zero(rows, c) if b is None else b for b, c in zip(blocks, (self.S, self.X, n, n, q, m))]))
+            A.append(hstack([zero(rows, c) if b is None else b for b, c in zip(blocks + [None] * (len(widths) - len(blocks)), widths)]))
             lower.append(np.broadcast_to(np.asarray(lo, float), (rows,)))
             upper.append(np.broadcast_to(np.asarray(hi, float), (rows,)))
 
-        add([None, csr_matrix(-self.F * d[:, None]), I, None, None, None], self.E * d, self.E * d)  # t = E + F x
-        add([s, None, -I, I, None, None], 0, inf)                                                   # e >= t - s L
-        add([s[both], None, -I[both], -I[both], None, None], -inf, 0)                               # e >= s L - t
-        add([None, None, ones(-tol.mean), ones(1), None, None], -inf, 0)
+        add([None, csr_matrix(-self.F * d[:, None]), I], self.E * d, self.E * d)  # t = E + F x
+        add([s, None, -I, -I, I], 0, 0)                                           # s L - t = above - below
+        add([None, None, row(-tol.mean), row(counts), row(1)], -inf, 0)
         if q:
-            add([None, None, -tol.knee * I, I, -I, None], -inf, 0)
-            add([None, None, ones(-tol.tail), None, ones(1), None], -inf, 0)
+            add([None, None, -tol.knee * I, diags(counts, format="csr"), I, -I], -inf, 0)
+            add([None, None, row(-tol.tail), None, None, row(1)], -inf, 0)
         k = np.nonzero(self.measured)[0]
         if len(k) and np.isfinite(tol.measured):
-            add([None, None, -tol.measured * I[k], I[k], None, None], -inf, 0)
+            add([None, None, -tol.measured * I[k], I[k], I[k]], -inf, 0)
         if m:
-            D, value, _ = edges
             J = eye(m, format="csr")
-            add([None, D, None, None, None, J], value, inf)
-            add([None, D, None, None, None, -J], -inf, value)
+            add([None, D[pair], None, None, None, None, -J, J], value[pair], value[pair])
         A = vstack(A).tocsr()
+        self.variation = None
+        if edges is not None:
+            first, self.variation = D.indptr[:-1][alone], np.zeros(A.shape[1])
+            np.add.at(self.variation, self.S + D.indices[first], weight[alone] * D.data[first])
+            self.variation[A.shape[1] - 2 * m:] = np.tile(weight[pair], 2)
         s_lo, s_hi = self.s_lo.copy(), self.s_hi.copy()
         if tol.nominal:
             w = np.unique(self.seg[k])
@@ -399,7 +458,7 @@ class consistent_light:
         lp.num_col_, lp.num_row_ = A.shape[1], A.shape[0]
         lp.col_cost_ = np.zeros(lp.num_col_)
         lp.col_lower_ = np.concatenate([s_lo, np.zeros(lp.num_col_ - self.S)])
-        lp.col_upper_ = np.concatenate([s_hi, self.limit, np.full(2 * n + q + m, inf)])
+        lp.col_upper_ = np.concatenate([s_hi, self.limit, np.full(3 * n + q + 2 * m, inf)])
         lp.row_lower_, lp.row_upper_ = np.concatenate(lower), np.concatenate(upper)
         lp.a_matrix_.format_ = highspy.MatrixFormat.kRowwise
         lp.a_matrix_.start_, lp.a_matrix_.index_, lp.a_matrix_.value_ = A.indptr, A.indices, A.data
@@ -409,15 +468,14 @@ class consistent_light:
         h.passModel(lp)
         return h
 
-    def _run(self, h, sign, x=None, edges=None, must=True):
-        """Minimizes (sign < 0) or maximizes x-costs plus edge weights.
-        Optimal variables, or None if nothing satisfies the constraints (or,
-        unless one must exist, if the solver cannot tell)."""
-        cost = np.zeros(h.getNumCol())
+    def _run(self, h, sign, x=None, must=True):
+        """Minimizes (sign < 0) or maximizes x-costs, or, without any, the
+        variation. Optimal variables, or None if nothing satisfies the
+        constraints (or, unless one must exist, if the solver cannot tell)."""
+        cost = self.variation
         if x is not None:
+            cost = np.zeros(h.getNumCol())
             cost[self.S:self.S + self.X] = x
-        if edges is not None:
-            cost[len(cost) - len(edges[2]):] = edges[2]
         h.changeObjectiveSense(highspy.ObjSense.kMinimize if sign < 0 else highspy.ObjSense.kMaximize)
         h.changeColsCost(len(cost), np.arange(len(cost), dtype=np.int32), cost)
 
@@ -489,7 +547,7 @@ class consistent_light:
                 h = self._build(tol, edges)
                 if self.basis is not None and len(self.basis.col_status) == h.getNumCol():
                     h.setBasis(self.basis)  # the last solution is close
-                z = self._run(h, -1, edges=edges, must=False)
+                z = self._run(h, -1, must=False)
                 if z is not None:
                     self.basis = h.getBasis()
                     break
@@ -658,6 +716,11 @@ def one_light(T, a, channel=1):
     lacks, gets = T.radiance[k, channel] / T.rho[k].mean() - a.known[k, channel], a.response[k, :a.patches].sum()
     x[:a.patches] = max(lacks, 0) / gets if gets > 1e-9 else 0
     return x
+
+
+def sheet_alone(T, a, hull, g, limit, tol, channel=1):
+    """The same for a folded sheet: the simplest light that shows its halves as the photos do."""
+    return consistent_light(T, a, channel, limit, tolerance(1.0, measured=tol.measured, fit=1.0), use=T.known).estimate(variation(a, hull, g, channel))
 
 
 def in_color(T, a, hull, g, limit, tol):

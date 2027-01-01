@@ -32,7 +32,8 @@ import numpy as np
 from capture_rooms import fuse, scene_xml, write_ply
 from capture_views import HEIGHT, WIDTH, load_cameras, photograph, to_linear
 from light_aware import CELL, FINE, LIMIT, TILE, VOXEL, solid_cells, unknown_points
-from light_bounds import LUM, in_color, lamps, make_tiles, one_light, run_transport, same_light, tile_accuracy, tiles, unseen_cells, with_paper
+from light_bounds import (FINER, LUM, RAYS, consistent_light, in_color, lamps, make_tiles, one_light, run_transport, same_light, sheet_alone, tile_accuracy, tiles,
+                          unseen_cells, variation, with_paper)
 
 CLIPPED = 0.95  # linear radiance from which a photo counts as saturated
 PROBES = 3.0    # the light on a wall is measured so many standard deviations of its roughness in front of it, or its bumps shade the probes
@@ -206,17 +207,20 @@ def assemble(views, cameras, ups, work, clipping, unit=None, threads=4, windows=
     return fused(views, turned, work, clipping, threads), turned, room
 
 
-def white_cube(p, half):
-    """Its six faces, four receivers each."""
+def white_cube(p, half, standing=False):
+    """Its six faces, four receivers each, or the five that one sees of a cube that stands on something."""
     r, normal = [], []
     for axis in range(3):
         for sign in (-1, 1):
+            if standing and (axis, sign) == (1, -1):
+                continue
             d = np.zeros(3)
             d[axis] = sign
             u, v = np.roll(d, 1), np.roll(d, 2)
             r += [np.concatenate([p + half * d + 0.5 * half * (i * u + j * v), d]) for i in (-1, 1) for j in (-1, 1)]
             normal.append(d)
-    return tiles(np.array(r, np.float32), 4, np.ones((6, 3)), np.arange(6), np.zeros(6, bool), np.repeat(p[None], 6, 0), np.array(normal))
+    k = len(normal)
+    return tiles(np.array(r, np.float32), 4, np.ones((k, 3)), np.arange(k), np.zeros(k, bool), np.repeat(p[None], k, 0), np.array(normal))
 
 
 def describe(kind, p, height):
@@ -281,7 +285,7 @@ def draw_map(path, g, cameras, at, places, height):
     plt.close(fig)
 
 
-def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85, size=0.2, rays=512, threads=4, most=900):
+def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85, size=0.2, rays=RAYS, threads=4, most=900, standing=False, facing=None):
     """The light on tiles of the walls (at most `most`), on a white cube at `here` and on a sheet of paper, all in the
     room's frame: what is known of it, and the response to everything unseen or clipped."""
     share, eyes = g["share"], np.array([v["eye"] for v in views])
@@ -301,37 +305,55 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
             if on.sum() < 5:
                 raise SystemExit("no surface facing up at --paper; give its color with --paper-srgb")
             paper_radiance = g["c"][on].mean(0)
-        T = with_paper(T, paper_radiance, q, albedo=albedo)
+        T = with_paper(T, paper_radiance, q, facing, albedo=albedo)
     T.receivers[:, :3] += max(0, PROBES * g["rough"] - 0.012) * T.receivers[:, 3:]  # they are 1.2 cm in front of the surface already
-    cl, clipped = lamps(g, 3.5 * VOXEL)
-    options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, rays=rays, light_samples=64, threads=threads)
-    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, **options)
+    cl, clipped = lamps(g, 3.5 * VOXEL, eyes)
+    options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, threads=threads)
+    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, rays=rays, light_samples=64, **options)
     (work / "cube").mkdir(exist_ok=True)
-    b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2), **options)
+    b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2, standing), rays=FINER * rays, light_samples=FINER * 64, **options)
     limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)
-    return {"tiles": T, "a": a, "b": b, "hull": hull, "refine": refine, "unseen": unseen, "clusters": cl, "g": g, "limit": limit}
+    return {"tiles": T, "a": a, "b": b, "hull": hull, "refine": refine, "unseen": unseen, "clusters": cl, "shares": clipped, "g": g, "limit": limit}
 
 
 def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=None, albedo=0.85, unit=None, size=0.2, threads=4,
-            photos=60, rays=512, standing=False, views=None, clipping=None, windows=SMOOTH, check=None):
+            photos=60, rays=RAYS, standing=False, views=None, clipping=None, windows=SMOOTH, check=None, facing=None, brief=False):
     """The whole pipeline. Returns the report as a dictionary. standing: `at`
-    is on the surface that carries the object, not its center. views: what
+    is on the surface that carries the object, not its center, and nobody
+    sees the face below. views: what
     photograph gives, for all cameras, but with pixels of your own; clipping:
     whether these are white at 1. check: gets the tiles, the tolerance and the
-    room's frame, and returns what it has to add to the report."""
+    room's frame, and returns what it has to add to the report. facing: the
+    sheet of paper is folded (half_sheet), and its halves face these ways;
+    paper_radiance has one row for each. brief: green only, no advice, and
+    also the answers without the sheet, unless it is folded."""
     work.mkdir(parents=True, exist_ok=True)
     chosen = [cameras[int(i)] for i in np.unique(np.linspace(0, len(cameras) - 1, min(photos, len(cameras))).round())]
     views = [dict(v) for v in views or photograph(work, ply, transfer, chosen, threads)]
     g, turned, room = assemble(views, chosen, [c[3] for c in cameras], work, transfer == "srgb" if clipping is None else clipping, unit, threads, windows)
     here = room.move(at) + (0, (0.5 * size + 0.02) * standing, 0)
-    st = simulate(g, views, here, work, None if paper is None else room.move(paper), paper_radiance, albedo, size, rays, threads)
+    if facing is not None:
+        facing = np.asarray(facing, float) @ room.axes.T * (1, 0, 1)
+        facing /= np.linalg.norm(facing, axis=1, keepdims=True)
+    st = simulate(g, views, here, work, None if paper is None else room.move(paper), paper_radiance, albedo, size, rays, threads, standing=standing, facing=facing)
     T, a, b, hull, limit = (st[k] for k in ("tiles", "a", "b", "hull", "limit"))
     K, G = b.known.mean(0), b.response.mean(0)
     tol = tile_accuracy(T, a, hull, g, limit, block=BLOCK)
     accuracy, more = tol.mean, {} if check is None else check(T, tol, room)
-    known, best, low, high = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
-    X, models = in_color(T, a, hull, g, limit, tol)
+    known, best, low, high = np.full((4, 3), np.nan)
+    if brief:
+        models = [None, consistent_light(T, a, 1, limit, tol)]
+        X = [None, models[1].estimate(variation(a, hull, g, 1))]
+        if paper is not None and facing is None:
+            bare = consistent_light(T, a, 1, limit, tol, use=~T.known)
+            x = bare.estimate(variation(a, hull, g, 1))
+            dark, bright = ((K[1] + v) * (1 + s * accuracy) for v, s in zip(bare.extremes(G), (-1, 1)))
+            more["without_paper"] = {"estimate": [np.nan, float(np.clip(K[1] + G @ x, dark, bright))], "darkest": [np.nan, float(dark)], "brightest": [np.nan, float(bright)]}
+    else:
+        X, models = in_color(T, a, hull, g, limit, tol)
     for c, m in enumerate(models):
+        if m is None:
+            continue
         dark, bright, x0, x1 = m.extremes(np.append(G, np.zeros(m.X - len(G))))
         known[c], best[c] = K[c], K[c] + G @ X[c]
         low[c], high[c] = (K[c] + dark) * (1 - accuracy), (K[c] + bright) * (1 + accuracy)
@@ -339,12 +361,13 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
         if c == 1:
             model, doubt = m, G * np.abs(x1 - x0)
     if paper is not None:  # without the walls
-        more["one_light"] = [float(K[c] + G @ one_light(T, a, c)) for c in range(3)]
+        alone = [one_light(T, a, c) if facing is None else sheet_alone(T, a, hull, g, limit, tol, c) for c in range(len(models))]
+        more["one_light"] = [float(K[c] + G @ x) for c, x in enumerate(alone)]
     # The places that matter, and what settling them would leave.
     P, owner = unknown_points(st)
     height = hull[1][1]
     solid = solid_cells(st)
-    order = [j for j in np.argsort(-doubt)[:5] if doubt[j] > 0.03 * doubt.sum()]
+    order = [] if brief else [j for j in np.argsort(-doubt)[:5] if doubt[j] > 0.03 * doubt.sum()]
     places = []
     for j in order:
         kind = "surface" if j < a.patches else "space" if j < a.patches + a.voxels else "lamp"
@@ -353,7 +376,8 @@ def analyse(ply, cameras, at, work, transfer="srgb", paper=None, paper_radiance=
                        "advice": f"{'take a short exposure of' if kind == 'lamp' else 'photograph'} {describe(kind, q, height)} at "
                                  f"({', '.join(f'{v:.2f}' for v in room.back(q))}): {aim(q, turned, *solid)}"})
     after = model.extremes(G, order) if order else (0.0, 0.0)
-    draw_map(work / "map.png", g, turned, here, places, height)
+    if not brief:
+        draw_map(work / "map.png", g, turned, here, places, height)
     return {"gaussians_fused": len(g["p"]), "photos_used": len(chosen), "roughness_m": g["rough"], "room_m": (hull[1] - hull[0]).round(2).tolist(), "metres_per_unit": room.unit,
             "scale_guessed": unit is None, "axes": room.axes.round(6).tolist(), "accuracy": accuracy, "tiles": len(T.segment), "clipped_lamps": int(st["clusters"].max(initial=-1) + 1),
             "paper": paper is not None, "as_captured": known.tolist(), "estimate": best.tolist(), "darkest": low.tolist(),
