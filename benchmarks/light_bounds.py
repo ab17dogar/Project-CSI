@@ -14,6 +14,11 @@ albedo this is linear. An inserted object's appearance O + G x is linear too, so
 the darkest and the brightest it can look are two linear programs. E, F, O
 and G come from one simulation (tools/light_transport.cpp).
 
+What faces up reflects light but does not emit any: clipped tables are no lamps
+(lamps), and an unseen part of the floor sends at most 95% of the light that
+reaches it, which is linear in x again (transport.floor). Sunlight that falls on
+it directly would break this.
+
 Paint and light trade off: walls ten times darker under ten times the light
 look the same. One surface of known albedo settles that, and a sheet of white
 paper is enough (with_paper).
@@ -274,6 +279,7 @@ class transport:
     voxels: int
     clusters: int
     grid: tuple
+    floor: tuple = None          # unseen parts of the floor: which patches, what light reaches them, known (n, 3), and the response (n, unknowns)
 
 
 def hull_receivers(hull, grid):
@@ -295,10 +301,20 @@ def hull_receivers(hull, grid):
     return tiles(r, 4, np.ones((m, 3)), np.arange(m), np.zeros(m, bool), np.zeros((m, 3)), np.zeros((m, 3)))
 
 
+def floor_receivers(hull, grid, height=0.12):
+    """Those on the lower side, and which patches these are. They are this high above the floor, which is at 0, clear of
+    its bumps and of what was captured of it."""
+    nx, ny, nz = grid
+    patches, r = np.arange(2 * ny * nz, 2 * ny * nz + nz * nx), hull_receivers(hull, grid)
+    r = r.only(patches)
+    r.receivers[:, 1] = np.maximum(r.receivers[:, 1], height)
+    return patches, r
+
+
 def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows=None, cluster=None, share=None,
-                  unseen=None, refine=1, rays=RAYS, light_samples=64, spp=128, threads=4, seed=1, through=False):
+                  unseen=None, refine=1, rays=RAYS, light_samples=64, spp=128, threads=4, seed=1, through=False, floor=False):
     """light_transport for tiles, for object pixels, or both. through: for pixels of objects that captured surfaces hide, too.
-    Tiles of known albedo are measurements, and simulated FINER."""
+    floor: for tiles, also the light that reaches the unseen floor. Tiles of known albedo are measurements, and simulated FINER."""
     cmd = [BINARY, "--field", field_xml, "--hull", *hull[0], *hull[1], "--cell", cell, "--out", work / "lt", "--rays", rays,
            "--light-samples", light_samples, "--spp", spp, "--threads", threads, "--seed", seed]
     if tiles_ is not None:
@@ -329,6 +345,10 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
         fine, _ = run_transport(field_xml, work, hull, cell, tiles_.only(tiles_.known), None, None, cluster, share, unseen, refine, FINER * rays,
                                 FINER * light_samples, threads=threads, seed=seed + 1)
         a.known[tiles_.known], a.response[tiles_.known] = fine.known, fine.response
+    if tiles_ is not None and floor:
+        patches, r = floor_receivers(hull, a.grid)
+        below, _ = run_transport(field_xml, work, hull, cell, r, None, None, cluster, share, unseen, refine, rays, light_samples, threads=threads, seed=seed + 2)
+        a.floor = patches, below.known, below.response
     return a, b
 
 
@@ -375,8 +395,9 @@ class consistent_light:
     level favor little light. The tolerance comes from the capture itself
     (tile_accuracy). A tile of known albedo is a measurement with a limit of
     its own. Tiles that may emit count only if they are darker than they
-    should be. All of this is linear in (s, x), so both questions have exact
-    answers:
+    should be. Unseen parts of the floor reflect light but emit none: each
+    sends at most RHO_MAX times the light that reaches it, known or not. All
+    of this is linear in (s, x), so both questions have exact answers:
 
     simplest()    the consistent light of least total variation: unseen walls
                   continue the seen ones, lamps are few. The estimate. (The
@@ -397,6 +418,10 @@ class consistent_light:
         _, self.seg = np.unique(seg, return_inverse=True)
         self.S, self.X, self.n = self.seg.max() + 1, F.shape[1], len(self.L)
         self.limit = np.broadcast_to(np.asarray(limit, float), (self.X,)).copy()
+        self.below = None
+        if a.floor is not None:
+            j = self.limit[a.floor[0]] > 0
+            self.below = a.floor[0][j], a.floor[1][j, channel], a.floor[2][j]
         lo, hi = np.full(self.S, RHO_MIN), np.full(self.S, RHO_MAX)
         np.maximum.at(lo, self.seg, T.rho[k][:, 0])  # the tightest range of a segment's tiles counts
         np.minimum.at(hi, self.seg, T.rho[k][:, 1])
@@ -441,6 +466,10 @@ class consistent_light:
         k = np.nonzero(self.measured)[0]
         if len(k) and np.isfinite(tol.measured):
             add([None, None, -tol.measured * I[k], I[k], I[k]], -inf, 0)
+        if self.below is not None and len(self.below[0]):
+            j, known, response = self.below
+            sends = csr_matrix((np.ones(len(j)), (np.arange(len(j)), j)), shape=(len(j), self.X))
+            add([None, sends - RHO_MAX * csr_matrix(response)], -inf, RHO_MAX * known)
         if m:
             J = eye(m, format="csr")
             add([None, D[pair], None, None, None, None, -J, J], value[pair], value[pair])
@@ -745,7 +774,8 @@ def in_color(T, a, hull, g, limit, tol):
     edges, models, X = variation(a, hull, g, 1), [None, consistent_light(T, a, 1, limit, tol), None], np.zeros((3, len(limit)))
     X[1] = models[1].estimate(edges)
     lamps_only = csr_matrix((edges[0] @ X[1] - edges[1])[:, None])
-    wider = replace(a, response=np.hstack([a.response, np.zeros((len(a.known), 1))]))  # the factor lights nothing by itself
+    none = lambda n: np.zeros((n, 1))  # the factor lights nothing by itself
+    wider = replace(a, response=np.hstack([a.response, none(len(a.known))]), floor=a.floor and (*a.floor[:2], np.hstack([a.floor[2], none(len(a.floor[0]))])))
     for c in (0, 2):
         D, value, weight = variation(a, hull, g, c)
         models[c] = consistent_light(T, wider, c, np.append(limit, 100.0), tol)

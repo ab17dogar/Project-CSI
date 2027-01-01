@@ -188,7 +188,7 @@ class study:
         work = self.dir / label
         work.mkdir(exist_ok=True)
         a, b = run_transport(self.dir / f"{label}.xml", work, hull, cell, T, self.dir / f"{label}_objects.xml", self.rows, cl,
-                             clipped, unseen, refine, rays=rays, light_samples=64, spp=spp, threads=self.threads, seed=seed)
+                             clipped, unseen, refine, rays=rays, light_samples=64, spp=spp, threads=self.threads, seed=seed, floor=True)
         return {"tiles": T, "a": a, "b": b, "hull": hull, "photos": list(photos), "g": g, "clusters": cl, "unseen": unseen,
                 "refine": refine, "short": list(short), "pixels": [int(self.views[i]["valid"].sum()) for i in photos]}
 
@@ -686,7 +686,7 @@ def run_colors(s, args):
 
 def run_power(s, args, rho=0.7):
     """E10: another notion of simple light. Unseen surfaces reflect 70% of the light that reaches them, any number of times, what
-    they send beyond that comes from lamps, and hidden lamps have as little power as possible. The captures of E6."""
+    they send beyond that comes from lamps, and hidden lamps have as little power as possible. There are none in the floor. The captures of E6."""
     from scipy.sparse import eye
     rows = []
     for i, photos in enumerate(subject_sets(s, 4, 3)):
@@ -702,11 +702,13 @@ def run_power(s, args, rho=0.7):
             H[~on] = 0
             again = np.linalg.inv(np.eye(p) - rho * H[:, :p])
             M[:p, :p], M[:p, p:], x0[:p] = again, rho * again @ H[:, p:], rho * again @ (h.known[:, 1] * on)
-            lamp = replace(a, known=a.known + (a.response @ x0)[:, None], response=a.response @ M)
+            lamp = replace(a, known=a.known + (a.response @ x0)[:, None], response=a.response @ M, floor=None)
             power = np.concatenate([np.ones(p), np.full(a.voxels, 4 * ((hull[1] - hull[0]) / a.grid).mean()), np.full(a.clusters, 0.05)])  # as in variation(): a lamp in space shines to all sides
             edges, limit = (eye(len(power), format="csr"), np.zeros(len(power)), power), np.where(matters, LIMIT, 0.0)
-            tol = tile_accuracy(T, lamp, hull, g, limit, edges=edges)
-            e, m = consistent_light(T, lamp, 1, limit, tol), consistent_light(T, a, 1, limit, tol)
+            shines = limit.copy()
+            shines[a.floor[0]] = 0
+            tol = tile_accuracy(T, lamp, hull, g, shines, edges=edges)
+            e, m = consistent_light(T, lamp, 1, shines, tol), consistent_light(T, a, 1, limit, tol)
             x = x0 + M @ e.estimate(edges)
             m.level, m.slack, m.x = e.level, e.slack, x0 + M @ e.x
             ends = np.array([m.extremes(v)[:2] for v in G])

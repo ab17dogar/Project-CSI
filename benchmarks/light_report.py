@@ -309,7 +309,7 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
     T.receivers[:, :3] += max(0, PROBES * g["rough"] - 0.012) * T.receivers[:, 3:]  # they are 1.2 cm in front of the surface already
     cl, clipped = lamps(g, 3.5 * VOXEL, eyes)
     options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, threads=threads)
-    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, rays=rays, light_samples=64, **options)
+    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, rays=rays, light_samples=64, floor=True, **options)
     (work / "cube").mkdir(exist_ok=True)
     b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2, standing), rays=FINER * rays, light_samples=FINER * 64, **options)
     limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)

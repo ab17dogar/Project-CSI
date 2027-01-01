@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "benchmarks"))
-from light_bounds import (RHO_MAX, RHO_MIN, SHEET, consistent_light, lamps, misfit, paint_segments, standard_error,  # noqa: E402
-                          tile_accuracy, tiles, tolerance, transport, unseen_cells, variation, with_paper)
+from light_bounds import (RHO_MAX, RHO_MIN, SHEET, consistent_light, floor_receivers, hull_receivers, lamps, misfit, paint_segments,  # noqa: E402
+                          standard_error, tile_accuracy, tiles, tolerance, transport, unseen_cells, variation, with_paper)
 from light_report import rebuild, settle, white_cube  # noqa: E402
 
 
@@ -67,6 +67,8 @@ def written_out(T, a, m, tol, g, limit):
         at_most(tol.knee * E[k], x=-tol.knee * F[k], e=one[k], u=-one[k])  # e - knee t <= u
         if T.known[k]:
             at_most(tol.measured * slack * E[k], x=-tol.measured * slack * F[k], e=one[k])
+    for j, known, response in zip(*(a.floor or ((), (), ()))):  # the floor sends no more than it gets
+        at_most(RHO_MAX * known[1], x=np.eye(X)[j] - RHO_MAX * response)
     at_most(tol.mean * slack * (w @ E), x=-tol.mean * slack * (w @ F), e=w)
     at_most(tol.tail * slack * (w @ E), x=-tol.tail * slack * (w @ F), u=w)
     bounds = [(1 / T.rho[seg == p, 1].min(), 1 / T.rho[seg == p, 0].max()) for p in paints] + [(0, limit)] * X + [(0, None)] * (2 * n)
@@ -82,6 +84,10 @@ def test_range_matches_the_equations():
         r = np.random.default_rng(seed)
         T, a, x = random_room(r)
         X, tol = len(x), tolerance(0.05, 0.08, 0.012, 0.1)
+        if seed % 2:  # two of the unknowns are unseen parts of the floor
+            floor, gets = np.array([1, 3]), r.uniform(0, 0.1, (2, X))
+            known = np.maximum(r.uniform(1.0, 1.5, 2) * x[floor] / RHO_MAX - gets @ x, 0.01)
+            a.floor = floor, np.tile(known[:, None], (1, 3)), gets
         m = consistent_light(T, a, 1, np.full(X, 50.0), tol)
         estimate = m.simplest((csr_matrix(np.eye(X)), np.zeros(X), np.ones(X)))
         g = r.uniform(0, 1, X)
@@ -94,6 +100,29 @@ def test_range_matches_the_equations():
         lo3, hi3 = m.extremes(g, [0, 2])[:2]
         assert lo3 >= lo - 1e-6 * hi and hi3 <= hi * (1 + 1e-6)
         assert np.allclose(m.extremes(g)[:2], (lo, hi), rtol=1e-6)
+
+
+def test_the_unseen_floor_does_not_shine():
+    """The wall of a room looks at the floor, which no photo shows, and the sheet of paper at the ceiling, which none shows either. The floor cannot be
+    brighter than white paint in the light from the ceiling, and that the sheet knows. Also which patches are the floor."""
+    T = tiles(np.zeros((8, 6), np.float32), 4, np.array([[1e-9] * 3, [0.85] * 3]), np.arange(2), np.zeros(2, bool), np.zeros((2, 3)), np.zeros((2, 3)), np.array([[RHO_MIN, RHO_MAX], [0.81, 0.89]]))
+    F = np.array([[0.0, 0.0], [0.0, 0.5]])  # the unknowns: floor, ceiling. The sheet gets half of the ceiling's light
+    for floor, most in ((None, 200), ((np.array([0]), np.zeros((1, 3)), np.array([[0.0, 0.5]])), 1.1 * 1.05 * RHO_MAX)):
+        m = consistent_light(T, transport(np.full((2, 3), 1e-6), F, 2, 0, 0, (1, 1, 1), floor), 1, np.full(2, 200.0), tolerance(1.0, measured=0.1), use=T.known)
+        m.simplest(variation_of(2))
+        assert 0.9 * most < m.extremes([1.0, 0.0])[1] < 1.02 * most, (floor, m.extremes([1.0, 0.0])[:2])
+    hull, grid = (np.array([0, -0.02, 0]), np.array([3.0, 2.5, 1.8])), (5, 4, 3)
+    patches, r = floor_receivers(hull, grid)
+    every = hull_receivers(hull, grid)
+    below = np.nonzero((every.receivers.reshape(-1, 4, 6)[:, :, 1] < 0).all(1))[0]
+    assert (patches == below).all() and len(patches) == 15, "the patches of the lower side"
+    r, e = r.receivers.reshape(-1, 4, 6), every.receivers.reshape(-1, 4, 6)[patches]
+    assert np.allclose(r[..., 3:], (0, 1, 0)) and np.allclose(r[..., 1], 0.12) and np.allclose(r[..., [0, 2]], e[..., [0, 2]]), "face up, a little above"
+
+
+def variation_of(n):
+    from scipy.sparse import csr_matrix
+    return csr_matrix(np.eye(n)), np.zeros(n), np.ones(n)
 
 
 def test_no_light_fits_a_contradiction():

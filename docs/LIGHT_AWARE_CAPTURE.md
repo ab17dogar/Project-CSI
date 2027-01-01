@@ -187,6 +187,8 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 - Visible surfaces are mostly matte, and connected surfaces of one color are one paint.
 - Hidden sources radiate evenly in all directions.
 - What is white in a photo may be a lamp, unless it faces up or lies on something that does: tables, floors and cups reflect light but do not emit any.
+  Nor does the floor where no photo shows it: it sends at most 95% of the light that reaches it. So photograph patches of direct sunlight on floors and tables with a
+  short exposure, too; the program cannot know of them.
 - Nothing unseen stands between known light and the object.
 - The capture's geometry is right where it exists.
 
