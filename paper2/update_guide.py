@@ -24,7 +24,7 @@ real_photos = "\n".join(f"| {n}, {label} | {cells(m.pick(sheet, photos=n, kind=k
 folded, key = m.load("light_real_folded"), lambda r: tuple(r[k] for k in ("room", "place", "photos", "set", "kind"))
 of_flat = {key(r): r for r in sheet}
 fold = "" if not folded else "- **Fold the sheet** and stand it up like a roof, in two photos instead of one: with four photos of the place the range narrows from " + " and from ".join(
-    f"{rng([of_flat[key(r)] for r in m.pick(folded, kind=kind)])} to {rng(m.pick(folded, kind=kind))} {label}" for kind, label in (("clip", "(ordinary)"), ("hdr", "(HDR)"))) + f". It holds the truth in {m.coverage(folded)[0]} of {len(folded)} cases.\n"
+    f"{rng([of_flat[key(r)] for r in m.pick(folded, kind=kind, photos=4)])} to {rng(m.pick(folded, kind=kind, photos=4))} {label}" for kind, label in (("clip", "(ordinary)"), ("hdr", "(HDR)"))) + f". It holds the truth in {m.coverage(folded)[0]} of {len(folded)} cases.\n"
 sheets, misses = m.pick(s, paper=1), [r for r in al if not r["holds"]]
 worse = [r for r in sheets if abs(r["estimate"] - 1) > abs(r["known"] - 1)]
 ablation = m.load('light_ablation')

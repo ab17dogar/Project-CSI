@@ -172,6 +172,8 @@ def study(name, args):
         print(f"{name} {place}: {len(near)} photos show it, white paper at {on}, {far(on):.1f} m away, would be {np.round(paper[..., 1], 2)}", flush=True)
         for n, s in [(n, s) for n in args.photos for s in range(args.sets) if len(near) >= n]:
             chosen, light = sorted(rng.choice(near, n, replace=False)), None
+            if args.only and n not in args.only:
+                continue
             for kind in args.kinds:
                 start, views = time.time(), room.look(chosen, 2, kind == "clip")
                 try:
@@ -211,6 +213,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rooms", nargs="*", default=list(ROOMS))
     ap.add_argument("--photos", type=int, nargs="+", default=[4, 12])
+    ap.add_argument("--only", type=int, nargs="+", help="some of these numbers: the same photos as without this option, computed for these only")
     ap.add_argument("--sets", type=int, default=3, help="random sets of photos for each number of them and each place")
     ap.add_argument("--kinds", nargs="+", default=["hdr", "clip"], choices=["hdr", "clip"], help="photos with full range, ordinary ones")
     ap.add_argument("--apart", action="store_true", help="the sheet of paper lies at the nearest other place, not below the cube")

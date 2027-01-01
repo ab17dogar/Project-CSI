@@ -184,7 +184,7 @@ def real_variants(rows):
     body = []
     for folder, label in ((None, "as in the paper"), ("light_real_folded", "sheet folded"), ("light_real_apart", "sheet at the nearest other place"), ("light_real_blocks", r"blocks of $1.2$\,m held out"),
                           ("light_real_near", r"light measured $1.2$\,cm in front of the walls")):
-        q = pick(rows, paper=1, photos=4) if folder is None else [r for r in load(folder) if r["paper"]]
+        q = pick(rows, paper=1, photos=4) if folder is None else [r for r in load(folder) if r["paper"] and r["photos"] == 4]
         if not q:
             missing.append(folder)
             continue

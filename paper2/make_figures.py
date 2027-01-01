@@ -646,7 +646,7 @@ def real_rooms(rows):
 
 
 def real_variants(rows):
-    """Macros for the variations of the study in real rooms, all with four photos: the sheet of paper at another place, the tolerance from whole blocks of wall,
+    """Macros for the variations of the study in real rooms: the sheet of paper folded, and with four photos only: the sheet at another place, the tolerance from whole blocks of wall,
     and light probes between the bumps of the walls. Each is compared with the same cases of the study itself. Does the true light pass the test of the capture?"""
     passes = lambda r: r["true_mean"] <= r["accuracy"] and r["true_tail"] <= r["tail"] and not r["true_sheet"] > r["sheet"]
     key = lambda r: tuple(r[k] for k in ("room", "place", "photos", "set", "kind", "paper"))
@@ -665,11 +665,11 @@ def real_variants(rows):
             out |= {f"Real{name}Pass": sum(map(passes, q)), f"Real{name}Own": mean(q, "accuracy"), f"Real{name}Range": f"{by_room(q, ratio):.1f}", f"Real{name}Holds": coverage(q)[0]}
         out["RealBlockAll"] = len(blocks)
     if folded := load("light_real_folded"):
-        for kind, K in (("hdr", "Hdr"), ("clip", "Clip")):
-            q = pick(folded, kind=kind)
-            flat = [by_key[(*key(r)[:-1], 1.0)] for r in q]
-            out |= {f"Fold{name}{K}": pct(by_room(x, lambda g: off(g, k))) for name, x, k in (("Flat", flat, "estimate"), ("FlatOne", flat, "one_light"), ("Est", q, "estimate"), ("One", q, "one_light"))}
-            out |= {f"FoldRangeFlat{K}": f"{by_room(flat, ratio):.1f}", f"FoldRange{K}": f"{by_room(q, ratio):.1f}"}
+        for n, kind, K in ((4, "hdr", "FourHdr"), (4, "clip", "FourClip"), (12, "hdr", "TwelveHdr"), (12, "clip", "TwelveClip")):
+            if q := pick(folded, photos=n, kind=kind):
+                flat = [by_key[(*key(r)[:-1], 1.0)] for r in q]
+                out |= {f"Fold{name}{K}": pct(by_room(x, lambda g: off(g, k))) for name, x, k in (("Flat", flat, "estimate"), ("FlatOne", flat, "one_light"), ("Est", q, "estimate"), ("One", q, "one_light"))}
+                out |= {f"FoldRangeFlat{K}": f"{by_room(flat, ratio):.1f}", f"FoldRange{K}": f"{by_room(q, ratio):.1f}"}
         out |= dict(zip(("FoldHolds", "FoldAll"), coverage(folded)))
     if near := load("light_real_near"):
         for name, q in (("Near", near), ("Front", [by_key[key(r)] for r in near])):
