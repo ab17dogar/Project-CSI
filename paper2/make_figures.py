@@ -731,6 +731,23 @@ def walls_table():
     return out
 
 
+def cap_numbers(rows):
+    """Does our cap on the radiance of hidden light matter? CapAloneFlatQuarter, CapWallsFoldFour, ...: the range with a quarter of it, with the cap itself, and with four times as much; CapWallsMost: how much
+    wider, in percent, the last one makes any range from walls and sheet."""
+    if len({r["room"] for r in rows}) < len(ROOMS):
+        return
+    caps, out = sorted({r["cap"] for r in rows}), {}
+    for method in ("alone", "walls"):
+        for sheet, S in (("flat", "Flat"), ("folded", "Fold")):
+            for cap, C in zip(caps, ("Quarter", "Ours", "Four")):
+                wide = by_room(pick(rows, method=method, sheet=sheet, cap=cap), ratio)
+                out[f"Cap{method.capitalize()}{S}{C}"] = f"{wide:.1f}" if wide < 10 else f"{wide:.0f}"
+    walls = {cap: np.array([r["hi"] / r["lo"] for r in pick(rows, method="walls", cap=cap)]) for cap in caps}
+    out["CapWallsMost"] = pct((walls[caps[2]] / walls[caps[1]]).max() - 1)
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in out.items()))
+
+
 def cost_numbers(rows):
     """Seconds on one core, from the fastest to the slowest of three rooms; CostStep...: the means with the 400 tiles of the planner; CostReal: a place in the real rooms."""
     rooms, real = [r for r in rows if "choose" in r], [r for r in rows if "total" in r]
@@ -812,6 +829,7 @@ def main():
             real_variants(real)
         fig_real(real, load("light_real_folded"))
         walls_table()
+        cap_numbers(load("light_cap"))
     if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
         real_plan(hdr, clipped)
     for name, cases in PICTURES.items():
