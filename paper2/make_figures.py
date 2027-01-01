@@ -578,8 +578,9 @@ def fig_real(rows, folded=()):
                 x += 3
         ax.axhline(1, color=INK, lw=0.7, zorder=1)
         ax.set_yscale("log")
-        ax.set_ylim(top=36)
-        ax.set_yticks([0.25, 0.5, 1, 2, 4, 8, 16, 32], ["0.25", "0.5", "1", "2", "4", "8", "16", "32"])
+        ticks_y = [t for t in (0.25, 0.5, 1, 2, 4, 8, 16, 32) if t <= 1.2 * max(r["hi"] for r in rows if r["paper"])]
+        ax.set_ylim(top=1.2 * max(r["hi"] for r in rows if r["paper"]))
+        ax.set_yticks(ticks_y, [f"{t:g}" for t in ticks_y])
         ax.minorticks_off()
         ax.set_xticks([v for v, _ in ticks], [v for _, v in ticks])
         ax.set_xlim(-2, x - 2.5)
@@ -591,7 +592,7 @@ def fig_real(rows, folded=()):
     handles = [line(BLUE, "possible, and estimate, full dynamic range"), line(ORANGE, "the same, ordinary photos")]
     if folded:
         handles = [line(PALE, "possible, full dynamic range"), line(PEACH, "possible, ordinary photos"), line(BLUE, "the same with the sheet folded"), line(ORANGE, "the same with the sheet folded"),
-                   line(INK_2, "estimate", lw=0, marker="o", mec="white", mew=0.6, ms=4.5)]
+                   line(INK_2, "estimate, sheet flat", lw=0, marker="o", mec="white", mew=0.6, ms=4.5)]
     handles.append(line(INK, "as captured", lw=0, marker="_", ms=6, mew=1.2))
     fig.legend(handles=handles, loc="upper center", ncols=3, frameon=False, fontsize=6.8, handlelength=1.4, columnspacing=1.8, labelspacing=0.35, borderpad=0, bbox_to_anchor=(0.5, 0.995))
     fig.tight_layout(pad=0.4, w_pad=1.0, rect=(0, 0, 1, 0.88 if folded else 0.93))

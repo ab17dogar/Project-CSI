@@ -104,6 +104,7 @@ A white cube at 14 places, 4 or 12 photos that show the place, and all photos of
   of the lecture room do, it adds a little that is not there (3% to 9%).
 - The sheet alone, with the same light from everything unseen, is off by 39% with four ordinary photos and by 12% with four HDR photos. With twelve HDR photos it does as well as the walls (4%).
 - The ranges are wide, because these captures explain their own walls to within 8% only (4% in the synthetic rooms).
+- **Fold the sheet** and stand it up like a roof, in two photos instead of one: with four photos of the place the range narrows from 7.2 to 4.1 (ordinary) and from 5.9 to 3.6 (HDR). It holds the truth in 134 of 134 cases.
 - The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors

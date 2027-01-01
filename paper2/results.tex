@@ -148,7 +148,7 @@ Error of the cube's brightness as captured (capt.) and as estimated with a sheet
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{real}
-\caption{Every case in the real rooms with a sheet of paper: the brightness of the white cube as captured, as estimated, and everything that the walls allow. The groups are places in a room.}
+\caption{Every case in the real rooms with a sheet of paper: the brightness of the white cube as captured, as estimated, and everything that the walls allow, with the sheet flat (pale) and folded (strong). The groups are places in a room.}
 \label{fig:real}
 \end{figure*}
 
@@ -167,7 +167,8 @@ lamps that clip. Only with twelve photos of full range, which miss the least, do
 \ApartBareHdr\% and \ApartBareClip\% without any sheet.\fi
 
 \emph{The range} holds the truth in all \RealAll{} cases (Fig.~\ref{fig:real}). But it is wide. The captures explain their own walls to within \RealOwnMean\% on average, against \AccBaseFour\% for the fused ones, and more light is missing. With the sheet, the brightest possible cube is \RealRangePaperFourHdr{} times as bright as the darkest for four photos with full range, \RealRangePaperFourClip{} times for
-ordinary ones, and \RealRangePaperTwelveHdr{} and \RealRangePaperTwelveClip{} times for twelve. \ifdefined\FoldEstTwelveHdr Folding the sheet helps: these four numbers fall to \FoldRangeFourHdr{}, \FoldRangeFourClip{}, \FoldRangeTwelveHdr{} and \FoldRangeTwelveClip{}, and the estimates are off by \FoldEstFourHdr\%, \FoldEstFourClip\%, \FoldEstTwelveHdr\% and \FoldEstTwelveClip\%.\fi
+ordinary ones, and \RealRangePaperTwelveHdr{} and \RealRangePaperTwelveClip{} times for twelve. Folding the sheet helps: these four numbers fall to \FoldRangeFourHdr{}, \FoldRangeFourClip{}, \FoldRangeTwelveHdr{} and \FoldRangeTwelveClip{}, and the estimates are off by \FoldEstFourHdr\%, \FoldEstFourClip\%, \FoldEstTwelveHdr\% and \FoldEstTwelveClip\%.
+Right above the sheet, the walls add little to this estimate: the simplest light that shows the four halves as they are does as well without them (\FoldOneFourHdr\%, \FoldOneFourClip\%, \FoldOneTwelveHdr\% and \FoldOneTwelveClip\%).
 
 \emph{The tolerance} is too strict here. The true light itself meets it in only \RealPass{} of \RealPaperAll{} cases: it is off by \RealTrue\% on the tiles, on average, where the captures allow \RealAllowed\%. Errors of neighboring tiles are alike, be they from posters, gloss or poses, so that single tiles predict each other too well~\cite{Roberts2017}. \ifdefined\RealBlockPass If we hold out whole blocks of
 wall of $1.2$\,m instead, as is advised for such data, the true light passes in \RealBlockPass{} of \RealBlockAll{} cases instead of \RealTilePass{}, and the range grows from \RealTileRange{} to \RealBlockRange{}. We keep the single tiles, since their ranges hold all the same:\else The ranges hold all the same:\fi{} what the true light exceeds the tolerance by is small against what the walls leave open. And their width still tells how far to trust the estimate: in the third of the cases with the widest ranges it is off by \RealTrustErrWide\% on average, in the
