@@ -20,7 +20,7 @@ Reads the .ply every 3DGS trainer writes, and the cameras as cameras.json
 (reference implementation) or transforms.json (nerfstudio). Writes a report,
 report.json and map.png to --out. Method and limits: light_bounds.py and
 docs/LIGHT_AWARE_CAPTURE.md. Tested on captures trained from rendered photos,
-not yet with a real camera.
+and in three real rooms with photos as they are (real_light.py).
 """
 import argparse
 import json

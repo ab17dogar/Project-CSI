@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Light-aware capture: experiments on synthetic rooms.
 
+    python3 benchmarks/light_aware.py subject   room_lamps --first      # a first look: four photos, a few minutes
     python3 benchmarks/light_aware.py subject   room_lamps room_window  # photos of the subject only
     python3 benchmarks/light_aware.py plan      room_partition          # which photo next? (--clipped: ordinary photos)
     python3 benchmarks/light_aware.py elsewhere room_panels             # objects anywhere in the room
@@ -261,7 +262,7 @@ def subject_cases(s):
 def run_subject(s, args):
     """E1: what do the walls add to a few photos of the subject?"""
     rows = []
-    for n, i, photos in subject_cases(s):
+    for n, i, photos in [c for c in subject_cases(s) if not args.first or c[:2] == (4, 0)]:
         for clipped in (False, True):
             st = s.simulate(s.capture(photos, clipped), photos)
             for paper in (False, True):
@@ -772,13 +773,17 @@ def main():
     ap.add_argument("rooms", nargs="+")
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--name", default=None)
+    ap.add_argument("--first", action="store_true", help="subject: only the first set of four photos, into results/first_look")
     ap.add_argument("--clipped", action="store_true", help="plan: ordinary photos, whose lamps clip")
     ap.add_argument("--cubes", type=int, default=12, help="elsewhere: number of places")
     ap.add_argument("--steps", type=int, default=6)
     ap.add_argument("--starts", type=int, nargs="+", default=[0, 1], help="plan: which sets of 4 photos to start from")
     ap.add_argument("--strategies", nargs="+", default=["subject", "random", "surface", "response", "look ahead"])
     args = ap.parse_args()
+    if args.first and args.experiment != "subject":
+        ap.error("--first is for the experiment subject")
     kind = {True: "_clipped", False: "_hdr"}[args.clipped] if args.experiment == "plan" else ""
+    args.name = args.name or ("first_look" if args.first else None)
     out = common.RESULTS_DIR / (args.name or f"light_{args.experiment}{kind}")
     out.mkdir(parents=True, exist_ok=True)
     for name in args.rooms:

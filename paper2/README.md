@@ -39,6 +39,8 @@ The method and the tool are explained in [../docs/LIGHT_AWARE_CAPTURE.md](../doc
       (`benchmarks/learned_light.py`, also with a real mirror ball for comparison). The real mirror ball is done (30 December 2026): 7% error, 28% at worst. The painting (`benchmarks/chrome_balls.py`) is
       written but not yet run; it needs a GPU or a night on a recent CPU.
 - [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
+- [x] Code for the reviewers: `python3 paper/make_code_archive.py paper2` packs the renderer, the method, the experiments and the numbers, with [CODE.md](CODE.md) as its README, and stops if a name
+      is left in it. Make it again when the numbers are final.
 - [ ] The venue's template and page limit. Candidates: Eurographics short papers (4 pages, 22 January 2027,
       [dates and rules](../docs/RESEARCH_DIRECTION.md#eurographics-and-egsr-2027)), 3DV, ISMAR (capture guidance).
 - [ ] Disclose the use of AI tools as the venue and the university require.

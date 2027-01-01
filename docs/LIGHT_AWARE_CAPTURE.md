@@ -156,6 +156,7 @@ Keep people out of the pictures, and ask before photographing rooms that are not
 
 ```bash
 pip install numpy scipy matplotlib highspy
+python3 benchmarks/light_aware.py subject   room_lamps --first   # a first look: four photos, with and without paper, a few minutes
 python3 benchmarks/light_aware.py subject   room_lamps ...       # photos of the subject only, with and without paper
 python3 benchmarks/light_aware.py plan      room_lamps ...       # which photo next? add --clipped for ordinary photos
 python3 benchmarks/light_aware.py elsewhere room_lamps ...       # objects anywhere in the room
@@ -166,6 +167,7 @@ python3 benchmarks/light_aware.py tolerance room_lamps ...       # would the tru
 python3 benchmarks/light_aware.py estimates | colors | power  room_lamps ...   # how closely to fit, the objects' colors, another notion of simple light
 python3 benchmarks/light_aware.py example   room_lamps           # what the worst case makes of the white walls, with and without paper
 python3 benchmarks/light_aware.py cost      room_lamps ...       # seconds per capture state and per decision, on a machine that does nothing else
+python3 benchmarks/real_cost.py conference:table lectureroom:place3     # the same for a place in a real room
 python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr   # what the objects see and how they look
 python3 paper2/make_figures.py
 ```
