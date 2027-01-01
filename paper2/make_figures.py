@@ -58,6 +58,11 @@ def col(rows, key):
     return np.array([r[key] for r in rows], float)
 
 
+def pct(v):
+    """In percent, with two digits."""
+    return f"{100 * v:.0f}" if abs(v) >= 0.0995 else f"{100 * v:.1f}"
+
+
 def off(rows, key):
     """Mean distance from the truth."""
     return float(np.abs(col(rows, key) - 1).mean())
@@ -253,7 +258,6 @@ def write_table(name, header, body, align):
 
 
 def tables(subject, elsewhere):
-    pct = lambda v: f"{100 * v:.0f}"
     body = []
     for room, name in list(ROOMS.items()) + [(None, "Mean")]:
         cells = []
@@ -272,6 +276,7 @@ def tables(subject, elsewhere):
 ABLATION = {"ours": "ours", "ours, no paper": "without paper", "every tile its own paint": "without shared paint",
             "best fit": "best fit instead of simplest", "least power of hidden lamps": "least lamp power instead",
             "unseen = mean of the seen": "holes filled with the mean",
+            "unseen = what the sheet asks for": "holes filled as the sheet asks",
             "tiles 0.45 m": r"tiles of $0.45$\,m (ours $0.3$)", "patches 0.4 m": r"patches of $0.4$\,m (ours $0.6$)",
             "patches 0.9 m": r"patches of $0.9$\,m"}
 
@@ -283,11 +288,11 @@ def ablation_table(rows):
         for kind in ("hdr", "clipped"):
             if not (q := pick(rows, method=key, input=kind)):
                 break
-            cells += [f"{100 * by_room(q, lambda g: off(g, 'estimate')):.0f}", "--" if q[0]["lo"] == "" else f"{by_room(q, ratio):.1f}"]
+            cells += [pct(by_room(q, lambda g: off(g, "estimate"))), "--" if q[0]["lo"] == "" else f"{by_room(q, ratio):.1f}"]
         if cells:
             body.append(" & ".join([label] + cells))
     q = pick(rows, method="ours")
-    known = [f"{100 * by_room(pick(q, input=k), lambda g: off(g, 'known')):.0f}" for k in ("hdr", "clipped")]
+    known = [pct(by_room(pick(q, input=k), lambda g: off(g, "known"))) for k in ("hdr", "clipped")]
     body.insert(0, f"as captured & {known[0]} & -- & {known[1]} & --")
     write_table("ablation", r"& \multicolumn{2}{c}{full range} & \multicolumn{2}{c}{ordinary} \\" "\n"
                 r"& error (\%) & range & error (\%) & range", body, "lrrrr")
@@ -296,7 +301,6 @@ def ablation_table(rows):
 def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, tolerance):
     """\\newcommand for every number the text quotes."""
     out = {}
-    pct = lambda v: f"{100 * v:.0f}"
     names = {2: "Two", 4: "Four", 8: "Eight", 24: "TwentyFour", 84: "All"}
     for kind, K in (("hdr", "Hdr"), ("clipped", "Clip")):
         for n, N in names.items():
@@ -320,8 +324,10 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
     miss = [r for r in everything if not r["holds"]]
     # The text says that every exception is a capture whose own light is too bright.
     assert all(r["known"] > 1 and r["lo"] > 1 for r in miss), "a range missed light: rewrite the text"
-    out["MissKnownLow"], out["MissKnownHigh"] = (pct(f([r["known"] - 1 for r in miss])) for f in (min, max))
-    out["MissWord"], out["MissLoHigh"] = word(len(miss)), f"{100 * max(r['lo'] - 1 for r in miss):.1f}"
+    out["MissWord"] = word(len(miss))
+    if miss:
+        out["MissKnownLow"], out["MissKnownHigh"] = (f"{100 * f([r['known'] - 1 for r in miss]):.0f}" for f in (min, max))
+        out["MissLoHigh"] = f"{100 * max(r['lo'] - 1 for r in miss):.1f}"
     sheet = pick(subject, paper=1)
     out["EstWorse"], out["EstCases"] = str(sum(abs(r["estimate"] - 1) > abs(r["known"] - 1) for r in sheet)), str(len(sheet))
     out["ElseNear"], out["ElseFar"] = (f"{f(col(elsewhere, 'distance')):.1f}" for f in (min, max))
@@ -344,6 +350,8 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
             q = pick(stress, case=case, photos=n)
             out[f"Acc{C}{N}"] = pct(np.mean(col(q, "accuracy")))
             out[f"StressRatio{C}{N}"] = f"{by_room(q, ratio):.1f}"
+    for case, C in (("as assumed", "Base"), ("paper 10% darker than assumed", "DarkPaper")):
+        out[f"StressEst{C}"] = pct(by_room(pick(stress, case=case), lambda g: off(g, "estimate")))
     for r in ("clay", "plastic", "metal", "chrome"):
         for n, N in ((4, "Four"), (12, "Twelve"), (30, "Thirty")):
             q = pick(materials, object=r, photos=n)
@@ -357,7 +365,7 @@ def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, toler
         ok = (col(tolerance, "true_mean") <= col(tolerance, "mean")) & (col(tolerance, "true_tail") <= col(tolerance, "tail")) & \
              (col(tolerance, "true_paper") <= col(tolerance, "paper"))
         out.update(TolPass=str(int(ok.sum())), TolAll=str(len(ok)), TolMean=f"{100 * col(tolerance, 'mean').mean():.1f}",
-                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}", TolExcess=f"{np.ceil(100 * (col(tolerance, 'true_mean') / col(tolerance, 'mean')).max() - 100):.0f}")
+                   TolTrue=f"{100 * col(tolerance, 'true_mean').mean():.1f}", TolExcess=f"{max(np.ceil(100 * (col(tolerance, 'true_mean') / col(tolerance, 'mean')).max() - 100), 0):.0f}")
     out["INknownHdrLoss"], out["INknownClipLoss"] = out["KnownHdrFour"], out["KnownClipFour"]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
     return out
@@ -544,7 +552,7 @@ def fig_real(rows):
 
 def real_rooms(rows):
     """Table and macros for Sec. Real photographs, from the rows of real_light.py: a few real photos of a place, and the capture of all photos as the truth."""
-    pct, out, body = lambda v: f"{100 * v:.0f}", {}, []
+    out, body = {}, []
     for n, count in ((4, "Four"), (12, "Twelve")):
         for kind, label in (("hdr", "full range"), ("clip", "ordinary")):
             cells = [rf"${n}$ photos, {label}"]
@@ -558,6 +566,8 @@ def real_rooms(rows):
                 cells += [*values.values(), "%d/%d" % coverage(q)]
                 if room is None:
                     values |= {"EstBare": pct(by_room(a, lambda g: off(g, "estimate"))), "Loss": pct(1 - by_room(a, lambda g: col(g, "known").mean()))}
+                    if "one_light" in b[0]:  # not in results from before January 2027
+                        values["One"] = pct(by_room(b, lambda g: off(g, "one_light")))
                     out |= {f"Real{k}{count}{kind.capitalize()}": v for k, v in values.items()}
             body.append(" & ".join(cells))
     names = [*REAL.values(), "Mean"]
@@ -579,6 +589,33 @@ def real_rooms(rows):
     out |= {"RealLampsLow": f"{min(scaled):.2f}", "RealLampsHigh": f"{max(scaled):.2f}", "RealTrained": pct(off(rows, "trained")), "RealLost": f"{100 * max(col(rows, 'lost')):.1f}"}
     with open(HERE / "numbers.tex", "a") as f:
         f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+
+
+def real_variants(rows):
+    """Macros for the variations of the study in real rooms, all with four photos: the sheet of paper at another place, the tolerance from whole blocks of wall,
+    and light probes between the bumps of the walls. Each is compared with the same cases of the study itself. Does the true light pass the test of the capture?"""
+    passes = lambda r: r["true_mean"] <= r["accuracy"] and r["true_tail"] <= r["tail"] and not r["true_sheet"] > r["sheet"]
+    key = lambda r: tuple(r[k] for k in ("room", "place", "photos", "set", "kind", "paper"))
+    mean = lambda q, k: pct(by_room(q, lambda g: col(g, k).mean()))
+    sheet, by_key = pick(rows, paper=1), {key(r): r for r in rows}
+    out = {"RealPass": sum(map(passes, sheet)), "RealTrue": mean(sheet, "true_mean"), "RealAllowed": mean(sheet, "accuracy")}
+    if apart := load("light_real_apart"):
+        for kind, K in (("hdr", "Hdr"), ("clip", "Clip")):
+            q = pick(apart, kind=kind)
+            bare = [by_key[(*key(r)[:-1], 0.0)] for r in q]
+            out |= {f"Apart{name}{K}": pct(by_room(x, lambda g: off(g, k))) for name, x, k in (("Known", q, "known"), ("Bare", bare, "estimate"), ("One", q, "one_light"), ("Est", q, "estimate"))}
+            out |= {f"ApartRangeBare{K}": f"{by_room(bare, ratio):.1f}", f"ApartRange{K}": f"{by_room(q, ratio):.1f}"}
+        out |= dict(zip(("ApartHolds", "ApartAll"), coverage(apart))) | {"ApartNear": f"{min(col(apart, 'apart')):.1f}", "ApartFar": f"{max(col(apart, 'apart')):.1f}"}
+    if blocks := pick(load("light_real_blocks"), paper=1):
+        for name, q in (("Tile", [by_key[key(r)] for r in blocks]), ("Block", blocks)):
+            out |= {f"Real{name}Pass": sum(map(passes, q)), f"Real{name}Own": mean(q, "accuracy"), f"Real{name}Range": f"{by_room(q, ratio):.1f}", f"Real{name}Holds": coverage(q)[0]}
+        out["RealBlockAll"] = len(blocks)
+    if near := load("light_real_near"):
+        for name, q in (("Near", near), ("Front", [by_key[key(r)] for r in near])):
+            out |= {f"Real{name}Own": mean(q, "accuracy"), f"Real{name}Range": f"{by_room(pick(q, paper=1), ratio):.1f}", f"Real{name}Est": pct(by_room(pick(q, paper=1), lambda g: off(g, "estimate")))}
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(out.items())))
+    return out
 
 
 def real_plan(hdr, clipped):
@@ -659,6 +696,8 @@ def main():
                        for n, k, p in (("Known", "known", 0), ("Est", "estimate", 1)) for tag, c in (("Hdr", "casual-hdr"), ("Depth", "casual"))}}.items()))
     if real := load("light_real"):
         real_rooms(real)
+        if "one_light" in real[0]:
+            real_variants(real)
         fig_real(real)
     if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
         real_plan(hdr, clipped)

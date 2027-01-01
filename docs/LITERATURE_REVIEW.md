@@ -1,5 +1,20 @@
 # Literature review: captured Gaussian scenes, inserted objects, light transport
 
+## Fifth check, 1 January 2027: new work on the light around a capture
+
+For the light-aware capture paper again, before its text is finished. Six searches for work since November 2026 and for the sheet of paper. Still not found: a range of
+possible light or appearance for an inserted object, photos or exposures planned for the light at a place, a sheet of paper that settles the scale of paint and
+light in a captured room. Repeat shortly before the submission.
+
+| Work | What it does | Relation |
+|---|---|---|
+| [HoliLight](https://arxiv.org/abs/2612.02776), Zhang et al. (1 December 2026) | from one ordinary photo: a set of anisotropic spherical Gaussian lights and an HDR environment map, also for lamps outside the photo. Read (first half) | learned, one answer per photo, no range; cited with the chrome balls |
+| [AEGIR](https://arxiv.org/abs/2606.28635), Sabae, Langsteiner, Dihlmann and Lensch (version 3, 25 December 2026) | area emitters with a learned shape and number inside a 2D Gaussian capture, from ordinary photos, with a diffusion prior for the materials. Read | one answer; lamps that no photo shows may be missed, as its appendix says; cited with the other fitted emitters |
+| [AutoLight](https://arxiv.org/abs/2612.12511), Zeng et al. (8 December 2026) | point and spot lights for a game scene whose geometry and materials are known, to match a target image. Read (first third) | lights a known scene by wish; not cited |
+
+The advice to hold out whole blocks of data instead of single ones, where neighbours are alike, is that of [Roberts et al. 2017](https://doi.org/10.1111/ecog.02881)
+(Ecography 40, 913-929); the test in the real rooms follows it.
+
 ## Fourth check, 25 December 2026: bounding and planning the light of a capture
 
 For the light-aware capture paper ([../paper2](../paper2)). Seven targeted searches, again
