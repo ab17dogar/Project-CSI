@@ -35,6 +35,8 @@ Two details make it work:
 - **A sheet of white paper.** Dark paint under much light looks like bright paint under little.
   One surface of known albedo settles that. With four photos of the subject, one more that shows a sheet of A4
   narrows the range (brightest over darkest) from 5.7 to 2.4; twenty more photos of the subject narrow it to 3.0.
+  The estimate takes the sheet as a measurement and shows it as the photo does. Folded in the middle, the sheet stands like a roof and shows light from two
+  sides, and after a quarter turn from the other two: two photos, and a narrower range.
 
 ## What we found
 
@@ -119,7 +121,8 @@ python3 benchmarks/light_report.py point_cloud.ply --cameras cameras.json --on I
 ```
 
 `--on` names a photo and the pixel on which the object will stand, `--paper-in` a pixel of the sheet of paper. (`--at X Y Z` and `--paper X Y Z` take
-positions in the capture's coordinates instead.) The report says how bright a white object is there as captured and as estimated, how dark or bright
+positions in the capture's coordinates instead.) A folded sheet is read from photos taken as the [photo guide](photo-guide.pdf) asks: `own_room.py` writes
+`paper.json`, and `--folded paper.json` takes the place of `--paper-in`. The report says how bright a white object is there as captured and as estimated, how dark or bright
 it could be, and what to photograph next ("stand where you took IMG_012 and turn 48 degrees up"). `map.png` shows
 the places from above.
 
@@ -133,14 +136,17 @@ to take along, for both papers at once, with a marker sheet to print (`benchmark
 
 1. **Prepare.** A room with matte walls and two lamps with large closed shades, at night. COLMAP needs detail to find the camera positions, so choose a room with
    posters, books and furniture, or tape different printed pages to bare walls. A phone with a
-   depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). The marker sheet and a sheet of white office paper lie flat on the table.
+   depth sensor is better still ([why](CAPTURES.md#walls-need-distances)). The marker sheet and a sheet of white office paper lie flat on the table;
+   half of another one will be folded.
    Focus, white balance and ISO stay fixed. Every spot gets a series of three exposures: one for the walls, then 3 and 6 stops darker.
 2. **Casual capture.** Around the table, as anyone would take photos of it, 60 spots. The casual capture uses only the exposure for the walls.
 3. **Complete capture.** These and about 105 spots more: everything, ceiling and corners included, and each lamp from all sides.
 4. **Truth.** A matte white ball, a mirror-like ball and a box on the crosses of the marker sheet, from 12 spots, with nothing else changed.
+   Then the folded paper on its corner marks: two series from two sides, a quarter turn, two more.
 5. **Train** one capture from step 2 and one from step 3 ([commands](CAPTURES.md#step-2-your-own-room)). Both have the coordinates of the marker sheet, in metres.
-6. **Report** on the casual capture. Compare the estimate and the range with the complete capture and with the
-   photographed balls.
+6. **Report.** `python3 benchmarks/own_light.py mine` draws four photos of the table at random and predicts how bright the four halves of the folded
+   paper are, with the blank middle of the marker sheet as the sheet of paper. The photos of step 4 are the truth, and no color has to be guessed.
+   Compare the casual capture with the complete one and with the photographed balls, too.
 7. **Follow the advice**: add the photos the tool asks for, retrain, and record how the range shrinks. Compare with adding as many
    photos of your own choice.
 
@@ -172,6 +178,7 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 | `benchmarks/light_bounds.py` | tiles, paint segments, consistent light, estimate and range |
 | `benchmarks/light_aware.py` | the planner and all experiments |
 | `benchmarks/light_report.py` | the tool for a trained capture |
+| `benchmarks/real_light.py`, `benchmarks/own_light.py` | the test on photos of public rooms, and in a room of your own with real paper |
 | `benchmarks/light_pictures.py` | pictures of what the objects see and how they look under each light |
 | `tests/test_transport.cpp`, `tests/test_light_bounds.py` | tests; the second is run with `python3 tests/test_light_bounds.py` |
 
@@ -179,7 +186,7 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 
 - Visible surfaces are mostly matte, and connected surfaces of one color are one paint.
 - Hidden sources radiate evenly in all directions.
-- What is white in a photo may be a lamp, unless it faces up: tables and floors reflect light but do not emit any.
+- What is white in a photo may be a lamp, unless it faces up or lies on something that does: tables, floors and cups reflect light but do not emit any.
 - Nothing unseen stands between known light and the object.
 - The capture's geometry is right where it exists.
 

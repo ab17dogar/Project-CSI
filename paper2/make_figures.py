@@ -27,7 +27,7 @@ from plot_convergence import AXIS, GRID, INK, INK_2, MUTED  # noqa: E402
 
 RESULTS = ROOT / "benchmarks" / "results"
 FIG, TAB = HERE / "figures", HERE / "tables"
-BLUE, PALE, ORANGE, GREEN = "#2a78d6", "#a9cbf2", "#eb6834", "#1baf7a"
+BLUE, PALE, ORANGE, PEACH, GREEN = "#2a78d6", "#a9cbf2", "#eb6834", "#f6c2ab", "#1baf7a"
 ROOMS = {"room_lamps": "Lamps", "room_panels": "Panels", "room_window": "Window", "room_uplight": "Uplighter",
          "room_partition": "Partition", "room_glow": "Glowing ceiling"}
 REAL = {"classroom": "Classroom", "conference": "Conference room", "lectureroom": "Lecture room"}
@@ -273,7 +273,7 @@ def tables(subject, elsewhere):
                 r"Room & capt. & est. & -- & paper & capt. & est. & -- & paper", body, "lrrrrrrrr")
 
 
-ABLATION = {"ours": "ours", "ours, no paper": "without paper", "every tile its own paint": "without shared paint",
+ABLATION = {"ours": "ours", "ours, sheet folded": "with the sheet folded", "ours, no paper": "without paper", "every tile its own paint": "without shared paint",
             "best fit": "best fit instead of simplest", "least power of hidden lamps": "least lamp power instead",
             "unseen = mean of the seen": "holes filled with the mean",
             "unseen = what the sheet asks for": "holes filled as the sheet asks",
@@ -281,7 +281,12 @@ ABLATION = {"ours": "ours", "ours, no paper": "without paper", "every tile its o
             "patches 0.9 m": r"patches of $0.9$\,m"}
 
 
+SHORT = {"ours": "Ours", "ours, sheet folded": "Fold", "ours, no paper": "Bare", "every tile its own paint": "Paint", "best fit": "Fit", "least power of hidden lamps": "Power",
+         "unseen = mean of the seen": "Mean", "unseen = what the sheet asks for": "Sheet"}
+
+
 def ablation_table(rows):
+    """The table, and macros for what the text quotes of it: AblOursHdr, AblRangeOursHdr, ..."""
     body = []
     for key, label in ABLATION.items():
         cells = []
@@ -296,11 +301,20 @@ def ablation_table(rows):
     body.insert(0, f"as captured & {known[0]} & -- & {known[1]} & --")
     write_table("ablation", r"& \multicolumn{2}{c}{full range} & \multicolumn{2}{c}{ordinary} \\" "\n"
                 r"& error (\%) & range & error (\%) & range", body, "lrrrr")
-
-
-def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, tolerance):
-    """\\newcommand for every number the text quotes."""
     out = {}
+    for key, name in SHORT.items():
+        for kind, K in (("hdr", "Hdr"), ("clipped", "Clip")):
+            if q := pick(rows, method=key, input=kind):
+                out[f"Abl{name}{K}"] = pct(by_room(q, lambda g: off(g, "estimate")))
+                if q[0]["lo"] != "":
+                    out[f"AblRange{name}{K}"] = f"{by_room(q, ratio):.1f}"
+    out["AblKnownHdr"], out["AblKnownClip"] = known
+    return out
+
+
+def numbers(subject, hdr, clipped, elsewhere, stress, materials, ablation, tolerance, power=()):
+    """\\newcommand for every number the text quotes."""
+    out = ablation_table(ablation + list(power)) if ablation else {}
     names = {2: "Two", 4: "Four", 8: "Eight", 24: "TwentyFour", 84: "All"}
     for kind, K in (("hdr", "Hdr"), ("clipped", "Clip")):
         for n, N in names.items():
@@ -512,19 +526,22 @@ def trained_numbers(rows, info, prefix="Tr"):
         f.write("".join(f"\\newcommand{{\\{prefix + k[2:]}}}{{{v}}}\n" for k, v in sorted(out.items())))
 
 
-def fig_real(rows):
-    """Every single case in the real rooms, with a sheet of paper: what the capture shows, the estimate, and the range."""
+def fig_real(rows, folded=()):
+    """Every single case in the real rooms, with a sheet of paper: what the capture shows, the estimate, and the range, also with the sheet folded."""
+    with_fold = {(r["room"], r["place"], r["photos"], r["set"], r["kind"]): r for r in folded}
     cases = {n: [[pick(rows, room=room, place=p, photos=n, paper=1) for p in dict.fromkeys(r["place"] for r in pick(rows, room=room, photos=n))] for room in REAL] for n in (4, 12)}
     width = {n: sum(len(place) + 1.5 for room in v for place in room) + 6 for n, v in cases.items()}
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.5), sharey=True, gridspec_kw={"width_ratios": list(width.values())})
+    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.65 if folded else 2.5), sharey=True, gridspec_kw={"width_ratios": list(width.values())})
     for ax, (n, rooms) in zip(axes, cases.items()):
         x, ticks = 0.0, []
         for label, places in zip(REAL.values(), rooms):
             left = x
             for q in places:
-                for kind, c in (("hdr", BLUE), ("clip", ORANGE)):
+                for kind, c, pale in (("hdr", BLUE, PALE), ("clip", ORANGE, PEACH)):
                     for r in pick(q, kind=kind):
-                        ax.plot([x, x], [r["lo"], r["hi"]], color=c, lw=1.7, solid_capstyle="butt", zorder=2)
+                        ax.plot([x, x], [r["lo"], r["hi"]], color=pale if folded else c, lw=1.7, solid_capstyle="butt", zorder=2)
+                        if f := with_fold.get((r["room"], r["place"], r["photos"], r["set"], r["kind"])):
+                            ax.plot([x, x], [f["lo"], f["hi"]], color=c, lw=1.7, solid_capstyle="butt", zorder=2)
                         ax.plot(x, r["known"], "_", color=INK, ms=3.6, mew=1.1, zorder=3)
                         ax.plot(x, r["estimate"], "o", color=c, mec="white", mew=0.6, ms=3.6, zorder=4)
                         x += 1
@@ -543,10 +560,14 @@ def fig_real(rows):
         ax.tick_params(length=0)
         ax.set_title(f"{n} photos and a sheet of paper", fontsize=7.5, loc="left")
     axes[0].set_ylabel("brightness of the cube (truth = 1)")
-    handles = [plt.Line2D([], [], color=BLUE, lw=2.5, label="possible, and estimate, full dynamic range"), plt.Line2D([], [], color=ORANGE, lw=2.5, label="the same, ordinary photos"),
-               plt.Line2D([], [], color=INK, marker="_", ls="", ms=6, mew=1.2, label="as captured")]
-    fig.legend(handles=handles, loc="upper center", ncols=3, frameon=False, fontsize=6.8, handlelength=1.4, columnspacing=1.8, borderpad=0, bbox_to_anchor=(0.5, 0.995))
-    fig.tight_layout(pad=0.4, w_pad=1.0, rect=(0, 0, 1, 0.93))
+    line = lambda c, label, **k: plt.Line2D([], [], color=c, label=label, **{"lw": 2.5, **k})
+    handles = [line(BLUE, "possible, and estimate, full dynamic range"), line(ORANGE, "the same, ordinary photos")]
+    if folded:
+        handles = [line(PALE, "possible, full dynamic range"), line(PEACH, "possible, ordinary photos"), line(BLUE, "the same with the sheet folded"), line(ORANGE, "the same with the sheet folded"),
+                   line(INK_2, "estimate", lw=0, marker="o", mec="white", mew=0.6, ms=4.5)]
+    handles.append(line(INK, "as captured", lw=0, marker="_", ms=6, mew=1.2))
+    fig.legend(handles=handles, loc="upper center", ncols=3, frameon=False, fontsize=6.8, handlelength=1.4, columnspacing=1.8, labelspacing=0.35, borderpad=0, bbox_to_anchor=(0.5, 0.995))
+    fig.tight_layout(pad=0.4, w_pad=1.0, rect=(0, 0, 1, 0.88 if folded else 0.93))
     fig.savefig(FIG / "real.pdf", metadata={"CreationDate": None})
 
 
@@ -610,6 +631,13 @@ def real_variants(rows):
         for name, q in (("Tile", [by_key[key(r)] for r in blocks]), ("Block", blocks)):
             out |= {f"Real{name}Pass": sum(map(passes, q)), f"Real{name}Own": mean(q, "accuracy"), f"Real{name}Range": f"{by_room(q, ratio):.1f}", f"Real{name}Holds": coverage(q)[0]}
         out["RealBlockAll"] = len(blocks)
+    if folded := load("light_real_folded"):
+        for kind, K in (("hdr", "Hdr"), ("clip", "Clip")):
+            q = pick(folded, kind=kind)
+            flat = [by_key[(*key(r)[:-1], 1.0)] for r in q]
+            out |= {f"Fold{name}{K}": pct(by_room(x, lambda g: off(g, k))) for name, x, k in (("Flat", flat, "estimate"), ("FlatOne", flat, "one_light"), ("Est", q, "estimate"), ("One", q, "one_light"))}
+            out |= {f"FoldRangeFlat{K}": f"{by_room(flat, ratio):.1f}", f"FoldRange{K}": f"{by_room(q, ratio):.1f}"}
+        out |= dict(zip(("FoldHolds", "FoldAll"), coverage(folded)))
     if near := load("light_real_near"):
         for name, q in (("Near", near), ("Front", [by_key[key(r)] for r in near])):
             out |= {f"Real{name}Own": mean(q, "accuracy"), f"Real{name}Range": f"{by_room(pick(q, paper=1), ratio):.1f}", f"Real{name}Est": pct(by_room(pick(q, paper=1), lambda g: off(g, "estimate")))}
@@ -647,9 +675,7 @@ def main():
         fig_plan(data["plan_hdr"], data["plan_clipped"])
     fig_stress(data["stress"])
     tables(data["subject"], data["elsewhere"])
-    if data["ablation"]:
-        ablation_table(data["ablation"] + load("light_power"))
-    numbers(*data.values())
+    numbers(*data.values(), load("light_power"))
     plan = data["plan_clipped"]
     later = [100 * by_room(pick(plan, strategy=k, added=n), lambda g: off(g, "estimate")) for k in {r["strategy"] for r in plan} for n in range(1, 7)]
     settings = load("light_estimates")
@@ -698,7 +724,7 @@ def main():
         real_rooms(real)
         if "one_light" in real[0]:
             real_variants(real)
-        fig_real(real)
+        fig_real(real, load("light_real_folded"))
     if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
         real_plan(hdr, clipped)
     for name, cases in PICTURES.items():

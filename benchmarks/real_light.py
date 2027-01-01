@@ -77,7 +77,8 @@ class real_room:
         self.trained.write_text(scene_xml("", f'<GaussianField file="{self.ply}" transfer="linear"/>'))
         (x, _, z), unit, _ = spot_of(name)
         self.metre = unit / 0.74  # in the units of the photos' poses
-        others = json.loads((common.RESULTS_DIR / "real_places" / name / "places.json").read_text())
+        others = common.RESULTS_DIR / "real_places" / name / "places.json"
+        others = json.loads(others.read_text()) if others.is_file() else []  # a room of your own has only its table
         self.places = {"table": (x, table_height(name), z), **{f"place{k + 1}": q["place"][0] for k, q in enumerate(others)}}
         self.places = {k: np.array(p, float) for k, p in self.places.items()}
         mean, axes, size, opacity, *_ = read_gaussians(self.trained, placed=False)

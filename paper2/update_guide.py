@@ -21,6 +21,10 @@ photos = m.load("light_real"); sheet, missed = m.pick(photos, paper=1), [r for r
 change = lambda room, kind: f"{off(m.pick(sheet, room=room, kind=kind, photos=4), 'known')} to {off(m.pick(sheet, room=room, kind=kind, photos=4), 'estimate')}"
 harm = m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "estimate") > m.off(m.pick(sheet, room="lectureroom", kind="hdr", photos=4), "known") + 0.05
 real_photos = "\n".join(f"| {n}, {label} | {cells(m.pick(sheet, photos=n, kind=kind))} |" for kind, label in (("clip", "ordinary"), ("hdr", "HDR")) for n in (4, 12))
+folded, key = m.load("light_real_folded"), lambda r: tuple(r[k] for k in ("room", "place", "photos", "set", "kind"))
+of_flat = {key(r): r for r in sheet}
+fold = "" if not folded else "- **Fold the sheet** and stand it up like a roof, in two photos instead of one: with four photos of the place the range narrows from " + " and from ".join(
+    f"{rng([of_flat[key(r)] for r in m.pick(folded, kind=kind)])} to {rng(m.pick(folded, kind=kind))} {label}" for kind, label in (("clip", "(ordinary)"), ("hdr", "(HDR)"))) + f". It holds the truth in {m.coverage(folded)[0]} of {len(folded)} cases.\n"
 sheets, misses = m.pick(s, paper=1), [r for r in al if not r["holds"]]
 worse = [r for r in sheets if abs(r["estimate"] - 1) > abs(r["known"] - 1)]
 text=f'''## What we found
@@ -76,7 +80,7 @@ A white cube at {len({(r["room"], r["place"]) for r in photos})} places, 4 or 12
 - With HDR photos it helps in the two smaller rooms ({change("classroom", "hdr")}, {change("conference", "hdr")}) {f"""and does harm in the lecture room ({change("lectureroom", "hdr")}), where the photos already show most of the light. To explain the walls it adds a few very bright lamps that no photo of the
   place shows, often where there are none.""" if harm else f"""and does no harm in the lecture room ({change("lectureroom", "hdr")}), where the photos already show most of the light."""}
 - The ranges are wide, because these captures explain their own walls to within {100*m.by_room(photos,lambda g:m.col(g,'accuracy').mean()):.0f}% only ({100*np.mean(m.col(P('as assumed',4),'accuracy')):.0f}% in the synthetic rooms).{f" Without a sheet of paper {m.word(len(missed))} of them start above the truth." if missed and all(r["lo"] > 1 and not r["paper"] for r in missed) else ""}
-- The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
+{fold}- The sheet did not really lie there: its color is computed from the truth. Distances come from a capture of all photos.
 
 What did *not* work, so that nobody has to try again: the light that fits the walls best (it fits noise); errors
 measured in logarithms (local optima make the range too narrow without warning); a hard error limit for every tile (it can exclude the truth);
