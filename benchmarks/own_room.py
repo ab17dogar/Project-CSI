@@ -6,11 +6,12 @@
     python3 benchmarks/real_rooms.py mine --steps train noise           # 3DGS and the sampling study of the first paper
     python3 benchmarks/own_room.py PHOTOS --room mine --steps compare   # against the photos of the real objects
 
-PHOTOS holds the folders 1_table, 2_room, 3_lamps, 4_objects and 5_paper with the camera's own files: RAW, or JPEG if
-there is no RAW. Needs OpenCV, pycolmap and, for RAW, rawpy.
+PHOTOS holds the folders 1_table, 2_room, 3_lamps, 4_objects and 5_paper with the camera's own files: RAW, or JPEG or
+HEIC if there is no RAW. Needs OpenCV, pycolmap and, for RAW, rawpy, for HEIC, pillow-heif.
 
   check    finds the exposure series and tells what is wrong with them: missing or blurred photos, lamps that are white
-           in the darkest one, changed settings, markers that cannot be read
+           in the darkest one, changed settings, markers that cannot be read. For test photos, in a folder without these
+           five: how much brighter than the walls the lamp is, which exposure times it needs, and whether it flickers
   poses    COLMAP on the brightest photo of every series. The marker sheet gives the scale and the world: metres, y up,
            the centre of the sheet at (0, 0.75, 0), x along its long side, z toward its lower edge
   photos   one linear HDR photo per series: the lens and the camera's tone curve and shading are undone, the darker
@@ -39,7 +40,8 @@ import numpy as np
 from capture_rooms import OUT
 
 ROUNDS = ("1_table", "2_room", "3_lamps", "4_objects", "5_paper")
-RAW, PICTURE = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw"}, {".jpg", ".jpeg", ".tif", ".tiff", ".png"}
+HEIC = {".heic", ".heif", ".hif"}
+RAW, PICTURE = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw"}, {".jpg", ".jpeg", ".tif", ".tiff", ".png"} | HEIC
 SHEET = json.loads(Path(__file__).with_name("marker_sheet.json").read_text())
 TABLE = 0.75       # height of the table in the synthetic rooms, which the sheet's plane gets here too
 WORK_WIDTH = 2100  # photos are read at half their size until they are not wider than this
@@ -48,6 +50,18 @@ WORK_WIDTH = 2100  # photos are read at half their size until they are not wider
 # --------------------------------------------------------------------------
 # Files: what the camera wrote down, and linear pixels
 # --------------------------------------------------------------------------
+
+def open_picture(path):
+    """A photo through Pillow, which needs a plugin for HEIC."""
+    from PIL import Image
+    if path.suffix.lower() in HEIC:
+        try:
+            import pillow_heif
+        except ImportError:
+            raise SystemExit("HEIC photos need the package pillow-heif: pip install pillow-heif") from None
+        pillow_heif.register_heif_opener()
+    return Image.open(path)
+
 
 def facts(path):
     """Exposure (seconds at ISO 100 and f/1), time and lens of a photo."""
@@ -58,8 +72,7 @@ def facts(path):
         t, iso, f, when = o.shutter_speed, o.iso_speed or 100, o.aperture or 1, o.timestamp
         when, focal35 = when.timestamp() if when else path.stat().st_mtime, focal_in(path)
     else:
-        from PIL import Image
-        with Image.open(path) as im:
+        with open_picture(path) as im:
             e, size = im.getexif(), im.size
         i = e.get_ifd(0x8769)
         if 0x829A not in i:
@@ -197,6 +210,11 @@ class Camera:
 
 
 def read_picture(path):
+    """8-bit RGB as the sensor saw it, upright or not."""
+    if path.suffix.lower() in HEIC:
+        with open_picture(path) as im:  # comes upright, and the file says how it was turned
+            turns = {3: 2, 6: 1, 8: 3}.get(im.info.get("original_orientation"), 0)
+            return np.ascontiguousarray(np.rot90(np.asarray(im.convert("RGB")), turns))
     im = cv2.imread(str(path), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     if im is None:
         raise SystemExit(f"cannot read {path}")
@@ -221,7 +239,7 @@ def find_series(root):
     if other:
         print("Files that are not read: " + ", ".join(f"{n} {k}" for k, n in other.items()), flush=True)
     if not any(files.values()):
-        raise SystemExit(f"no RAW or JPEG photos in {root}")
+        raise SystemExit(f"no RAW, JPEG or HEIC photos in {root}")
     count = lambda kinds: sum(p.suffix.lower() in kinds for f in files.values() for p in f)
     raw = count(RAW) > 0.9 * count(PICTURE)
     out = {}
@@ -265,6 +283,67 @@ def look(job):
             "blob": blob / clipped.size, "markers": len(find_markers(gray))}
 
 
+TIMES = (30, 40, 50, 60, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000)  # as cameras name them: 1/30 s, ...
+
+
+def seconds(t):
+    """An exposure time as a camera shows it."""
+    near = min(TIMES, key=lambda n: abs(math.log(n * t)))
+    return f"1/{near if abs(math.log2(near * t)) < 0.25 else 1 / t:.0f} s" if t < 0.4 else f"{t:.1f} s"
+
+
+def setting(exposure, like):
+    """Time and ISO for an exposure, with the ISO of the photo `like` unless the time got shorter than the 1/8000 s of most cameras."""
+    t, iso = exposure * like["seconds"] / like["exposure"], like["iso"]
+    return seconds(t) if t > 1 / 8800 else f"1/8000 s with ISO {8000 * t * iso:.0f}"
+
+
+def lamp_test(photos, camera):
+    """Test photos from one spot with the lamp and some wall in the picture, brightest first: how much brighter than the wall the lamp is,
+    which exposure times both need, and, from several photos with the shortest one, whether the lamp flickers."""
+    def lamp(light):  # the largest part of the picture that is at least a third as bright as its brightest spot
+        g = cv2.GaussianBlur(light, (0, 0), 2)
+        _, label, stats, _ = cv2.connectedComponentsWithStats((g > g.max() / 3).astype(np.uint8))
+        return label == 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
+
+    a, c = photos[0], photos[-1]
+    first, white = camera.linear(a["path"])
+    wall = float(np.median(first.mean(-1)[~white])) / a["exposure"]
+    shots = []
+    for f in (f for f in photos if abs(math.log2(f["exposure"] / c["exposure"])) < 0.3):
+        im, clip = camera.linear(f["path"])
+        light = im.mean(-1)
+        where = lamp(light)
+        rows = np.flatnonzero(where.sum(1) > 0.5 * where.sum(1).max())
+        shots.append({"bright": float(np.percentile(light[where], 99)) / f["exposure"], "mean": float(light[where].mean()) / f["exposure"], "white": float(clip[where].mean()), "share": float(where.mean()),
+                      "rows": np.array([light[y][where[y]].mean() for y in rows]) / f["exposure"]})
+    print(f"Test photos at ISO {a['iso']:.0f}: {', '.join(seconds(f['seconds']) for f in photos)}. In the longest one the wall has {100 * wall * a['exposure']:.0f}% of white; the lamp covers {100 * np.median([s['share'] for s in shots]):.1f}% of the picture")
+    if max(s["white"] for s in shots) > 0.01:
+        return print(f"Found:\n  - The lamp is plain white even in the darkest photo, so it is more than {1 / wall / c['exposure']:.0f} times as bright as the wall. Take one more with a quarter of the light ({setting(c['exposure'] / 4, c)}), and one with a quarter of that ({setting(c['exposure'] / 16, c)}) if the camera can.")
+    bright = max(s["bright"] for s in shots)
+    print(f"The lamp is about {float(f'{bright / wall:.2g}'):.0f} times as bright as the wall ({math.log2(bright / wall):.1f} stops)")
+    for span in (6, 7, 8):  # stops from photo A to photo C: the lamp at 70% of white in C, the wall not brighter than 45% in A
+        last = min(0.7 / bright, 0.45 / wall / 2 ** span)
+        if wall * last * 2 ** span > 0.12:
+            break
+    print(f"Exposure times at ISO {a['iso']:.0f}: A {setting(last * 2 ** span, a)}, B {setting(last * 2 ** (span / 2), a)}, C {setting(last, a)} ({span / 2:g} stops apart). Then the wall has {100 * wall * last * 2 ** span:.0f}% of white in A, the lamp {100 * bright * last:.0f}% in C")
+    trouble = []
+    if last * a["seconds"] / a["exposure"] < 1 / 8800:
+        trouble.append(f"Photo C would be shorter than most cameras can: take all photos with ISO {8000 * last * a['seconds'] / a['exposure'] * a['iso']:.0f} and make them longer by the same factor.")
+    if wall * last * 2 ** span < 0.05:
+        trouble.append("The walls stay very dark in A: a lamp with a larger shade would be better.")
+    if len(shots) > 1:
+        mean = np.array([s["mean"] for s in shots])
+        n = min(len(s["rows"]) for s in shots)
+        rows = np.log(np.stack([cv2.resize(s["rows"][:, None].astype(np.float32), (1, n), interpolation=cv2.INTER_AREA)[:, 0] for s in shots]))
+        rows -= rows.mean(1, keepdims=True)
+        change, stripes = np.ptp(mean) / mean.mean(), float(np.sqrt(((rows - rows.mean(0)) ** 2).mean() * len(shots) / (len(shots) - 1)))
+        print(f"In {len(shots)} photos with the shortest time the lamp's brightness changes by {100 * change:.0f}%, and by {100 * stripes:.0f}% from line to line")
+        if change > 0.05 or stripes > 0.03:
+            trouble.append("The lamp flickers. Use another bulb, or take photo C several times at every spot of round 3.")
+    print("\n".join(["Found:"] + [f"  - {t}" for t in trouble]) if trouble else "The lamp can be used.", flush=True)
+
+
 def check(args):
     """Prints what is wrong with the photos. Returns the series and the camera."""
     rounds, raw = find_series(args.photos)
@@ -272,6 +351,12 @@ def check(args):
     camera = Camera(raw)
     if raw:
         camera.balance = read_raw(every[len(every) // 2][0]["path"])[-1]
+    if not any(p.is_dir() and p.name[:1] in "12345" for p in args.photos.iterdir()):  # test photos
+        if not raw:
+            camera.curve = srgb_curve()  # one series is not enough to find the camera's own, least of all under a lamp that flickers
+        lamp_test(sorted((f for s in every for f in s), key=lambda f: -f["exposure"]), camera)
+        if Counter(len(s) for s in every)[max(map(len, every))] < 3:
+            return rounds, camera
     usual = Counter(len(s) for s in every).most_common(1)[0][0]
     stops = lambda s: tuple(round(math.log2(s[0]["exposure"] / f["exposure"]), 1) for f in s)
     whole = [s for s in every if len(s) == usual]

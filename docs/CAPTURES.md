@@ -67,11 +67,12 @@ larger, the trained walls are poor probes: bare walls give a trainer nothing to 
 
 ## Step 2: your own room
 
-Take the photos as in the [photo guide](photo-guide.pdf). `own_room.py` needs OpenCV, pycolmap and, for RAW files, rawpy:
+Take the photos as in the [photo guide](photo-guide.pdf). `own_room.py` needs OpenCV and pycolmap, rawpy for RAW files, and pillow-heif for the HEIC files of iPhones:
 
 ```bash
-pip install opencv-python-headless pycolmap rawpy scipy
-python3 benchmarks/own_room.py PHOTOS --steps check                   # are they good? Also for a few test photos
+pip install opencv-python-headless pycolmap rawpy pillow-heif scipy
+python3 benchmarks/own_room.py TEST --steps check                     # a few test photos with the lamp: which exposure times it needs, and whether it flickers
+python3 benchmarks/own_room.py PHOTOS --steps check                   # are the photos good?
 python3 benchmarks/own_room.py PHOTOS --room mine                     # camera positions, scale, HDR photos
 python3 benchmarks/real_rooms.py mine --steps train noise             # 3DGS, and the sampling study of paper 1
 python3 benchmarks/own_room.py PHOTOS --room mine --steps compare     # virtual objects against the real ones
