@@ -6,6 +6,7 @@
     python3 benchmarks/light_aware.py elsewhere room_panels             # objects anywhere in the room
     python3 benchmarks/light_aware.py stress    room_lamps-patterned    # one assumption broken
     python3 benchmarks/light_aware.py ablation | materials | tolerance | estimates | colors | power  room_uplight
+    python3 benchmarks/light_aware.py example   room_lamps              # what the worst case makes of the white walls
 
 A room (capture_rooms.py) is photographed partly, the photos are fused into
 Gaussians, and light_bounds.py works out which light is consistent with them.
@@ -22,7 +23,7 @@ import numpy as np
 
 import common
 from capture_planning import room as photo_room
-from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
+from capture_rooms import (CAMERA, OBJECT_MATERIALS, OBJECTS, OUT, X, Z, fuse, quad, read_pfm, render_view, scene_xml, write_ply,
                            write_room)
 from light_bounds import (BINARY, RAYS, SHEET, consistent_light, hull_receivers, in_color, half_sheet, lamps, make_tiles, misfit, one_light, run_transport, same_light, tile_accuracy, tiles, unseen_cells,
                           tolerance, variation, with_paper)
@@ -720,8 +721,26 @@ def run_power(s, args, rho=0.7):
     return rows
 
 
+def run_example(s, args, albedo=0.7):
+    """E11: the example of Sec. 3.5 in the paper. The brightest light that the walls allow explains bright walls by dark paint: the albedo it
+    gives the white walls, 0.7 in truth, and how many times the true light falls on them. Four photos of the subject."""
+    rows, photos = [], subject_sets(s, 4, 3)[0]
+    for clipped in (False, True):
+        st = s.simulate(s.capture(photos, clipped), photos)
+        T, a = st["tiles"], st["a"]
+        white = (np.abs(T.normal[:, 1]) < 0.1) & ((np.abs(T.center[:, 2]) > Z - 0.05) | (T.center[:, 0] > X - 0.05)) & ~T.suspect & ~T.known
+        for paper in (False, True):
+            worst = s.light(st, paper=paper)["worst"]
+            light = [np.mean((a.known[white, 1] + a.response[white] @ x) * albedo / T.radiance[white, 1]) for _, x in worst]
+            rows += [{"room": s.name, "photos": 4, "set": 0, "input": "clipped" if clipped else "hdr", "paper": int(paper), "object": o, "tiles": int(white.sum()), "light": v, "albedo": albedo / v}
+                     for o, v in zip(s.names, light)]
+            print(f"{s.name:14s} {rows[-1]['input']:8s}{'with' if paper else 'without'} paper: {white.sum()} tiles of the white walls could have albedo {albedo / np.mean(light):.2f} under {np.mean(light):.1f} times the light", flush=True)
+    return rows
+
+
 EXPERIMENTS = {"subject": run_subject, "plan": run_plan, "elsewhere": run_elsewhere, "stress": run_stress, "ablation": run_ablation,
-               "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates, "colors": run_colors, "power": run_power}
+               "materials": run_materials, "tolerance": run_tolerance, "estimates": run_estimates, "colors": run_colors, "power": run_power,
+               "example": run_example}
 
 
 def main():
