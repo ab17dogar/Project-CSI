@@ -20,8 +20,8 @@
 // clusters int32 and shares float32 per Gaussian, unseen uint8 per cell
 // (x fastest; K cells along each side of a voxel), rows int32 per pixel (top row first; -1: skip). With --through, the
 // camera sees geometry that captured surfaces hide, such as an object that sinks into a thick table. With --clear Y, rays
-// that go up from a receiver meet captured surfaces only above the height Y: it stands on one, among its bumps. Writes P_recv.f32
-// (per receiver: known r g b, lost, then one response per patch, voxel, cluster)
+// that go up from a receiver or from an object meet captured surfaces only above the height Y: it stands on one, among its
+// bumps. Writes P_recv.f32 (per receiver: known r g b, lost, then one response per patch, voxel, cluster)
 // and P_rows.f32 (per row: known r g b, lost, samples, then r g b per patch,
 // voxel, cluster) and prints the sizes as JSON.
 #include <atomic>

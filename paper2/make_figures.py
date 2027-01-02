@@ -494,6 +494,128 @@ def fig_pictures(name, cases):
     plt.close(fig)
 
 
+def fig_own(rows):
+    """A room of our own (own_light.py): the objects as photographed, and virtual ones in their place under each light from the first four ordinary photos; below, every case: the halves
+    of the folded sheet and the objects, relative to their photos, without (pale) and with the sheet of paper."""
+    from capture_rooms import OUT
+    from own_light import HALVES, OBJECTS
+    from scipy.ndimage import gaussian_filter
+    folder = OUT / f"real_{rows[0]['room']}" / "objects"
+    z, photos, lum = np.load(folder / "light.npz"), np.load(folder / "light_photos.npz")["photos"], np.array([0.2126, 0.7152, 0.0722])
+    views, keys = z["shown"], {**SEEN, "truth": "photograph"}
+    width, tall, wide, chart, gap = 7.1, 1.22, 4 / 3, 1.5, 0.03  # inches; the photos on the left, in widths; aspect of a picture
+    w = (width - gap * 5) / (5 + tall)
+    h, top = w / wide, 0.16
+    fig = plt.figure(figsize=(width, top + len(views) * (h + gap) + chart))
+    height = fig.get_figheight()
+
+    def put(image, x, y, w, h):
+        ax = fig.add_axes([x / width, 1 - (y + h) / height, w / width, h / height])
+        H, W = image.shape[:2]
+        d, e = (round(W - H * w / h), 0) if W * h > H * w else (0, round(H - W * h / w))  # cut to the shape of its frame
+        ax.imshow(image[e // 2:H - (e - e // 2), d // 2:W - (d - d // 2)], interpolation="lanczos", aspect="auto")
+        ax.axis("off")
+        return ax
+    title = lambda x, text: fig.text(x / width, 1 - 0.115 / height, text, ha="center", va="baseline", fontsize=6.8)
+    title(tall * w / 2, "4 photos")
+    for row, n in enumerate(views):
+        y, photo, mask, table = top + row * (h + gap), z[f"photo_{n}"].astype(float), z[f"mask_{n}"], z[f"table_{n}"]
+        exposure = 0.42 / np.mean(photo[mask] @ lum)
+        show = lambda v, e=exposure: np.clip(v * e, 0, 1) ** (1 / 2.2)
+        a, b = (tall * w - 0.02) / 2, (h - 0.02) / 2
+        (H, W), spots = mask.shape, [np.nonzero(mask.any(k))[0][[0, -1]] for k in (1, 0)]
+        half = min(H / 2, max(0.85 * np.ptp(spots[0]), 0.72 * np.ptp(spots[1]) / wide))  # the objects, and some of the table around them
+        cut = tuple(slice(*(np.array((-1, 1)) * s + np.clip(np.mean(q), s, size - s)).round().astype(int)) for q, s, size in zip(spots, (half, half * wide), (H, W)))
+        if row == 0:
+            for k in range(4):
+                put(show(photos[k], 0.25 / np.median(photos[k] @ lum)), (k % 2) * (a + 0.02), y + (k // 2) * (b + 0.02), a, b)
+        elif row == 1 and len(sheets := sorted(folder.glob("folded*.npy"))) > 1:
+            for k, f in enumerate((sheets[0], sheets[-1])):
+                v = np.load(f).astype(float)
+                put(show(v, 0.6 / np.percentile(v @ lum, 95)), k * (a + 0.02), y, a, h)
+        x = tall * w + gap
+        for key, name in keys.items():
+            if key == "truth":
+                image = photo
+            else:
+                image, shade = z[f"bare_{n}"].astype(float), np.zeros_like(photo)
+                shade[table] = z[f"{key}_shade_{n}"]
+                size = photo.shape[1] / 400
+                weight = np.maximum(gaussian_filter(table.astype(float), size), 1e-6)
+                image[table] *= np.stack([gaussian_filter(shade[..., k], size) / weight for k in range(3)], -1)[table]
+                image[mask] = z[f"{key}_{n}"]
+            ax = put(show(image)[cut], x, y, w, h)
+            if key != "truth":
+                ax.text(0.03, 0.05, f"{image[mask][:, 1].mean() / photo[mask][:, 1].mean():.2f}", transform=ax.transAxes, color="white", fontsize=6.5, fontweight="bold").set_path_effects([patheffects.withStroke(linewidth=1.6, foreground="#222222")])
+            if row == 0:
+                title(x + w / 2, name)
+            x += w + gap
+    # Every case. If no lamp is in the photos, full dynamic range changes nothing.
+    first = min(r["photos"] for r in rows)
+    case = lambda r: (r["set"], r["part"], r["paper"])
+    hdr, clip = ({case(r): r for r in pick(rows, photos=first, kind=kind)} for kind in ("hdr", "clip"))
+    kinds = [(clip, ORANGE, PEACH)] if all(abs(hdr[c]["estimate"] - r["estimate"]) < 1e-6 for c, r in clip.items()) else [(hdr, BLUE, PALE), (clip, ORANGE, PEACH)]
+    ax = fig.add_axes([0.46 / width, 0.2 / height, 1 - 0.48 / width, (chart - 0.45) / height])
+    x, ticks = 0.0, []
+    for parts, label in [([p], "") for p in HALVES] + [([p], p) for p in OBJECTS]:
+        left = x
+        for q, strong, pale in kinds:
+            for (_, part, paper), r in sorted(q.items()):
+                if part not in parts or not paper:
+                    continue
+                bare = q[r["set"], part, 0.0]
+                ax.plot([x, x], [bare["lo"], bare["hi"]], color=pale, lw=1.7, solid_capstyle="butt", zorder=2)
+                ax.plot([x, x], [r["lo"], r["hi"]], color=strong, lw=1.7, solid_capstyle="butt", zorder=2)
+                ax.plot(x, r["known"], "_", color=INK, ms=3.6, mew=1.1, zorder=3)
+                ax.plot(x, r["estimate"], "o", color=strong, mec="white", mew=0.6, ms=3.6, zorder=4)
+                x += 1
+        ticks.append(((left + x - 1) / 2, label))
+        x += 2.5 if parts[0] in HALVES[:3] else 5
+    ticks = [(np.mean([t for t, _ in ticks[:4]]), "the four halves of the folded sheet"), *ticks[4:]]
+    ax.axhline(1, color=INK, lw=0.7, zorder=1)
+    ax.set_yscale("log")
+    highest = 1.2 * max(r["hi"] for r in rows if r["photos"] == first)
+    marks = [t for t in (1 / 16, 1 / 8, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64) if min(r["known"] for r in rows) / 1.5 < t <= highest]
+    ax.set_ylim(top=highest)
+    ax.set_yticks(marks, [f"{t:g}" if t >= 0.25 else f"1/{1 / t:.0f}" for t in marks])
+    ax.minorticks_off()
+    ax.set_xticks([v for v, _ in ticks], [v for _, v in ticks])
+    ax.set_xlim(-2, x - 4)
+    ax.grid(axis="y", color=GRID, lw=0.5)
+    ax.tick_params(length=0)
+    ax.set_ylabel("brightness / photo", labelpad=2)
+    line = lambda c, label, **k: plt.Line2D([], [], color=c, label=label, **{"lw": 2.5, **k})
+    names = ["ordinary photos"] if len(kinds) == 1 else ["full dynamic range", "ordinary photos"]
+    handles = [h for (_, strong, pale), name in zip(kinds, names) for h in (line(pale, f"possible without the sheet of paper, {name}"), line(strong, "with it, and estimate"))]
+    fig.legend(handles=[*handles, line(INK, "as captured", lw=0, marker="_", ms=6, mew=1.2)], loc="upper center", ncols=5, frameon=False, fontsize=6.8, handlelength=1.4, columnspacing=1.6, borderpad=0,
+               bbox_to_anchor=(0.5, (chart - 0.06) / height))
+    fig.savefig(FIG / "own.pdf", dpi=300, metadata={"CreationDate": None})
+    plt.close(fig)
+
+
+def own_numbers(rows):
+    """Macros for the room of our own: OwnKnownHalfFourClip, OwnEstWhiteFourHdr, OwnRangeObjectsFourClip, ..., and how well the light of all photos agrees with the photographed paper and objects."""
+    from own_light import HALVES, OBJECTS
+    groups, out = {"Half": HALVES, "Halves": ["halves"], "White": OBJECTS[:1], "Box": OBJECTS[1:2], "Silver": OBJECTS[2:], "Objects": OBJECTS}, {}
+    for n in dict.fromkeys(r["photos"] for r in rows):
+        for kind, K in (("hdr", "Hdr"), ("clip", "Clip")):
+            for name, parts in groups.items():
+                a, b = ([r for r in pick(rows, photos=n, kind=kind, paper=paper) if r["part"] in parts] for paper in (0, 1))
+                if b:
+                    out |= {f"Own{k}{name}{word(int(n)).capitalize()}{K}": v for k, v in
+                            {"Known": pct(off(b, "known")), "Bare": pct(off(a, "estimate")), "Est": pct(off(b, "estimate")), "Worst": pct(np.abs(col(b, "estimate") - 1).max()),
+                             "RangeBare": f"{ratio(a):.1f}", "Range": f"{ratio(b):.1f}"}.items()}
+    light = {r["part"]: r["all"] for r in rows}
+    out |= {"OwnAllHalf": pct(np.mean([abs(light[p] - 1) for p in HALVES])), "OwnAllWorst": pct(max(abs(light[p] - 1) for p in HALVES)), "OwnOwn": pct(col(rows, "accuracy").mean()),
+            "OwnSets": word(len({r["set"] for r in rows}))} | dict(zip(("OwnHolds", "OwnAll"), coverage(rows)))
+    for f in (RESULTS / "own_light").glob("*.json"):
+        about = json.loads(f.read_text())
+        out |= {"OwnPhotos": about["photos"], "OwnTable": about["photos_of_the_table"], "OwnRest": about["photos"] - about["photos_of_the_table"], "OwnObjects": word(about["photos_of_objects"]), "OwnSize": r" \times ".join(f"{v:.1f}" for v in (about["size_m"][k] for k in (0, 2)))}
+    with open(HERE / "numbers.tex", "a") as f:
+        f.write("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in out.items()))
+    return out
+
+
 TRAINED = {"plain": "plain 3DGS", "nodepth": "trained for rays", "": "and with distances", "hdr": "and full range"}
 
 
@@ -836,6 +958,12 @@ def main():
         cap_numbers(load("light_cap"))
     if (hdr := load("light_real_plan_hdr")) and (clipped := load("light_real_plan_clipped")):
         real_plan(hdr, clipped)
+    if own := load("own_light"):
+        own_numbers(own)
+        try:
+            fig_own(own)
+        except FileNotFoundError as e:
+            print(f"figures/own.pdf stays as it is: no {e.filename} here (benchmarks/own_light.py --show renders it)")
     for name, cases in PICTURES.items():
         try:
             fig_pictures(name, cases)

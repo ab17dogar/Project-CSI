@@ -316,16 +316,18 @@ def run_transport(field_xml, work, hull, cell, tiles_=None, scene_xml=None, rows
                   unseen=None, refine=1, rays=RAYS, light_samples=64, spp=128, threads=4, seed=1, through=False, floor=False, clear=None):
     """light_transport for tiles, for object pixels, or both. through: for pixels of objects that captured surfaces hide, too.
     floor: for tiles, also the light that reaches the unseen floor. Tiles of known albedo are measurements, and simulated FINER.
-    clear: these stand on a captured surface, among its bumps, and light from above meets nothing that is captured below this height (for
-    all tiles, if none or all are of known albedo)."""
+    clear: these, or the objects, stand on a captured surface, among its bumps, and light from above meets nothing that is captured below
+    this height (for all tiles, if none or all are of known albedo)."""
     cmd = [BINARY, "--field", field_xml, "--hull", *hull[0], *hull[1], "--cell", cell, "--out", work / "lt", "--rays", rays,
            "--light-samples", light_samples, "--spp", spp, "--threads", threads, "--seed", seed]
     if tiles_ is not None:
         tiles_.receivers.astype("<f4").tofile(work / "recv_in.f32")
-        cmd += ["--receivers", work / "recv_in.f32"] + (["--clear", clear] if clear is not None and tiles_.known.all() == tiles_.known.any() else [])
+        cmd += ["--receivers", work / "recv_in.f32"]
     if rows is not None:
         rows.astype("<i4").tofile(work / "rows.i32")
         cmd += ["--scene", scene_xml, "--rows", work / "rows.i32"] + ["--through"] * through
+    if clear is not None and (tiles_ is None or tiles_.known.all() == tiles_.known.any()):
+        cmd += ["--clear", clear]
     if cluster is not None and cluster.max(initial=-1) >= 0:
         cluster.astype("<i4").tofile(work / "cluster.i32")
         share.astype("<f4").tofile(work / "share.f32")

@@ -267,6 +267,7 @@ void gather_receiver(const world &scene, const unknown_light &u, const point3 &p
 bool gather_camera(const world &scene, const unknown_light &u, const ray &camera_ray,
                    const transport_settings &s, light_row &row) {
   tracer t(scene, u, row);
+  t.clear = s.clear;
   ray r(camera_ray.origin(), unit_vector(camera_ray.direction()));
   hit_record rec;
   if (!scene.hit(r, t.t_min, INF, rec) ||

@@ -148,7 +148,8 @@ to take along, for both papers at once, with a marker sheet to print, and there 
 5. **Train** one capture from step 2 and one from step 3 ([commands](CAPTURES.md#step-2-your-own-room)). Both have the coordinates of the marker sheet, in metres.
 6. **Report.** `python3 benchmarks/own_light.py mine` draws four photos of the table at random and predicts how bright the four halves of the folded
    paper are, with the blank middle of the marker sheet as the sheet of paper. The photos of step 4 are the truth, and no color has to be guessed.
-   Compare the casual capture with the complete one and with the photographed balls, too.
+   Once `own_room.py --steps compare` has found where the balls and the box stood, it predicts how bright they are, too. With `--show 0 4` it
+   renders virtual ones in their place, for two of their photos: as captured, as estimated, the darkest and the brightest.
 7. **Follow the advice**: add the photos the tool asks for, retrain, and record how the range shrinks. Compare with adding as many
    photos of your own choice.
 
@@ -185,7 +186,7 @@ run renders their photos. Each room takes 3 to 15 minutes per experiment on one 
 | `benchmarks/light_bounds.py` | tiles, paint segments, consistent light, estimate and range |
 | `benchmarks/light_aware.py` | the planner and all experiments |
 | `benchmarks/light_report.py` | the tool for a trained capture |
-| `benchmarks/real_light.py`, `benchmarks/own_light.py` | the test on photos of public rooms, and in a room of your own with real paper |
+| `benchmarks/real_light.py`, `benchmarks/own_light.py` | the test on photos of public rooms, and in a room of your own with real paper and real objects |
 | `benchmarks/light_pictures.py` | pictures of what the objects see and how they look under each light |
 | `tests/test_transport.cpp`, `tests/test_light_bounds.py` | tests; the second is run with `python3 tests/test_light_bounds.py` |
 

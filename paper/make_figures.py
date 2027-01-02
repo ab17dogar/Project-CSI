@@ -340,6 +340,46 @@ def fig_real():
     fig.savefig(FIG / "real.png", dpi=450)
 
 
+def real_objects():
+    """The folder with the photos of real objects in a room of our own, and of virtual ones in its captures (own_room.py --steps compare). None if there are none."""
+    return next((d for d in sorted((RESULTS / "real_objects").glob("*")) if (d / "table.csv").is_file()), None)
+
+
+def objects_numbers():
+    """Macros: how bright the virtual objects are, and the table around them, relative to the photos of the real ones: ObjectsWhiteHdr, ..., ObjectsTableBareHdr (the table without our relighting). And how
+    far off they are in percent, ObjectsErrWhiteHdr, ...: the root of the relMSE of blocks of 4 x 4 pixels, for the table the median error of how much light the objects take from it or add."""
+    if not (folder := real_objects()):
+        return {}
+    rows = list(csv.DictReader(open(folder / "table.csv")))
+    out = {"ObjectsPhotos": WORDS[len({r["photo"] for r in rows})]}
+    for capture, kind in (("complete-hdr", "Hdr"), ("complete", "Ordinary")):
+        for part, name in (("white ball", "White"), ("box", "Box"), ("silver ball", "Silver"), ("table, relit", "Table"), ("table, as captured", "TableBare")):
+            if q := [r for r in rows if r["capture"] == capture and r["part"] == part]:
+                bright, error = (np.average([float(r[k]) for r in q], weights=[float(r["pixels"]) for r in q]) for k in ("brightness", "error"))
+                out |= {f"Objects{name}{kind}": f"{bright:.2f}", f"ObjectsErr{name}{kind}": f"{100 * (error if 'table' in part else error ** 0.5):.0f}"}
+    return out
+
+
+def fig_objects():
+    """Two of the photos of the real objects, and the same views of the captures with virtual ones in their place."""
+    if not (folder := real_objects()):
+        return print("no photos of real objects; no figure of them")
+    strips = [plt.imread(f) for f in sorted(folder.glob("objects_*.png"))[:2]]
+    high, wide = strips[0].shape[0], strips[0].shape[0] * 4 // 3
+    titles = ["Photograph", "Ours, HDR photos", "Ours, ordinary photos"][:strips[0].shape[1] // wide]
+    part = slice(round(0.1 * high), round(0.9 * high)), slice(round(0.1 * wide), round(0.9 * wide))  # the objects are in the middle
+    height = 3.33 / len(titles) * 3 / 4
+    fig, axes = plt.subplots(len(strips), len(titles), figsize=(3.33, height * len(strips) + 0.16), squeeze=False)
+    for i, strip in enumerate(strips):
+        for k, title in enumerate(titles):
+            axes[i][k].imshow(strip[:, k * wide:(k + 1) * wide][part], interpolation="antialiased", aspect="auto")
+            axes[i][k].set_axis_off()
+            if i == 0:
+                axes[i][k].set_title(title, fontsize=7, loc="left", pad=3)
+    fig.subplots_adjust(left=0.002, right=0.998, bottom=0.004, top=1 - 0.16 / (height * len(strips) + 0.16), wspace=0.02, hspace=0.03)
+    fig.savefig(FIG / "objects.png", dpi=450)
+
+
 def fig_places():
     """The objects at other places of the real rooms (real_rooms.py --steps places): every place, a few methods."""
     runs = errors_in_parts("real_places")
@@ -836,13 +876,13 @@ def main():
     info = [d[c] for d in info for c in TRAINED]
     light = [d["traced"]["mean"] for d in info]
     (HERE / "numbers.tex").write_text("% Written by make_figures.py.\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in {
-        **study_numbers(), "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
+        **study_numbers(), **objects_numbers(), "TrGaussLow": round(min(d["gaussians"] for d in info) / 1000), "TrGaussHigh": round(max(d["gaussians"] for d in info) / 1000),
         "TrLightLow": f"{min(light):.2f}", "TrLightHigh": f"{max(light):.2f}",
         "TrPixelError": f"{100 * np.mean([d['traced']['error'] for d in info]):.0f}"}.items()))
     trained_table()
     trained_table("real_mixture", REAL, "real")
     poster_table(rows)
-    for draw in (fig_overview, fig_planning, fig_densities, fig_directions, fig_places, fig_convergence, fig_noise, fig_insertion, fig_real):
+    for draw in (fig_overview, fig_planning, fig_densities, fig_directions, fig_places, fig_convergence, fig_noise, fig_insertion, fig_real, fig_objects):
         draw()
     print("wrote", FIG, "and", TAB)
 

@@ -197,6 +197,28 @@ TEST(transport_receiver_among_the_bumps_it_stands_on) {
   CHECK_NEAR(clear.second, truth.second, 0.02, "its response to unseen surfaces");
   const auto same = known(smooth, 0.0);
   CHECK(same.first == truth.first, "nothing changes for a receiver above the surface");
+  // An object in the same place, seen through the bumps: a white piece of paper.
+  const point3 p(0.0, 0.03, 0.4);
+  const vec3 n = unit_vector(vec3(0, 1, -1)), side(0.02, 0, 0), rise = 0.02 * cross(n, vec3(1, 0, 0));
+  auto w = th::make_world(4);
+  w->field = rough.f;
+  w->objects.push_back(std::make_shared<quad>(p - 0.5 * side - 0.5 * rise, side, rise, std::make_shared<lambertian>(color(1, 1, 1))));
+  w->prepare();
+  const auto seen = [&](double height) {
+    transport_settings s;
+    s.through = true;
+    s.clear = height;
+    light_row row;
+    row.resize(rough.u);
+    for (int i = 0; i < 40000; ++i) {
+      seed_thread_rng(static_cast<uint64_t>(i), 6, 1);
+      CHECK(gather_camera(*w, rough.u, ray(p + 0.5 * n, -n), s, row), "the camera sees the paper");
+    }
+    row.scale(1.0 / row.weight);
+    return row.known[0];
+  };
+  CHECK_NEAR(seen(-1e30), blocked.first, 0.04 * truth.first, "the bumps hide the lamp from it, too");
+  CHECK_NEAR(seen(0.08), truth.first, 0.03 * truth.first, "known light of an object clear of the bumps");
 }
 
 // Known light equals the path tracer's, for a diffuse, a glossy and a metal

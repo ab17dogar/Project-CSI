@@ -80,17 +80,16 @@ class capture:
         return [np.concatenate(known), *np.concatenate(lit, 1)], np.concatenate(lost)
 
 
-def solve(c, T, a, g, rows, threads):
-    """The light for the objects together (light, channel, unknown): the estimate, and the darkest and the brightest that the
-    walls allow in green, in the color of what the estimate adds."""
-    b = c.rows(scene_xml(OBJECT_MATERIALS, OBJECTS), np.where(rows >= 0, 0, -1), spp=128, threads=threads)
-    limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum((0, 1)) > 1e-9), LIMIT, 0.0)
-    tol = tile_accuracy(T, a, c.hull, g, limit)
-    X, models = in_color(T, a, c.hull, g, limit, tol)
-    added = (b.response[0] * X).sum(1)
-    if added[1] < 0.01 * b.known[0, 1]:
-        added = b.known[0]
-    return np.stack([X, *(np.outer(added / added[1], x) for x in models[1].extremes(b.response[0, 1])[2:])]), tol.mean
+def solve(T, a, g, hull, known, response):
+    """The light for objects with this mean color and response (channel, unknown): the estimate, and the darkest and the brightest
+    that the walls allow in green, in the color of what the estimate adds (light, channel, unknown)."""
+    limit = np.where((a.response.sum(0) > 1e-9) | (response.sum(0) > 1e-9), LIMIT, 0.0)
+    tol = tile_accuracy(T, a, hull, g, limit)
+    X, models = in_color(T, a, hull, g, limit, tol)
+    added = (response * X).sum(1)
+    if added[1] < 0.01 * known[1]:
+        added = known
+    return np.stack([X, *(np.outer(added / added[1], x) for x in models[1].extremes(response[1])[2:])]), tol.mean
 
 
 def render(view, stem, spp, threads):
@@ -101,10 +100,15 @@ def render(view, stem, spp, threads):
     return read_pfm(f"{stem}.pfm"), read_pfm(f"{stem}_depth.pfm")[..., 0]
 
 
+def gray_sheet(lift):
+    """Material and geometry of a sheet on the table, `lift` above it, which catches the shadows of the objects."""
+    return '\n<Lambertian name="sheet"><Color r="0.4" g="0.4" b="0.4"/></Lambertian>', quad((-0.7, TABLE + lift, -0.45), (0, 0, 0.9), (1.4, 0, 0), "sheet")
+
+
 def table_view(width, lift, objects):
-    """A gray sheet on the table, `lift` above it, which catches the shadows of the objects."""
-    gray = '\n<Lambertian name="sheet"><Color r="0.4" g="0.4" b="0.4"/></Lambertian>'
-    return scene_xml(OBJECT_MATERIALS + gray, quad((-0.7, TABLE + lift, -0.45), (0, 0, 0.9), (1.4, 0, 0), "sheet") + f"\n{OBJECTS}" * objects, width=width)
+    """The gray sheet, with the objects or without."""
+    material, sheet = gray_sheet(lift)
+    return scene_xml(OBJECT_MATERIALS + material, sheet + f"\n{OBJECTS}" * objects, width=width)
 
 
 def ball_view():
@@ -132,6 +136,13 @@ def unroll(values, disc, height=160):
     n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9)
     at = [n[..., 2] * SIDE / 2 + (disc.shape[0] - 1) / 2, n[..., 0] * SIDE / 2 + (disc.shape[1] - 1) / 2]
     return np.stack([map_coordinates(image[..., k], at, order=1, mode="nearest") for k in range(image.shape[-1])], -1).squeeze()
+
+
+def into(frame, at, scale, R):
+    """turn and shift of a capture, from the scene of the first paper, which places the photos' poses so (placement), to the room's frame."""
+    turn = frame.unit / scale * frame.axes @ R.T
+    assert np.abs(turn @ turn.T - np.eye(3)).max() < 1e-3, "the objects would change their size"
+    return dict(turn=turn, shift=-turn @ at - frame.unit * np.asarray(frame.corner))
 
 
 def synthetic(name, clip, args):
@@ -166,11 +177,6 @@ def real(name, clip, args):
     from real_rooms import field_xml
     room, folder = real_room(name, args.threads, "pictures"), OUT / f"real_{name}" / "trained" / "complete-hdr"
     at, scale, R = placement(folder / f"real_{name}_complete-hdr.xml")
-
-    def into(frame):  # from the scene of the first paper to the poses of the photos, and on to the room's frame
-        turn = frame.unit / scale * frame.axes @ R.T
-        assert np.abs(turn @ turn.T - np.eye(3)).max() < 1e-3, "the objects would change their size"
-        return dict(turn=turn, shift=-turn @ at - frame.unit * np.asarray(frame.corner))
     p, work = room.places["table"], room.work / ("clipped" if clip else "hdr")
     work.mkdir(exist_ok=True)
     chosen = sorted(np.random.default_rng(0).choice(room.showing(room.middle("table")), 4, replace=False))  # the first set of real_light.py
@@ -178,8 +184,8 @@ def real(name, clip, args):
     shown = [v["rgb"].copy() for v in views]
     g, _, frame = assemble(views, cameras, [c[3] for c in cameras], work, clip, 1 / room.metre, args.threads, ROUGH)
     st = simulate(g, views, frame.move(p) + (0, 0.5 * SIZE + 0.02, 0), work, frame.move(p), room.paper("table"), ALBEDO, SIZE, threads=args.threads)
-    c = capture(work, st["hull"], CELL, st["clusters"], st["shares"], st["unseen"], st["refine"], **into(frame))
-    all_photos = capture(room.work / "all", room.box, max(room.box[1] - room.box[0]), **into(room.frame))
+    c = capture(work, st["hull"], CELL, st["clusters"], st["shares"], st["unseen"], st["refine"], **into(frame, at, scale, R))
+    all_photos = capture(room.work / "all", room.box, max(room.box[1] - room.box[0]), **into(room.frame, at, scale, R))
 
     def truth(view, rows, spp):
         (known,), lost = all_photos.images(view, rows, np.zeros(0), spp=spp, threads=args.threads)
@@ -200,7 +206,8 @@ def pictures(name, clip, args):
     said("capture and tiles")
     number = lambda mask: np.where(mask, np.cumsum(mask).reshape(mask.shape) - 1, -1).astype(np.int32)
     depth = lambda view: render(view, d / "bare", 1, args.threads)[1]
-    X, accuracy = solve(c, T, a, g, number(depth(scene_xml(OBJECT_MATERIALS, OBJECTS)) > 0), args.threads)
+    b = c.rows(scene_xml(OBJECT_MATERIALS, OBJECTS), np.where(depth(scene_xml(OBJECT_MATERIALS, OBJECTS)) > 0, 0, -1), spp=128, threads=args.threads)
+    X, accuracy = solve(T, a, g, c.hull, b.known[0], b.response[0])
     said(f"light, which explains the walls to {100 * accuracy:.0f}%,")
 
     def under_all_lights(view, mask, spp, more=1):

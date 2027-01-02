@@ -953,6 +953,8 @@ def photos(args, P, camera):
     np.save(d / "points.npy", np.unique(data["points"], axis=0))
     for i, (p, (hdr, *_)) in enumerate(zip(objects, fixed)):
         np.save(room / "objects" / f"o{i:02d}.npy", hdr.astype(np.float16))
+    for i, (hdr, *_) in enumerate(fixed[len(objects):]):  # the folded sheet, for a figure
+        np.save(room / "objects" / f"folded{i:02d}.npy", hdr.astype(np.float16))
     about = lambda name, v, c2w, p: {"file": name, "width": v.w, "height": v.h, "focal": v.f, "c2w": np.asarray(c2w).tolist(), "photo": p["name"]}
     (room / "objects" / "photos.json").write_text(json.dumps([about(f"o{i:02d}.npy", *v, p) for i, (p, v) in enumerate(zip(objects, near))]))
     table = [(about(f"p{i:03d}.npy", view, p["c2w"], p), r[0]) for i, (p, r) in enumerate(zip(train, done)) if p["round"] == ROUNDS[0]]
@@ -1239,6 +1241,8 @@ def compare(args):
                     ok = a.max(1) < np.percentile(a.max(1), 95)              # without highlights
                     objects.color[i] = np.clip(objects.color[i] * a[ok].sum(0) / b[ok].sum(0), 0.01, 0.98)
             print("Colors that fit: " + "; ".join(f"{n} {', '.join(f'{c:.2f}' for c in x)}" for n, x in zip(("white ball", "box", "silver ball"), objects.color)), flush=True)
+            (work / "placed.json").write_text(json.dumps({"materials": objects.xml()[0], "geometry": objects.xml()[1], "views": views}))  # for own_light.py
+            np.savez_compressed(work / "seen.npz", *(s.astype(np.uint8) for s in seen))
         scene, empty = write(name)
         for n, v in enumerate(views):
             image, bare = (render(x, v, ("--time-budget", args.time, "--no-flip", "--seed", 11), "image") for x in (scene, empty))
