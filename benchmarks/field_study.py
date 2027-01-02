@@ -87,7 +87,7 @@ for d in (0.25, 0.5, 1, 1.5):
     for k, (x, z) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
         METHODS[f"aim_{d}_{k}"] = MIXTURE + ["--field-aim-at", f"{d * x},1.1,{0.05 + d * z}"]
 AIMS = [m for m in METHODS if m.startswith("aim_")]
-for k in (0.25, 0.5, 2, 4, 8):  # sensitivity to kappa
+for k in (0, 0.25, 0.5, 2, 4, 8):  # sensitivity to kappa. 0: the mixture is fitted to all light, and every Gaussian is a light, as in path guiding
     METHODS[f"kappa_{k}"] = ["--field-compensation", k, "--field-tree", "cost", "--field-sampler", "tree"]
     METHODS[f"kappa_{k}_ray"] = ["--field-compensation", k, "--field-tree", "cost"] + RAY
     METHODS[f"kappa_{k}_mixture"] = ["--field-compensation", k, "--field-sampler", "mixture"]

@@ -225,7 +225,7 @@ def fig_plan(hdr, clipped, name="plan", start="4 photos of the subject and a she
 
 
 CASES = {"as assumed": "as assumed", "photo exposures 10% off": "each photo's exposure 10% off", "camera raised the contrast": "camera raised the contrast",
-         "room 0.5 m larger than assumed": "room 0.5 m larger than assumed", "paper 10% darker than assumed": "paper 10% darker than assumed", "glossy": "satin walls, polished floor",
+         "room 0.5 m smaller than assumed": "room 0.5 m smaller than assumed", "paper 10% darker than assumed": "paper 10% darker than assumed", "glossy": "satin walls, polished floor",
          "clutter": "unseen furniture blocks light", "patterned": "planks, stripes, posters, rug"}
 
 

@@ -1,7 +1,7 @@
 \section{Evaluation}\label{sec:results}
 
 \paragraph*{Setup.} Six furnished rooms of $6 \times 2.8 \times 5$\,m are lit in different ways: two small lamps, six ceiling panels, a window, a
-lamp that lights only a patch of the ceiling, a lamp behind a partition wall, and a uniformly glowing ceiling. For each room we path trace
+lamp that lights only a patch of the ceiling, two lamps with a partition wall between them, and a uniformly glowing ceiling. For each room we path trace
 $84$ photos ($160 \times 120$ pixels, $75^\circ$): $24$ circle the table, $60$ look in all directions from random places. A set of photos is
 fused into Gaussians on a $4$\,cm grid without any optimization. This stands in for a trained capture~\cite{Kerbl2023} with exact poses and depth. The cells of the grid make small lamps larger, so we scale each lamp until the capture sends as much of its light into the photos as they recorded.
 \emph{Ordinary} photos are exposed for the walls and clip at white, and are linear below; the others have full dynamic range. A plastic ball, a clay box and a metal ball stand on
@@ -112,8 +112,8 @@ A range that does not cross the vertical line would be wrong.}
 \end{figure*}
 
 Fig.~\ref{fig:stress} breaks our assumptions one at a time. Each photo's exposure is off by $10\%$ (standard deviation) with $5\%$ noise per pixel; the camera raised the contrast of ordinary photos, as most do for JPEGs, and nobody undid it; the unseen walls are
-half a metre farther away than assumed; the paper is $10\%$ darker than assumed; walls are satin and the floor is polished; chairs, shelves and a pendant shade
-stand where no photo looks; and the floor consists of random planks, the walls are striped and hung with posters. The range holds the truth in \HoldsStress{} of \OfStress{} cases. The estimate suffers most from the raised contrast and from satin walls: with four photos it is then off by \StressEstContrast\% and \StressEstSatin\% on average. Photos should therefore be RAW files, or their curve undone.
+half a metre nearer than assumed; the paper is $10\%$ darker than assumed; walls are satin and the floor is polished; chairs, shelves and a pendant shade
+stand mostly where no photo looks; and the floor consists of random planks, the walls are striped and hung with posters. The range holds the truth in \HoldsStress{} of \OfStress{} cases. The estimate suffers most from the raised contrast and from satin walls: with four photos it is then off by \StressEstContrast\% and \StressEstSatin\% on average. Photos should therefore be RAW files, or their curve undone.
 The patterned rooms show why the range holds. There the capture finds that it explains its own walls only to within \AccPatternedFour\%, against \AccBaseFour\% in the plain rooms, and
 the range widens from \StressRatioBaseFour{} to \StressRatioPatternedFour{}. More photos bring it back to \StressRatioPatternedTwelve{}.
 
@@ -128,12 +128,12 @@ the capture and in the room. Own: $\varepsilon$, the error the capture finds on 
 \end{table*}
 
 So far, depth was exact. We now train captures of five rooms by Gaussian splatting~\cite{Kerbl2023,Ye2025} from $640 \times 480$ photos, $80$ of the table and $160$ more of the whole room, and
-ask for a white cube at three places (Table~\ref{tab:trained}). The photos are rendered, the training is real. Ordinary captures reproduce photos they were not trained on with a
+ask for a white cube at three places (Table~\ref{tab:trained}). The photos are rendered, the training is real. Our method looks at a trained capture from the poses of $60$ of its photos, takes the distance at which a ray has met half of the opacity, and fuses these pictures as before. Only places where a plane fits the surroundings become tiles. Ordinary captures reproduce photos they were not trained on with a
 PSNR of \TaPsnrLow--\TaPsnrHigh\,dB.
 
 Plain 3DGS puts bare walls in the wrong place, as nothing in a photo tells how far away an evenly colored wall is~\cite{Turkulainen2025}: from photos of the table alone, surfaces are off by
-\TrOffCasualPlain{} to \TeOffCasualPlain\,cm in the median and one tenth of them by more than \TrOffNinetyCasualPlain\,cm. We counter this in the training. The second half of it evaluates the Gaussians along
-rays~\cite{Wu2025}, as a path tracer does, instead of their approximation on the screen, and in front of random backgrounds, so that dark walls do not become transparent. We leave out the resets of all opacities, which
+\TrOffCasualPlain{} to \TeOffCasualPlain\,cm in the median and one tenth of them by more than \TrOffNinetyCasualPlain\,cm. We counter this in the training. Its second half evaluates the Gaussians along
+rays~\cite{Wu2025}, as a path tracer does, instead of their approximation on the screen. Random backgrounds keep dark walls from becoming transparent. We leave out the resets of all opacities, which
 discard the initial geometry. And we use the distances of about $126$ points per photo with $1$\,cm of noise, as a phone with a depth sensor could measure them. Surfaces are then off by \TrOffCasualDepth\,cm, and the range narrows
 from \TrRangeCasualPlain{} to \TrRangeCasualDepth{}, and in the other rooms from \TeRangeCasualPlain{} to \TeRangeCasualDepth{}.
 

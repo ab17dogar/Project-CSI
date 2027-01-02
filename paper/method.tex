@@ -108,12 +108,12 @@ drawn from these Gaussians follow their bell curves and hardly ever get that far
 But a light sample is only a direction. Any distribution may stand in for the lights when one is drawn, as long as its density takes the place of $p_L$ in the weights. The light itself is
 still collected from the Gaussians in $\mathcal C$, and the estimator remains unbiased. Path guiding knows a distribution that suits: a mixture of Gaussians in space, fitted to the places that light comes from~\cite{Lelyakin2025}. We fit one to the light which arrives at the objects, and draw from it instead of the lights.
 
-Rays that start all over the surfaces of the objects look for this light. In direction $\omega$ a ray finds
+Rays from $64$ points on the surface of each object look for this light, as if the objects were not there. In direction $\omega$ a ray finds
 \begin{equation}
   \tilde\Lambda = \sum_{i \in \mathcal C} T_i\,\alpha_i \max(0,\, c_i(\omega) - \kappa\bar L) ,
   \label{eq:arrival}
 \end{equation}
-in luminance, and we note the point $y$ where it meets one of these Gaussians, picked by its share of the sum. Here $\bar L$ is the mean radiance over all directions at the objects, exactly the constant that MIS compensation subtracts
+in luminance, and we note the point $y$ where it meets one of these Gaussians, picked by its share of the sum. Here, and in the choice of $\mathcal C$, $\bar L$ is the mean radiance over all directions at the objects, exactly the constant that MIS compensation subtracts
 from an environment map~\cite{Karlik2019}. Weighted with $\tilde\Lambda$ over the density of the ray, the points show where the light comes from. We split them into two halves with the same light, along the direction in which they are widest as seen from the objects, and
 go on with each half until there are about $512$ groups. Each group becomes one Gaussian with the mean $m_k$ of its points and twice their covariance (and a blur of half a percent of the distance), $S_k$, so that neighbors
 add up to an even density. We write $q_k$ for its share of the light.

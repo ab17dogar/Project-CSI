@@ -825,6 +825,15 @@ def study_numbers():
             for kind, a, b in (("Cosine", "mixture_cosine", EVEN), ("Distance", ours, "mixture_cosine")):
                 v = [compare(weights, (s,), a, b)[0] for s in some]
                 out |= {f"{name}{kind}Low": two(min(v)), f"{name}{kind}High": two(max(v))}
+    # Without compensation: the mixture is fitted to all light, and every Gaussian is a light, as in path guiding
+    if zero := errors_in_parts("kappa_zero"):
+        v = {s: compare(zero, (s,), "kappa_0_mixture", ours)[0] for s in dict.fromkeys(k[0] for k in zero)}
+        for name, x in (("", [*v.values()]), ("Real", [x for s, x in v.items() if "real_" in s])):
+            out |= {f"Zero{name}Low": times(min(x)), f"Zero{name}High": times(max(x))}
+    # The light tree over all Gaussians, built with binned splits instead of median ones
+    if builds := errors_in_parts("tree_builds"):
+        v = [compare(builds, (s,), "mis_tree_cost", "mis_tree")[0] for s in dict.fromkeys(k[0] for k in builds)]
+        out |= {"BinnedLow": two(min(v)), "BinnedHigh": two(max(v)), "BinnedMean": two(gmean(v))}
 
     if "hidden" in (look := lights_of("rooms_mixture").get(lamps, {})):
         out["HiddenFused"] = f"{100 * look['hidden']:.0f}"

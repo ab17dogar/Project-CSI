@@ -243,6 +243,7 @@ def own(rows):
 
 def settings():
     """Every constant of the method, as the code has it."""
+    from inspect import signature
     import light_aware as la
     import light_bounds as lb
     import light_report as lr
@@ -252,7 +253,11 @@ def settings():
             ("cells to tell seen from unseen space", rf"${la.FINE}$\,m", "the smallest lamp that could hide there"),
             ("Gaussians of fused captures", rf"grid of ${la.VOXEL}$\,m", ""),
             ("rays per point on the walls; points per tile", rf"${lb.RAYS}$; $4$", "no better with four times as many"),
-            ("rays per point on the sheet and the objects", rf"${lb.FINER}$ times as many", ""),
+            ("rays per point on the sheet, and on the cube in trained and real captures", rf"${lb.FINER}$ times as many", ""),
+            (r"rays per point on the cubes of Sec.~\ref*{paper-sec:elsewhere}", "$4$ times as many", ""),
+            ("paths per pixel of the three objects", rf"${signature(la.study.simulate).parameters['spp'].default}$", ""),
+            ("captured surface: where a ray ends, and what a photo shows", r"opaque to more than $50\%$", ""),
+            ("tiles that may emit light", rf"clipped in part, or ${signature(lb.make_tiles).parameters['suspect_factor'].default:.0f}$ times as bright as the median Gaussian", ""),
             (r"albedo of a wall, $\rho_{\min}$ and $\rho_{\max}$", rf"${lb.RHO_MIN}$ and ${lb.RHO_MAX}$", "what paint can have"),
             ("one paint: change from Gaussian to Gaussian", r"less than $10\%$", ""),
             ("sheet of paper: albedo", r"$0.85 \pm 5\%$", "office paper"),
@@ -260,11 +265,13 @@ def settings():
             (r"$\kappa$: percentile of the errors", r"$90$", ""),
             ("simplest light within so many standard errors", rf"${lb.SIMPLER:.0f}$", "the usual rule; ablation"),
             ("cost of unseen space and of clipped surfaces", r"$4$ patch sides and $0.05$", "a lamp in space shines to all sides; what clipped is bright for certain"),
+            ("planner: candidates whose range is computed", "$10$", ""),
+            ("planner: a photo settles an unknown if it shows", "more than half of it", ""),
             ("largest unknown radiance", rf"${la.LIMIT:.0f}$", r"more than any lamp in the synthetic rooms; with a sheet of paper it does not matter (Sec.~\ref*{paper-sec:range})"),
             ("stress test: raised contrast of sRGB values $v$", r"$v + \frac{1}{2}(3v^2 - 2v^3 - v)$", "typical for JPEGs"),
             ("real rooms: light measured in front of a wall by", rf"${lr.PROBES:.0f}$ standard deviations of its roughness", "how well tiles agree"),
             ("real rooms: cube and sheet above the captured surface", rf"${100 * rl.GAP:.0f}$\,cm", "where the light no longer changes with the height")]
-    m.write_table("supplement_settings", "setting & value & chosen by", [" & ".join(r) for r in rows], r"ll>{\raggedright\arraybackslash}p{6.2cm}")
+    m.write_table("supplement_settings", "setting & value & chosen by", [" & ".join(r) for r in rows], "".join(rf">{{\raggedright\arraybackslash}}p{{{w}cm}}" for w in (6.4, 5, 5)))
 
 
 def main():

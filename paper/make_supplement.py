@@ -92,6 +92,33 @@ def tables(title, folder, name, order=lambda s: s, skip=(), label=NAMES, setup=N
         lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{center}"])
 
 
+def settings():
+    """Every constant of the method, from the source."""
+    def found(file, pattern):
+        """What the pattern's brackets match in a source file. The supplement is not written if the code has changed."""
+        return re.search(pattern, (m.ROOT / file).read_text())[1]
+    field = "src/engine/gaussian_field"
+    clear, parts, samples = (found("benchmarks/insertion_study.py", p) for p in (r'"--clear", type=float, default=([\d.]+)', r"for k in range\((\d)\)\]", r'"--receiver-spp", type=int, default=(\d+)'))
+    assert found(field + ".h", r"kMinAlpha = ([^;]+);") == "1.0 / 255.0" and found(field + ".cpp", r"c\[j\] \+= (\S+) \* sight") == "2.5e-5" and found(field + ".cpp", r"v \*= ([\d.]+);") == "2.0"
+    assert found("src/main.cpp", r"fieldAimRays = ([^,;]+)") == "1 << 16" and found(field + ".h", r"mixture_size_ = (\d+)") == "512"
+    rows = [("opacity of a Gaussian", rf"at most ${found(field + '.h', r'kMaxOpacity = ([0-9.]+)')}$; it ends where this falls below $1/255$"),
+            ("samples at a vertex", "one of the light and one of the BSDF, with the power heuristic (exponent $2$)"),
+            ("longest path", rf"${found('benchmarks/capture_rooms.py', r'width=160, depth=([0-9]+)')}$ bounces, with Russian roulette after ${found('src/engine/config.h', r'rouletteDepth = ([0-9]+)')}$"),
+            (r"$\kappa$", "$1$"),
+            ("points on each object that rays look for light from", rf"${found('src/main.cpp', r'objectPoints[(]([0-9]+)[)]')}$, spread evenly over its surface"),
+            ("these rays", r"$2^{16}$: an eighth of them finds $\bar L$; three rounds of an eighth, a quarter and half of them follow"),
+            ("groups of the points that they find", rf"split in two while they have more than ${found(field + '.cpp', r'light <= ([0-9.]+) [*] all')}/512$ of the light and at least ${found(field + '.cpp', r'few = ([0-9]+);')}$ points"),
+            ("covariance of a group's Gaussian", r"twice that of its points, and in every direction the square of $0.5\%$ of its distance from the objects"),
+            (r"light tree over $\mathcal C$", rf"${found(field + '.cpp', r'kBins = ([0-9]+)')}$ bins for each split, at most ${found(field + '.cpp', r'count <= ([0-9]+) ')}$ Gaussians in a leaf"),
+            ("maps of the light", r"$2^{19}$ rays in all, $64$ for each direction: $52\times52$ directions of equal solid angle for each of three objects, $18\times18$ in each of eight maps per object"),
+            ("thresholded emitters", r"$0.95$ times the radiance at which ordinary photographs clip"),
+            ("relighting", rf"the capture does not block light within ${100 * float(clear):.0f}$\,cm; median of ${parts}$ renders with ${samples}$ samples per pixel"),
+            ("the three objects", r"a ball of plastic ($40$\,cm, roughness $0.35$), a box of clay ($24$\,cm, diffuse), and a ball of metal ($36$\,cm, roughness $0.25$)"),
+            ("training", rf"${int(found('benchmarks/trained_rooms.py', r'--iterations., type=int, default=([0-9]+)')) // 1000}\,000$ iterations from ${int(found('benchmarks/trained_rooms.py', r'--points., type=int, default=([0-9]+)')) // 1000}\,000$ points, spherical harmonics of degree ${found('benchmarks/train_gaussians.py', r'sh_degree=([0-9])')}$, weight ${found('benchmarks/train_gaussians.py', r'depth=([0-9.]+), grow')}$ for the distances")]
+    lines.extend([r"\Needspace{9cm}", r"\section{All settings}", r"\begin{center}\footnotesize", r"\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.62\textwidth}@{}}", r"\toprule",
+                  *(f"{a} & {b} " + r"\\" for a, b in rows), r"\bottomrule", r"\end{tabular}", r"\end{center}"])
+
+
 def options():
     """What each method is, as options of the renderer."""
     found = {}
@@ -186,6 +213,7 @@ def main():
     tables("Shorter and longer renders", "convergence", lambda s: rf"{capture(s)}, {seconds(s):g}\,s", lambda s: (by_room(s)[1], seconds(s)), setup="6 paired seeds", figure="convergence")
     reach()
     bias()
+    settings()
     options()
     (m.TAB / "supplement.tex").write_text("\n".join(lines) + "\n")
     print("wrote", m.TAB / "supplement.tex", *([f"without {', '.join(missing)}"] if missing else []))

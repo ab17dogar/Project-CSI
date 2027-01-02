@@ -531,7 +531,7 @@ def run_stress(s, args):
     rows = []
     cases = {"as assumed" if "-" not in s.name else s.name.split("-")[1]: ({}, {})}
     if "-" not in s.name:
-        cases.update({"photo exposures 10% off": ({"error": 0.1}, {}), "room 0.5 m larger than assumed": ({}, {"hull_margin": 0.5}),
+        cases.update({"photo exposures 10% off": ({"error": 0.1}, {}), "room 0.5 m smaller than assumed": ({}, {"hull_margin": 0.5}),
                       "paper 10% darker than assumed": ({}, {"paper": 0.9}),
                       "camera raised the contrast": ({"contrast": True}, {"paper": with_contrast(s.paper, s.white) / s.paper})})
     for case, (a, b) in cases.items():

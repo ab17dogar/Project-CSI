@@ -140,7 +140,7 @@ $\OverlapOursHundred\times$ at $N=100$ and $\OverlapOursThousand\times$ at $N=10
 \subsection{Trained captures}\label{sec:trained}
 The captures above were fused, not trained. We therefore train captures of \emph{Lamps}, \emph{Panels}, \emph{Window} and \emph{Glow} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
 photos of the whole room ($640\times480$, $64$ samples per pixel), and insert the same objects. \emph{Plain 3DGS} is what most programs produce. For \emph{ordinary} and
-\emph{HDR} photos the second half of the training evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does, and uses sparse distances. HDR photos are
+\emph{HDR} photos the training also uses sparse distances, and its second half evaluates the Gaussians along rays~\cite{Wu2025}, as our renderer does. HDR photos are
 compared on a logarithmic scale, while light is blended linearly. Path traced, all twelve captures (\TrGaussLow k--\TrGaussHigh k Gaussians) send out \TrLightLow--\TrLightHigh{} times the light of their photos, with a mean
 error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main comparison with \TrSeeds{} seeds at \TrSeconds\,s per render.
 

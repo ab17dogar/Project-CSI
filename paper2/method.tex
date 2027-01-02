@@ -120,6 +120,6 @@ procedure can stop when the range is as narrow as the application requires.
 
 \subsection{Implementation}
 The simulation extends a CPU path tracer for Gaussian captures; rays are combined with light samples toward
-bright Gaussians by multiple importance sampling~\cite{Companion}. Four points per tile, and per patch of the floor, send out $2048$ rays each, and points on the sheet and on the objects $16$ times as many.
+bright Gaussians by multiple importance sampling~\cite{Companion}. Four points per tile, and per patch of the floor, send out $2048$ rays each, points on the sheet $16$ times as many, and every pixel of an object $384$ paths.
 That is more than it seems to take: the worst case looks for light that reaches the object and no probe, and where there is none, it finds it in the noise. With a quarter of the rays, the error of the estimate doubled in a test with three rooms. The
 programs have up to $900$ tiles and $200$--$500$ unknowns, in real rooms up to $4\,600$, and are solved with HiGHS~\cite{Huangfu2018}.
