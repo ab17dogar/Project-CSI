@@ -42,8 +42,15 @@ clipped_lamps, clipped_window = LDR[0], LDR[2]
 print("--- the studies are complete")
 for folder, n in (("rooms_mixture", 1), ("trained_mixture", 4), ("real_mixture", 3), ("real_other", 3)):
     files = [f for f in (m.RESULTS / folder / "table.csv", *(m.RESULTS / folder).glob("*/table.csv")) if f.is_file()]
-    lacking = {f.parent.name: sorted(set(MAIN) - {r["method"] for r in m.table(f.parent.relative_to(m.RESULTS))}) for f in files}
+    lacking = {f.parent.name: sorted(set(MAIN) - {"mis_tree_cost"} - {r["method"] for r in m.table(f.parent.relative_to(m.RESULTS))}) for f in files}
     claim(f"{folder}: every method in every capture", len(files) == n and not any(lacking.values()), {k: v for k, v in lacking.items() if v} or f"{len(files)} of {n} parts")
+
+# The light tree over all Gaussians with binned splits, in a run of its own, with what the text compares it to
+trees, tree_table = m.errors_in_parts("tree_builds"), {(f.parent.name + "/" + r["scene"], r["method"]): r for f in (m.RESULTS / "tree_builds").glob("*/table.csv") for r in m.table(f.parent.relative_to(m.RESULTS))}
+tree = lambda a="mis_tree_cost", b="bsdf", scenes=ALL: {s: m.compare(trees, (m.tree_scene(s),), a, b) for s in scenes}
+tree_column = lambda method, key: np.array([float(tree_table[m.tree_scene(s), method][key]) for s in ALL])
+count = {part: {len(v) for (s, a), v in trees.items() if s.startswith(part) and a in ("bsdf", "mis_tree", "mis_tree_cost")} for part in ("fused/", "trained/")}
+claim("the light tree with binned splits: all 30 captures, with as many seeds as the other methods", len({s for s, _ in trees}) == 30 and count == {"fused/": {m.setup("rooms_mixture")["seeds"]}, "trained/": {10}}, count)
 
 print("--- what to light-sample (abstract, conclusion, Sec. 6.1)")
 eight = [s for s in ALL if s != clipped_lamps]
@@ -63,13 +70,13 @@ claim("one weight per ray improves compensated selection in seven captures, chan
 v = versus("mis_power_ray", "mis_power")
 claim("without compensation it raises the error in clipped Lamps, and gains nothing in Glow and clipped Window",
       clipped_lamps in where(v, above) and all(0.97 < v[s][0] < 1.1 for s in (HDR[4], clipped_window)), show(v))
-per = column("mis_tree", "per_sample") / column("mis_power", "per_sample")
+per = tree_column("mis_tree_cost", "per_sample") / tree_column("mis_power", "per_sample")
 claim("the hierarchy has a lower error per sample than power selection in every capture", (per < 1).all(), np.round(per, 2))
-spp = column("mis_tree", "spp") / column("mis_power", "spp")
+spp = tree_column("mis_tree_cost", "spp") / tree_column("mis_power", "spp")
 claim("but nearly halves the number of samples", 0.5 <= spp.min() and spp.max() < 0.62, np.round(spp, 2))
-v = versus("mis_tree")
-claim("and is worse than BSDF sampling in Glow and in two of four clipped captures", where(v, above) == [HDR[4], clipped_lamps, clipped_window], show(v))
-v = versus("comp_tree", "mis_tree")
+v = tree()
+claim("and is worse than BSDF sampling in Glow and in three of four clipped captures", where(v, above) == [HDR[4], *LDR[:3]], show(v))
+v = tree("comp_tree", "mis_tree_cost")
 claim("compensation improves the hierarchy in all nine", len(where(v, below)) == 9, show(v))
 v = versus("comp_tree", "comp_power")
 claim("with one weight per Gaussian it then beats selection by power in Lamps and Panels", where(v, below) == HDR[:2], show(v))
@@ -96,7 +103,8 @@ even = [HDR[1], HDR[3], LDR[0], LDR[2]]
 claim("resampling with our compensation and the best number of candidates: ahead of ours in clipped Panels, about as good in Panels, Uplighter and clipped Lamps and Window, behind in the other four",
       set(ALL) < set(best) and best[LDR[1]] < 0.9 and all(0.9 < best[s] < 1.1 for s in even) and all(best[s] > 1.15 for s in ALL if s not in (*even, LDR[1])), {s[:24]: {n: round(float(x), 2) for n, x in v.items()} for s, v in tries.items()})
 claim("where Gaussians pile up it falls far behind", best["lamps_1000/hdr"] > 10 and all(v > 2 for s, v in best.items() if "complete-hdr" in s) and sum("complete-hdr" in s for s in best) == 5, {s[-24:]: round(float(v), 1) for s, v in best.items() if s not in ALL})
-closest = {a: np.exp(np.mean([np.log(x[0]) for x in versus(a, OURS).values()])) for a in ("mis_power", "mis_power_M16", "mis_tree", "emitters_ray", "map_ray")}
+closest = {a: np.exp(np.mean([np.log(x[0]) for x in versus(a, OURS).values()])) for a in ("mis_power", "mis_power_M16", "emitters_ray", "map_ray")}
+closest["tree"] = np.exp(np.mean([np.log(tree()[s][0] / versus(OURS)[s][0]) for s in ALL]))
 claim("it comes closest to our method of the other approaches", np.exp(np.mean([np.log(best[s]) for s in ALL])) < min(closest.values()), {**{a: round(float(x), 2) for a, x in closest.items()}, "best resampled": round(float(np.exp(np.mean([np.log(best[s]) for s in ALL]))), 2)})
 v = versus("map_ray", OURS, HDR[:2])
 claim("maps of the light: far behind ours with small sources (Lamps, Panels)", all(x[1] > 2 for x in v.values()), show(v))
@@ -106,6 +114,9 @@ v = versus("map_ray", OURS, [*HDR[2:], *LDR])
 claim("close to ours with large sources", all(0.9 < x[0] < 1.4 for x in v.values()), show(v))
 v = versus(OURS + "_sto", OURS)
 claim("the error of ours is higher with stochastic transparency in all nine", all(x[0] > 1 for x in v.values()), show(v))
+zero = m.errors_in_parts("kappa_zero")
+v = {s: m.compare(zero, (s,), "kappa_0_mixture", OURS) for s in dict.fromkeys(k[0] for k in zero)}
+claim("without compensation the error of ours is higher in all twelve HDR captures", len(v) == 12 and all(x[1] > 1.5 for x in v.values()), {s: "{:.2f} [{:.2f}, {:.2f}]".format(*x) for s, x in v.items()})
 k = {(s.split("/")[0], a): float(r["ratio"]) for (s, a), r in m.sampling_rows("kappa_mixture").items()}
 change = {room[5:]: {n: round(k[room, f"kappa_{n}_mixture"] / k[room, OURS], 3) for n in ("0.25", "0.5", "2", "4", "8")} for room in dict.fromkeys(x[0] for x in k)}
 claim("kappa from 1 to 4 changes the error by at most 6%, and 8 raises it by a third in Uplighter", all(abs(c[n] - 1) < 0.06 for c in change.values() for n in ("2", "4")) and 1.28 < change["uplight"]["8"] < 1.39, change)
@@ -162,7 +173,8 @@ claim("twelve captures of four rooms with 10 seeds each", len(twelve) == 12 and 
 lamp = ("room_lamps", "complete-hdr")
 claim("Lamps, HDR photos: the ray of a light sample meets the most lights", per_ray[lamp] == max(per_ray.values()), {"/".join(s)[5:]: round(v) for s, v in per_ray.items()})
 v = {(room, a): versus(a, scenes=[f"{room}/hdr"])[f"{room}/hdr"][0] / versus(a, scenes=[(room, "complete-hdr")], data=trained)[room, "complete-hdr"][0]
-     for room in ("room_lamps", "room_panels") for a in ("mis_power", "mis_tree", "emitters", "comp_power", "comp_tree")}
+     for room in ("room_lamps", "room_panels") for a in ("mis_power", "emitters", "comp_power", "comp_tree")}
+v |= {(room, "tree"): tree(scenes=[f"{room}/hdr"])[f"{room}/hdr"][0] / tree(scenes=[(room, "complete-hdr")])[room, "complete-hdr"][0] for room in ("room_lamps", "room_panels")}
 claim("Lamps and Panels, HDR photos: with one weight per Gaussian at most a quarter of the gain in the fused capture is left, however they are selected", all(x < 0.25 for x in v.values()), {"/".join(a)[5:]: round(float(x), 2) for a, x in v.items()})
 v = versus(OURS, "bsdf", hdr, trained)
 claim("HDR photos: ours beats BSDF sampling in all", len(where(v, below)) == len(hdr), show(v))
@@ -201,8 +213,10 @@ v = {a: versus(OURS, a, rooms, real) for a in {k[2] for k in real if k[:2] == ro
 claim("HDR photos: ours beats every other method in all three", all(below(x) for w in v.values() for x in w.values()), {a: round(max(x[2] for x in w.values()), 2) for a, w in v.items()})
 v = versus("mis_power", "bsdf", rooms, real)
 claim("standard MIS gains nothing in the lecture room", v["lectureroom", "complete-hdr"][2] >= 1, show(v))
-v = versus("mis_tree", "bsdf", rooms, real)
-claim("the light hierarchy is worse than BSDF sampling in all three", len(where(v, above)) == 3, show(v))
+v = tree(scenes=rooms)
+claim("the light hierarchy gains nothing in any of the three", not where(v, below), show(v))
+v = tree(scenes=[*ALL, *twelve, *nine])
+claim("abstract: it can have twice the error of BSDF sampling", 1.95 < max(x[0] for x in v.values()) < 2.1, max((round(x[0], 2), s) for s, x in v.items()))
 for a, b, step in ((POWER, "mis_power_ray", "compensation"), (POWER, "comp_power", "one weight per ray"), (ARRIVAL, POWER, "the light that arrives instead of power"), (EVEN, ARRIVAL, "directions from the mixture"), (OURS, EVEN, "weighing the mixture at every point")):
     v = versus(a, b, rooms, real)
     claim(f"{step} lowers the error in all three", len(where(v, below)) == 3, show(v))

@@ -64,6 +64,8 @@ Every script explains itself in its header. The times are for four cores. Timed 
 | Main comparison | `python3 benchmarks/field_study.py captures/room_*/hdr.xml captures/room_*/ldr.xml --time 3 --seeds 16 --ref-time 90 --name rooms_mixture` (about 6 hours) |
 | Lamps made of overlapping Gaussians, densities across a lamp | `python3 benchmarks/overlap_study.py`, and with `--densities` |
 | Captures trained from rendered photos | `python3 benchmarks/trained_rooms.py room_lamps room_window room_panels room_glow --steps photos train noise look insertion pictures --captures complete-hdr complete complete-plain` (`--device cpu` without a GPU, 40 minutes per capture) |
+| The light tree, built with binned splits (in the tables of the paper) and with median splits | `python3 benchmarks/field_study.py captures/room_*/hdr.xml captures/room_*/ldr.xml --methods bsdf mis_power mis_tree mis_tree_cost comp_tree --time 3 --seeds 16 --ref-time 48 --name tree_builds/fused`, and the same with the trained captures, `--methods bsdf mis_tree mis_tree_cost --white 1 --time 10 --seeds 10 --name tree_builds/trained` |
+| Without compensation | the same with the HDR captures and `--methods bsdf mixture kappa_0_mixture`, `--name kappa_zero/fused` and `kappa_zero/trained` |
 | Captures of real rooms, other places | `python3 benchmarks/real_rooms.py --data DIR --steps photos train noise look places pictures` (the header says where the photos are) |
 | Insertion error and its sources | `python3 benchmarks/insertion_study.py captures/room_*` |
 | Bias, whole objects and single points | `python3 benchmarks/bias_check.py ...`, `python3 benchmarks/point_check.py ...` |

@@ -3,7 +3,7 @@
 
     python3 paper/make_figures.py
 
-Reads benchmarks/results/{rooms_mixture,rooms_rays,trained_mixture,trained_mixture_even,real_mixture,overlap_mixture,kappa_mixture,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
+Reads benchmarks/results/{rooms_mixture,rooms_rays,trained_mixture,trained_mixture_even,real_mixture,overlap_mixture,kappa_mixture,kappa_zero,tree_builds,bias_mixture,ray_densities,noise_images,insertion,trained_insertion,capture_planning,light_directions,real_other,real_places,reach,convergence} and writes
 paper/figures/*.pdf (.png for the images), paper/tables/*.tex and paper/numbers.tex, the numbers of the text. check_claims.py
 tests what the text says about them.
 """
@@ -61,8 +61,23 @@ def table(name, file="table.csv"):
         return list(csv.DictReader(f))
 
 
+def tree_scene(s):
+    """What tree_builds calls a scene of the other studies: room_lamps/hdr, or (room, capture)."""
+    return f"fused/{s}" if isinstance(s, str) else f"trained/{s[1]}/{'real_' * (s[0] in REAL)}{s[0]}_{s[1]}"
+
+
+def with_tree(rows):
+    """The light tree over all Gaussians as the text describes it, with binned splits. It was measured in a run of its own (tree_builds),
+    because the other studies had built it with median splits. Its row is relative to BSDF sampling in that run."""
+    found = {f"{f.parent.name}/{r['scene']}": r for f in sorted((RESULTS / "tree_builds").glob("*/table.csv")) for r in csv.DictReader(open(f)) if r["method"] == "mis_tree_cost"}
+    for *s, m in [k for k in rows if k[-1] == "mis_tree"]:
+        rows[(*s, m)] = found[tree_scene(s[0] if len(s) == 1 else tuple(s))]
+    return rows
+
+
 def sampling_rows(name="rooms_mixture"):
-    return {(r["scene"], r["method"]): r for r in table(name)}
+    rows = {(r["scene"], r["method"]): r for r in table(name)}
+    return with_tree(rows) if name == "rooms_mixture" else rows
 
 
 def seed_errors(name="rooms_mixture"):
@@ -511,7 +526,7 @@ def trained_rows(folder):
             rows[f.parent.name, r["scene"].split("/")[0], r["method"]] = r
         for r in csv.DictReader(open(f.with_name("runs.csv"))):
             runs[f.parent.name, r["scene"].split("/")[0], r["method"]][int(r["seed"])] = float(r["relmse"])
-    return rows, runs
+    return with_tree(rows) if folder in ("trained_mixture", "real_mixture") else rows, runs
 
 
 def errors_in_parts(folder):
@@ -590,6 +605,8 @@ def study_numbers():
     lamps, panels, window, uplight, glow = hdr
     rows, seeds = sampling_rows(), seed_errors()
     ratio = lambda s, a, b="bsdf": compare(seeds, (s,), a, b)[0]
+    trees = errors_in_parts("tree_builds")
+    tree = lambda s, a="mis_tree_cost", b="bsdf": compare(trees, (tree_scene(s),), a, b)[0]
     best = {s: min(v.values()) for s, v in candidate_errors().items()}  # resampling with our compensation and the best number of candidates, relative to ours
     out = {}
 
@@ -623,9 +640,10 @@ def study_numbers():
         span("Resampled", "mis_power_M16", "mis_power")
         span("ResampledSmall", "mis_power_M16", "mis_power", (lamps, panels))
     out["RayPlainLamps"] = two(ratio(ldr[0], "mis_power_ray", "mis_power"))
-    out["TreeGlow"] = two(ratio(glow, "mis_tree"))
-    out["TreeMax"] = f"{max(ratio(s, 'mis_tree') for s in hdr + ldr):.1f}"
-    span("TreeComp", "comp_tree", "mis_tree")
+    out["TreeGlow"] = two(tree(glow))
+    out["TreeMax"] = f"{max(map(tree, hdr + ldr)):.1f}"
+    v = [tree(s, "comp_tree", "mis_tree_cost") for s in hdr + ldr]
+    out |= {"TreeCompLow": two(min(v)), "TreeCompHigh": two(max(v))}
     span("TreeOurs", "comp_tree_ray", POWER)
     out |= {"TreeGaussian" + n: two(ratio(s, "comp_tree", "comp_power")) for n, s in (("Lamps", lamps), ("Panels", panels))}
     span("Emitters", ours, "emitters_ray", [f"{r}/{k}" for r in list(ROOMS)[:3] for k in ("hdr", "ldr")])
@@ -686,7 +704,7 @@ def study_numbers():
     per_ray = {s: v["per_ray"] for s, v in trained_lights().items()}
     for name, a, b, where in (("Ours", ours, "bsdf", scenes), ("OursOrdinary", ours, "bsdf", ordinary), ("Standard", ours, "mis_power", scenes), ("Ray", POWER, "comp_power", bright),
                               ("RayOrdinary", POWER, "comp_power", ordinary), ("Comp", POWER, "mis_power_ray", scenes), ("Arrival", ARRIVAL, POWER, scenes), ("Even", EVEN, POWER, scenes), ("Weigh", ours, EVEN, scenes), ("Mixture", ours, POWER, scenes), ("MixtureBright", ours, POWER, bright), ("Emitters", ours, "emitters_ray", [s for s in scenes if s in bright or s[0] == "room_panels"]),
-                              ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("Tree", "mis_tree", "bsdf", scenes), ("TreeOurs", "comp_tree_ray", POWER, scenes),
+                              ("EmittersDim", ours, "emitters_ray", [s for s in scenes if s not in bright and s[0] != "room_panels"]), ("TreeOurs", "comp_tree_ray", POWER, scenes),
                               ("StochasticBsdf", "bsdf_sto", "bsdf", scenes), ("Stochastic", ours + "_sto", ours, scenes), ("Both", ours + "_sto", "bsdf_sto", scenes)):
         v = [compare(trained, s, a, b)[0] for s in where]
         out["Tr" + name + "Low"], out["Tr" + name + "High"] = (number(x) if x < 0.1 else two(x) for x in (min(v), max(v)))
@@ -720,11 +738,13 @@ def study_numbers():
             out |= {name + "Low": times(min(v)), name + "High": times(max(v))}
         out |= {"RealGain" + room.capitalize(): times(1 / compare(real, (room, c), ours, "bsdf")[0]) for room, c in bright}
         for name, a, b, some in (("RealComp", POWER, "mis_power_ray", bright), ("RealRay", POWER, "comp_power", bright),
-                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealEven", EVEN, ARRIVAL, bright), ("RealWeigh", ours, EVEN, bright), ("RealTree", "mis_tree", "bsdf", bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
+                                 ("RealThird", ours, POWER, bright), ("RealArrival", ARRIVAL, POWER, bright), ("RealEven", EVEN, ARRIVAL, bright), ("RealWeigh", ours, EVEN, bright), ("RealEmitters", ours, "emitters_ray", bright), ("RealStochasticBsdf", "bsdf_sto", "bsdf", bright),
                                  ("RealStochastic", ours + "_sto", ours, bright)):
             v = [compare(real, s, a, b)[0] for s in some if (*s, a) in real and (*s, b) in real]
             if v:
                 out |= {name + "Low": two(min(v)), name + "High": two(max(v))}
+        v = list(map(tree, bright))
+        out |= {"RealTreeLow": two(min(v)), "RealTreeHigh": two(max(v))}
         if (*bright[0], "mis_power_M16") in real:
             v = gain("mis_power_M16", "mis_power", bright)
             out |= {"RealResampledStandardLow": times(min(v)), "RealResampledStandardHigh": times(max(v))}
@@ -754,7 +774,7 @@ def study_numbers():
         if terms := [v["terms_ours"] for group in (lights, [v for (_, c), v in trained_lights().items() if c == "complete-hdr"], [v for s, v in lights_of("rooms_mixture").items() if s.endswith("/hdr")], lights_of("overlap_mixture").values()) for v in group if "terms_ours" in v]:
             out |= {"TermsLow": f"{min(terms):.0f}", "TermsHigh": f"{max(terms):.0f}"}
     everywhere = lambda m: [compare(runs, s, m, "bsdf")[0] for runs in (seed_errors(), trained, real) for s in dict.fromkeys(k[:-1] for k in runs)]
-    out |= {"CapturesGainHigh": times(1 / min(everywhere(ours))), "CapturesTreeMax": f"{max(everywhere('mis_tree')):.1f}"}
+    out |= {"CapturesGainHigh": times(1 / min(everywhere(ours)))}
     out |= {"CapturesWon": sum(w for _, w in won), "CapturesAll": len(won), "CapturesHdr": WORDS[sum(h for h, _ in won)], "CapturesHdrWon": WORDS[sum(w for h, w in won if h)],
             "CapturesOrdinary": WORDS[sum(not h for h, _ in won)], "CapturesOrdinaryWon": WORDS[sum(w for h, w in won if not h)]}
 
@@ -828,12 +848,7 @@ def study_numbers():
     # Without compensation: the mixture is fitted to all light, and every Gaussian is a light, as in path guiding
     if zero := errors_in_parts("kappa_zero"):
         v = {s: compare(zero, (s,), "kappa_0_mixture", ours)[0] for s in dict.fromkeys(k[0] for k in zero)}
-        for name, x in (("", [*v.values()]), ("Real", [x for s, x in v.items() if "real_" in s])):
-            out |= {f"Zero{name}Low": times(min(x)), f"Zero{name}High": times(max(x))}
-    # The light tree over all Gaussians, built with binned splits instead of median ones
-    if builds := errors_in_parts("tree_builds"):
-        v = [compare(builds, (s,), "mis_tree_cost", "mis_tree")[0] for s in dict.fromkeys(k[0] for k in builds)]
-        out |= {"BinnedLow": two(min(v)), "BinnedHigh": two(max(v)), "BinnedMean": two(gmean(v))}
+        out |= {"ZeroLow": times(min(v.values())), "ZeroHigh": times(max(v.values()))}
 
     if "hidden" in (look := lights_of("rooms_mixture").get(lamps, {})):
         out["HiddenFused"] = f"{100 * look['hidden']:.0f}"

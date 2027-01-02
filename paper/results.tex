@@ -25,7 +25,7 @@ And on whole objects it converges to the same light as BSDF sampling, which shar
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
-is better). Bold: the best method and those that the 95\% intervals do not tell from it. The supplement has all intervals, the errors at equal sample counts, and more variants of the methods, also for the other tables.}
+is better). Bold: the best method and those that the 95\% intervals do not tell from it. The supplement has all intervals, the errors at equal sample counts, and more variants of the methods, also for the other tables. The light tree was measured in a later run, also relative to BSDF sampling in that run.}
 \label{tab:sampling}
 \input{tables/sampling}
 \end{table*}
@@ -58,7 +58,7 @@ every Gaussian as a light the density runs over the whole capture, and one weigh
 
 \emph{The light hierarchy} is the clearest warning. With standard MIS it has a lower error \emph{per sample} than
 power selection in every capture, but evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the
-number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in two of the four
+number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in three of the four
 clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
 $\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. But once rays have one weight, it never beats
 selection by power ($\TreeOursLow$--$\TreeOursHigh\times$).
@@ -91,7 +91,7 @@ BSDF sampling rises from $\ClippingBefore$ to $\ClippingAfter$ (geometric mean o
 \emph{Stochastic transparency} does not pay here. To pick one Gaussian of a ray instead of blending all of them adds noise and renders only \StochasticSamples\% more samples in the same time, so that our error is $\StochasticLow$--$\StochasticHigh\times$ as high.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
 
-\emph{Our settings} are not critical (supplement). With $\kappa$ from $1$, which MIS compensation suggests, to $4$ the error changes by at most $6\%$; with half or twice as many Gaussians in the mixture, or a quarter of the rays that look for the light or four times as many, it is $\SettingsSizeLow$--$\SettingsRaysHigh\times$ as high.
+\emph{Without compensation} ($\kappa=0$) every Gaussian is a light, and the mixture is fitted to all light, as in path guiding~\cite{Lelyakin2025}. Its error is then \ZeroLow{} to \ZeroHigh{} times ours in the \CapturesHdr{} HDR captures (supplement). Beyond that, our settings are not critical. With $\kappa$ from $1$, which MIS compensation suggests, to $4$ the error changes by at most $6\%$; with half or twice as many Gaussians in the mixture, or a quarter of the rays that look for the light or four times as many, it is $\SettingsSizeLow$--$\SettingsRaysHigh\times$ as high.
 
 \begin{table}[t]\centering\footnotesize
 \caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
@@ -175,7 +175,7 @@ Table~\ref{tab:real} shows the noise of each method.
 \end{table*}
 
 \emph{All three steps count.} With HDR photos, our method beats every other one in all three rooms. Its error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling. Standard MIS is at most
-\RealStandardGainHigh{} times better than BSDF sampling and gains nothing in the lecture room, and the light hierarchy is worse in all three rooms ($\RealTreeLow$--$\RealTreeHigh\times$). Of the gain, compensation contributes $\RealCompLow$--$\RealCompHigh\times$, one weight per ray
+\RealStandardGainHigh{} times better than BSDF sampling and gains nothing in the lecture room, and the light hierarchy gains nothing in any of them ($\RealTreeLow$--$\RealTreeHigh\times$). Of the gain, compensation contributes $\RealCompLow$--$\RealCompHigh\times$, one weight per ray
 $\RealRayLow$--$\RealRayHigh\times$, and drawing directions from the mixture $\RealThirdLow$--$\RealThirdHigh\times$.
 
 \emph{Emitted power misleads.} In the lecture room, selection by power leaves \ThinPower\% of the light from bright directions to where light samples are rarer than BSDF samples,

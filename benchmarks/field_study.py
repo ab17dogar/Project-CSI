@@ -42,8 +42,8 @@ RAY = ["--field-mis", "ray"]
 METHODS = {  # WHITE is replaced by the radiance that photographs clip at
     "bsdf": ["--integrator", "bsdf"],
     "mis_power": [],
-    "mis_tree": ["--field-sampler", "tree"],
-    "mis_tree_cost": ["--field-sampler", "tree", "--field-tree", "cost"],
+    "mis_tree": ["--field-sampler", "tree"],  # median splits
+    "mis_tree_cost": ["--field-sampler", "tree", "--field-tree", "cost"],  # binned splits, in the tables of the paper
     "emitters": ["--field-nee-threshold", "WHITE"],
     "comp_power": COMP,
     "comp_tree": COMP + ["--field-sampler", "tree"],
@@ -93,7 +93,7 @@ for k in (0, 0.25, 0.5, 2, 4, 8):  # sensitivity to kappa. 0: the mixture is fit
     METHODS[f"kappa_{k}_mixture"] = ["--field-compensation", k, "--field-sampler", "mixture"]
 # One MIS weight per Gaussian and one per ray (_ray), for every way to select. BSDF sampling also
 # with stochastic transparency, which makes it 3 to 6% better in trained captures.
-MAIN = ["bsdf", "bsdf_sto", "mis_power", "mis_power_M16", "mis_tree", "emitters", "emitters_M16", "comp_power", "comp_power_M16", "comp_tree",
+MAIN = ["bsdf", "bsdf_sto", "mis_power", "mis_power_M16", "mis_tree", "mis_tree_cost", "emitters", "emitters_M16", "comp_power", "comp_power_M16", "comp_tree",
         "mis_power_ray", "mis_tree_ray", "emitters_ray", "comp_power_ray", "comp_tree_ray", "comp_arrival_ray", "mixture_even", "mixture", "mixture_sto", "mixture_hybrid", "map_ray", "maps_ray"]
 REFERENCE = METHODS["mixture"]
 

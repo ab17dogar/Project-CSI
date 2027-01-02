@@ -38,6 +38,9 @@ nine captures, and the numbers that are typed. The figures need nothing but comm
       ([what came out](../docs/GAUSSIAN_FIELDS.md#check-for-bias-in-whole-captures)).
 - [x] Questions that a reviewer may ask, measured on 29 and 30 December 2026: other materials from matte to nearly a mirror and a dragon of 871k triangles (`material_study.py`), renders from 0.5 to 32 s, resampling with
       the best number of candidates in every capture, lights right beside the objects (`near_study.py`), the light at single points (`point_check.py`).
+- [x] Every statement about the method compared with the code (2 January 2027). The light tree of Tables 1, 3 and 5 had been built with median splits, not with the binned ones that the text describes. Measured again in all 30 captures
+      (`benchmarks/results/tree_builds`): it is now no worse than BSDF sampling in the classroom from HDR photos, where it had 1.8 times its error. Also new: our mixture without compensation, which is what path guiding would fit, has 1.8 to 4.5
+      times our error (`benchmarks/results/kappa_zero`).
 - [ ] Search for new work right before submission; the closest papers are a few weeks old.
 - [x] Author: Abu Bakar. Acknowledge everyone who contributed to the renderer (final version only, submissions are anonymous).
 - [x] The layout of Eurographics (`egsr.tex`), and a draft of the poster abstract for Eurographics 2027 (`poster.tex`), due on 27 February

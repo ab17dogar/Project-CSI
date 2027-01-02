@@ -69,7 +69,7 @@ This is forward next event estimation, known from smoke and fire~\cite{Simon2017
 
 \paragraph*{Where do light samples go?} Points drawn from the Gaussians follow the power, also into the inside of lamps, and hardly ever reach a rim. But a direction need not come from
 a light. Path guiding draws directions from Gaussians in space that are fitted to where light was found~\cite{Lelyakin2025}. We fit about $512$ of them to the light that $2^{16}$ rays from the objects find before we render, and weigh them anew at every point, by the cosine over the squared distance.
-Light samples are drawn from this mixture, and its density becomes $p_L$. The light itself is still collected from the capture, so the estimator is unbiased.
+Light samples are drawn from this mixture, and its density becomes $p_L$. The light itself is still collected from the capture, so the estimator is unbiased. Fitted to all light instead of only that of the lights, as in path guiding, the mixture has \ZeroLow{} to \ZeroHigh{} times the error.
 
 \begin{figure}[t]\centering
 \includegraphics[width=0.74\columnwidth]{densities}
@@ -82,7 +82,7 @@ We insert three objects into idealized captures of five path-traced rooms, into 
 HDR photos~\cite{FIPT2023,EAGPT2026}, and compare all methods in one renderer at equal time (Table~\ref{tab:results}).
 
 \emph{Real rooms.} On a table in each room, our error is \RealGainLow{} to \RealGainHigh{} times lower than that of BSDF sampling, and only \RealPowerGainLow{} to \RealPowerGainHigh{} times if lights are chosen by power.
-Standard light sampling gains little, and a light tree is worse than sampling no lights at all. With the objects at \PlacesCount{} other places in these rooms, our error is \PlacesGainLow{} to \PlacesGainHigh{} times lower,
+Standard light sampling gains little there, and a light tree nothing. With the objects at \PlacesCount{} other places in these rooms, our error is \PlacesGainLow{} to \PlacesGainHigh{} times lower,
 and no other method has a lower one at any of them.
 
 \emph{Marked lamps.} A perfect lamp mask can compete in the idealized captures, but not where training has piled Gaussians up.

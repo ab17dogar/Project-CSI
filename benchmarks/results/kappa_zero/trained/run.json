@@ -1,0 +1,39 @@
+{
+  "scenes": [
+    "captures/room_lamps/trained/complete-hdr/room_lamps_complete-hdr.xml",
+    "captures/room_panels/trained/complete-hdr/room_panels_complete-hdr.xml",
+    "captures/room_window/trained/complete-hdr/room_window_complete-hdr.xml",
+    "captures/room_glow/trained/complete-hdr/room_glow_complete-hdr.xml",
+    "captures/real_classroom/trained/complete-hdr/real_classroom_complete-hdr.xml",
+    "captures/real_conference/trained/complete-hdr/real_conference_complete-hdr.xml",
+    "captures/real_lectureroom/trained/complete-hdr/real_lectureroom_complete-hdr.xml"
+  ],
+  "time": 10.0,
+  "seeds": 6,
+  "ref_time": 102.0,
+  "extra": "--threads 4",
+  "methods": {
+    "bsdf": [
+      "--integrator",
+      "bsdf"
+    ],
+    "mixture": [
+      "--field-compensation",
+      1,
+      "--field-sampler",
+      "mixture"
+    ],
+    "kappa_0_mixture": [
+      "--field-compensation",
+      0,
+      "--field-sampler",
+      "mixture"
+    ]
+  },
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "logical_cores": 4,
+    "system": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
+  },
+  "renderer_commit": "5b2bdd2"
+}

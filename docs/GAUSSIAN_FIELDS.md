@@ -262,7 +262,10 @@ Gaussians with L >= T instead, which is what methods that segment lamps do.
 
 **Tree build** (`--field-tree cost`). The light tree is separate from the acceleration
 structure, holds covered Gaussians only, and can be built with binned splits that
-minimize power times area. The acceleration structure itself now uses a binned SAH.
+minimize power times area. The acceleration structure itself now uses a binned SAH. Over all Gaussians, binned splits make
+little difference in the idealized captures (median splits have 0.84 to 1.15 times their error) and in the trained ones (0.94 to 1.16
+times), but in the classroom from HDR photos they halve the error (`benchmarks/results/tree_builds`, on another day than the other
+rows of the tables below). Even so the tree is not better than BSDF sampling in any of the real rooms.
 
 **One weight per Gaussian, or per ray** (`--field-mis gaussian|ray`). By default every
 Gaussian is its own light, weighted with its own density P_i p_i(w). That fails where many
@@ -379,14 +382,14 @@ relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 co
 | BSDF sampling, stochastic rays | 1.01 | 1.03 | 1.02 | 1.01 | 1.06 | 1.12 | 1.04 | 1.09 | 1.02 |
 | MIS, one weight per Gaussian, power (stage 2a) | 0.049 | 0.19 | 0.25 | 0.36 | 1.04 | 1.11 | 0.71 | 0.93 | 0.40 |
 | the same, one of 16 light samples (resampling) | 0.020 | 0.069 | 0.25 | 0.35 | 1.42 | 2.40 | 0.64 | 1.49 | 0.40 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 0.055 | 0.25 | 0.43 | 0.58 | 1.68 | 1.89 | 1.01 | 1.59 | 0.70 |
+| MIS, one weight per Gaussian, light tree, binned splits (`tree_builds`) | 0.066 | 0.27 | 0.37 | 0.66 | 1.75 | 2.00 | 1.28 | 1.53 | 0.75 |
 | MIS, one weight per Gaussian, lamps by threshold | 0.022 | 0.090 | 0.14 | 0.55 | 0.99 | 1.14 | 0.26 | 0.82 | 0.71 |
 | the same, one of 16 light samples | 0.010 | 0.037 | 0.18 | 0.78 | 1.02 | 1.80 | 0.24 | 1.28 | 1.06 |
 | MIS, one weight per Gaussian, compensated | 0.024 | 0.090 | 0.14 | 0.27 | 0.89 | 0.93 | 0.35 | 0.66 | 0.30 |
 | the same, one of 16 light samples | 0.010 | 0.037 | 0.17 | 0.23 | 1.11 | 1.87 | 0.35 | 1.08 | 0.26 |
 | MIS, one weight per Gaussian, compensated + tree | 0.018 | 0.078 | 0.16 | 0.28 | 0.88 | 1.06 | 0.45 | 0.84 | 0.31 |
 | MIS, one weight per ray, power | 0.023 | 0.13 | 0.17 | 0.26 | 1.06 | 1.40 | 0.66 | 0.96 | 0.33 |
-| MIS, one weight per ray, light tree | 0.036 | 0.22 | 0.33 | 0.62 | 1.87 | 2.94 | 1.22 | 1.87 | 0.74 |
+| MIS, one weight per ray, light tree, median splits | 0.036 | 0.22 | 0.33 | 0.62 | 1.87 | 2.94 | 1.22 | 1.87 | 0.74 |
 | MIS, one weight per ray, lamps by threshold | 0.009 | 0.054 | 0.10 | 0.55 | 1.01 | 1.17 | 0.22 | 0.83 | 0.74 |
 | MIS, one weight per ray, compensated | 0.010 | 0.057 | 0.093 | 0.18 | 0.79 | 1.06 | 0.28 | 0.62 | 0.22 |
 | MIS, one weight per ray, compensated + tree | 0.011 | 0.058 | 0.13 | 0.21 | 0.87 | 1.56 | 0.46 | 0.98 | 0.24 |
@@ -417,7 +420,7 @@ relMSE on the inserted objects relative to BSDF sampling, 3 s per render on 4 co
 - Maps of the light at the objects are about as good where the sources are large or clipped (1.30x our error in `glow`, 1.03x in `window`, 1.02x in `uplight`, 0.94-1.04x in the clipped captures), and far behind
   where they are small (4.0x in `panels`, 8.1x in `lamps`).
 - Clipped captures lose most of the benefit: their lamps are no longer much brighter than the walls.
-- K is not critical (`benchmarks/results/kappa_mixture`): from 1 to 4 the error changes little, and 8 is worse in `uplight`.
+- K = 0, a mixture fitted to all light, as in path guiding, has 1.8 to 4.5 times the error in all twelve HDR captures (`benchmarks/results/kappa_zero`). Above that K is not critical (`benchmarks/results/kappa_mixture`): from 1 to 4 the error changes little, and 8 is worse in `uplight`.
 
 Where Gaussians overlap, the weights decide, and then where light samples go (`benchmarks/results/overlap_mixture`, the room `lamps` in HDR, relative to
 BSDF sampling at equal time, 3 s per render, 16 paired seeds):
@@ -444,14 +447,14 @@ takes 4.4 times as long as with discs, because every ray into a lamp blends all 
 | BSDF sampling, stochastic rays | 0.95 | 0.96 | 0.98 | 0.93 | 0.97 | 0.96 | 0.86 | 0.91 | 0.92 | 0.91 | 0.97 | 0.92 |
 | MIS, one weight per Gaussian, power (stage 2a) | 0.70 | 1.05 | 1.14 | 0.87 | 1.00 | 0.96 | 0.50 | 0.96 | 1.14 | 1.15 | 1.16 | 1.12 |
 | the same, one of 16 light samples (resampling) | 0.15 | 1.52 | 1.38 | 0.38 | 0.71 | 0.69 | 0.31 | 1.14 | 1.33 | 1.44 | 1.43 | 1.34 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 0.92 | 1.56 | 1.67 | 1.28 | 1.45 | 1.42 | 0.80 | 1.50 | 1.65 | 1.89 | 1.74 | 1.67 |
+| MIS, one weight per Gaussian, light tree, binned splits (`tree_builds`) | 1.01 | 1.70 | 1.58 | 1.27 | 1.53 | 1.51 | 0.95 | 1.60 | 1.63 | 1.99 | 1.81 | 1.80 |
 | MIS, one weight per Gaussian, lamps by threshold | 0.63 | 1.01 | 1.13 | 0.80 | 0.74 | 0.79 | 0.37 | 0.85 | 1.10 | 1.08 | 1.28 | 1.25 |
 | the same, one of 16 light samples | 0.13 | 1.31 | 1.28 | 0.35 | 0.42 | 0.45 | 0.27 | 1.01 | 1.16 | 1.10 | 1.63 | 1.57 |
 | MIS, one weight per Gaussian, compensated | 0.60 | 0.90 | 1.06 | 0.83 | 0.77 | 0.83 | 0.37 | 0.81 | 1.06 | 1.11 | 1.13 | 1.11 |
 | the same, one of 16 light samples | 0.13 | 1.29 | 1.22 | 0.35 | 0.45 | 0.45 | 0.26 | 1.06 | 1.20 | 1.40 | 1.40 | 1.34 |
 | MIS, one weight per Gaussian, compensated + tree | 0.63 | 1.02 | 1.15 | 0.77 | 0.83 | 0.78 | 0.43 | 0.97 | 1.15 | 1.23 | 1.23 | 1.30 |
 | MIS, one weight per ray, power | 0.046 | 1.07 | 1.13 | 0.15 | 0.43 | 0.38 | 0.13 | 0.74 | 0.79 | 1.05 | 1.06 | 0.97 |
-| MIS, one weight per ray, light tree | 0.12 | 1.95 | 1.96 | 0.28 | 0.74 | 0.66 | 0.23 | 1.34 | 1.31 | 1.76 | 1.75 | 1.54 |
+| MIS, one weight per ray, light tree, median splits | 0.12 | 1.95 | 1.96 | 0.28 | 0.74 | 0.66 | 0.23 | 1.34 | 1.31 | 1.76 | 1.75 | 1.54 |
 | MIS, one weight per ray, lamps by threshold | 0.042 | 1.36 | 1.22 | 0.12 | 0.26 | 0.26 | 0.095 | 0.76 | 0.87 | 1.03 | 1.37 | 1.25 |
 | MIS, one weight per ray, compensated | 0.039 | 0.88 | 0.97 | 0.12 | 0.29 | 0.25 | 0.086 | 0.57 | 0.69 | 0.79 | 0.87 | 0.80 |
 | MIS, one weight per ray, compensated + tree | 0.089 | 1.13 | 1.34 | 0.23 | 0.47 | 0.44 | 0.19 | 0.86 | 1.14 | 1.13 | 1.26 | 1.09 |
@@ -478,14 +481,14 @@ relative to BSDF sampling at equal time, 10 s per render on 4 cores, 10 paired s
 | BSDF sampling, stochastic rays | 1.31 | 1.09 | 1.17 | 1.23 | 0.94 | 0.97 | 1.64 | 1.39 | 1.48 |
 | MIS, one weight per Gaussian, power (stage 2a) | 0.72 | 1.15 | 1.30 | 0.88 | 1.10 | 1.08 | 1.09 | 1.03 | 1.08 |
 | the same, one of 16 light samples (resampling) | 0.23 | 1.50 | 1.60 | 0.44 | 1.39 | 1.38 | 0.46 | 1.18 | 1.16 |
-| MIS, one weight per Gaussian, light tree (stage 2c) | 1.82 | 1.89 | 2.06 | 1.24 | 1.57 | 1.43 | 1.39 | 1.36 | 1.26 |
+| MIS, one weight per Gaussian, light tree, binned splits (`tree_builds`) | 0.99 | 1.99 | 2.02 | 1.29 | 1.78 | 1.68 | 1.15 | 1.22 | 1.31 |
 | MIS, one weight per Gaussian, lamps by threshold | 0.62 | 1.06 | 1.18 | 0.80 | 1.04 | 0.98 | 1.12 | 1.02 | 1.06 |
 | the same, one of 16 light samples | 0.20 | 1.20 | 1.40 | 0.38 | 1.40 | 1.30 | 0.45 | 1.01 | 1.05 |
 | MIS, one weight per Gaussian, compensated | 0.54 | 1.11 | 1.23 | 0.77 | 1.04 | 1.05 | 1.09 | 1.04 | 1.03 |
 | the same, one of 16 light samples | 0.18 | 1.44 | 1.53 | 0.38 | 1.34 | 1.32 | 0.44 | 1.06 | 1.11 |
 | MIS, one weight per Gaussian, compensated + tree | 0.45 | 1.37 | 1.59 | 0.73 | 1.18 | 1.23 | 0.76 | 1.10 | 1.17 |
 | MIS, one weight per ray, power | 0.21 | 1.37 | 1.44 | 0.39 | 1.30 | 1.34 | 0.67 | 1.16 | 1.23 |
-| MIS, one weight per ray, light tree | 2.28 | 2.68 | 2.96 | 0.72 | 2.09 | 2.18 | 1.43 | 1.61 | 1.69 |
+| MIS, one weight per ray, light tree, median splits | 2.28 | 2.68 | 2.96 | 0.72 | 2.09 | 2.18 | 1.43 | 1.61 | 1.69 |
 | MIS, one weight per ray, lamps by threshold | 0.13 | 1.12 | 1.26 | 0.29 | 1.19 | 1.19 | 0.57 | 1.00 | 1.01 |
 | MIS, one weight per ray, compensated | 0.11 | 1.06 | 1.26 | 0.28 | 1.13 | 1.18 | 0.56 | 1.04 | 1.08 |
 | MIS, one weight per ray, compensated + tree | 0.12 | 1.67 | 2.02 | 0.35 | 1.56 | 1.65 | 0.50 | 1.36 | 1.36 |

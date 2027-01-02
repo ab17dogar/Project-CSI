@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE.parent / "benchmarks" / "results"
-METHODS = {"bsdf": "BSDF sampling", "mis_power": "Selection by power, standard MIS", "mis_power_M16": "Power, resampled (one of 16 samples)", "mis_tree": "Light hierarchy, standard MIS",
+METHODS = {"bsdf": "BSDF sampling", "mis_power": "Selection by power, standard MIS", "mis_power_M16": "Power, resampled (one of 16 samples)", "mis_tree_cost": "Light hierarchy, standard MIS",
            "emitters_ray": "Emitters by threshold, one weight per ray", "map_ray": "Maps of the light at the objects", "comp_power_ray": "Compensated, one weight per ray", "mixture": "Ours", "reference": "Reference"}
 CAPTURES = {"real_classroom_complete-hdr": "Classroom (photographs)", "real_conference_complete-hdr": "Conference room (photographs)", "real_lectureroom_complete-hdr": "Lecture room (photographs)",
             "real_lectureroom_complete-hdr_dragon": "Lecture room, dragon",

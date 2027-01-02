@@ -24,7 +24,7 @@ import common
 from capture_rooms import OUT, read_pfm
 from field_study import METHODS, REFERENCE
 
-SHOWN = ("bsdf", "mis_power", "mis_power_M16", "mis_tree", "emitters_ray", "map_ray", "comp_power_ray", "mixture")
+SHOWN = ("bsdf", "mis_power", "mis_power_M16", "mis_tree_cost", "emitters_ray", "map_ray", "comp_power_ray", "mixture")
 
 
 def main():
@@ -35,6 +35,7 @@ def main():
     ap.add_argument("--ref-time", type=float, default=90.0, help="total, over --ref-parts renders")
     ap.add_argument("--ref-parts", type=int, default=4)
     ap.add_argument("--white", type=float, help="clipping radiance (default: from capture.json)")
+    ap.add_argument("--methods", nargs="*", default=SHOWN, choices=METHODS, help="only these, next to the pictures that are there already")
     ap.add_argument("--name", default="noise_images")
     ap.add_argument("--bin")
     args = ap.parse_args()
@@ -57,14 +58,19 @@ def main():
             run("--samples", 1, "--geometry-out", tmp / "g")
             mask = read_pfm(tmp / "g_depth.pfm")[..., 0] > 0
             parts = np.stack([render(REFERENCE, args.ref_time / args.ref_parts, 2_000_000 + k) for k in range(args.ref_parts)])
-            images = {"reference": parts.mean(0), **{m: render(METHODS[m], args.time * (args.width / 160) ** 2, 1) for m in SHOWN}}
+            images = {"reference": parts.mean(0), **{m: render(METHODS[m], args.time * (args.width / 160) ** 2, 1) for m in args.methods}}
         ref, ref_var = images["reference"][mask], parts[:, mask].var(0, ddof=1) / len(parts)
-        errors = {m: float((((images[m][mask] - ref) ** 2 - ref_var) / (ref ** 2 + 0.01)).mean()) for m in SHOWN}
+        errors = {m: float((((images[m][mask] - ref) ** 2 - ref_var) / (ref ** 2 + 0.01)).mean()) for m in args.methods}
+        more = set(args.methods) < set(SHOWN) and (out / "errors.json").is_file() and (out / "reference.png").is_file()  # the other pictures stay, and the reference that they were compared with
+        if more:
+            errors = json.loads((out / "errors.json").read_text()) | errors
         ys, xs = np.nonzero(mask)
         b = args.width // 40  # a border around the objects
         box = np.s_[max(0, ys.min() - b):ys.max() + b, max(0, xs.min() - b):xs.max() + b]
         exposure = 0.22 / np.median(images["reference"][box] @ (0.2126, 0.7152, 0.0722))  # the same for all methods
         for m, image in images.items():
+            if more and m == "reference":
+                continue
             x = np.clip(image[box] * exposure, 0, 1)
             x = np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)
             Image.fromarray((255 * x + 0.5).astype(np.uint8)).save(out / f"{m}.png", optimize=True)

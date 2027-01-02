@@ -3,8 +3,8 @@ them. Path tracing such a scene raises a problem that modelled scenes do not
 have: \emph{every} captured surface emits, so the question is not only how to choose
 among many lights, but what should count as a light. We sample the Gaussians of 3D
 Gaussian splatting captures as lights and show that standard choices are poor.
-Selection by power wastes shadow rays on large dim surfaces, a light hierarchy can have up to
-\CapturesTreeMax{} times the error of sampling no lights at all, and where training piles Gaussians up,
+Selection by power wastes shadow rays on large dim surfaces, a light hierarchy can have
+twice the error of sampling no lights at all, and where training piles Gaussians up,
 one weight for each of them hands their light back to BSDF sampling. Three simple changes fix this.
 Subtracting the mean radiance before computing selection probabilities leaves dim surfaces to BSDF
 sampling. Treating the remaining Gaussians on a ray as one light, as is done for smoke and fire,

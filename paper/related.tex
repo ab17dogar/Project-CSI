@@ -17,7 +17,7 @@ of a capture, where the integral has a closed form, and show what is at stake: w
 
 \paragraph*{Path guiding.} From earlier samples, path guiding learns from which directions light comes, as maps for regions of the scene~\cite{Mueller2017} or as mixtures~\cite{Vorba2014} that follow the
 parallax~\cite{Ruppert2020} or extend over space and direction~\cite{Dodik2022}. It can also learn the places that light comes from: with voxels, which are chosen for each point as if they were lights~\cite{Lu2024}, or with 3D Gaussians~\cite{Schuessler2022,PhotonGuiding2024}. Lelyakin et al.~\cite{Lelyakin2025} draw directions
-from such Gaussians, weigh them by the cosine, and derive the density that we use as well. We bring this to light sampling, where a mixture replaces lights that are too many, hidden and uneven. We fit it in advance, only to the light that MIS compensation leaves to light samples, and compare it with maps of directions in Sec.~\ref{sec:results}.
+from such Gaussians, weigh them by the cosine, and derive the density that we use as well. We bring this to light sampling, where a mixture replaces lights that are too many, hidden and uneven. We fit it in advance and only to the light that MIS compensation leaves to light samples, which divides its error by \ZeroLow{} to \ZeroHigh{} (Sec.~\ref{sec:sampling}), and compare it with maps of directions.
 
 \paragraph*{Gaussians in path tracers.} Volumetric primitives with emission and scattering
 have closed-form transmittance~\cite{Condor2025}; given materials, Gaussians are path traced like surfaces, and lamps modeled as thousands of emissive ones light them~\cite{Zhou2026}; stochastic transparency avoids

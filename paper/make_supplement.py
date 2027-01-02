@@ -6,18 +6,20 @@ import csv
 import json
 import re
 
+import numpy as np
+
 import make_figures as m
 
 GAUSSIAN, RAY = "MIS, one weight per Gaussian", "MIS, one weight per ray"
-SELECT = {"mis_power": "power", "mis_tree": "light tree", "emitters": "emitters by threshold", "comp_power": "compensated", "comp_tree": "compensated, light tree",
+SELECT = {"mis_power": "power", "mis_tree": "light tree, median splits", "mis_tree_cost": "light tree, binned splits", "emitters": "emitters by threshold", "comp_power": "compensated", "comp_tree": "compensated, light tree",
           "comp_arrival": "compensated, by arriving light"}
 NAMES = {"bsdf": (None, "BSDF sampling"), "bsdf_sto": (None, "the same, stochastic rays"),
          **{k: (GAUSSIAN, v) for k, v in SELECT.items()}, **{k + "_ray": (RAY, v) for k, v in SELECT.items()},
          "mixture_even": (RAY, "directions from a fitted mixture"), "mixture_cosine": (RAY, "the same, weighed at every point by the cosine alone"), "mixture": (RAY, r"\textbf{the same, weighed at every point (ours)}"),
          "mixture_hybrid": (RAY, "ours, stochastic bounce rays"), "mixture_sto": (RAY, "ours, stochastic bounce and shadow rays"),
          "map_ray": ("MIS, directions from maps of the light", "one map per object"), "maps_ray": ("MIS, directions from maps of the light", "eight maps per object")}
-for k in ("0.25", "0.5", "2", "4", "8"):
-    NAMES[f"kappa_{k}_mixture"] = (RAY, rf"ours, $\kappa={k}$")
+for k in ("0", "0.25", "0.5", "2", "4", "8"):
+    NAMES[f"kappa_{k}_mixture"] = (RAY, rf"ours, $\kappa={k}$" + " (fitted to all light)" * (k == "0"))
 for k in (64, 128, 256, 1024, 2048):
     NAMES[f"mixture_{k}"] = (RAY, f"ours, {k} Gaussians in the mixture")
 for k in (12, 14, 18):
@@ -122,7 +124,7 @@ def settings():
 def options():
     """What each method is, as options of the renderer."""
     found = {}
-    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "mixture_settings", "mixture_weights", "resampling_settings"):
+    for folder in ("rooms_mixture", "real_mixture", "overlap_mixture", "kappa_mixture", "kappa_zero", "tree_builds", "mixture_settings", "mixture_weights", "resampling_settings"):
         for f in sorted((m.RESULTS / folder).rglob("run.json")):
             found |= json.loads(f.read_text())["methods"]
     lines.extend([r"\section{The methods as options of the renderer}", r"\noindent WHITE is 0.95 times the radiance at which ordinary photographs clip.", r"\begin{center}\footnotesize",
@@ -196,6 +198,25 @@ def by_room(s):
     return (s.endswith("/ldr"), next((i for i, r in enumerate(rooms) if r in s), 99), list(KINDS).index(kind), s)
 
 
+def across(title, folder, methods, intro):
+    """Two methods in many captures, one line each: their errors relative to BSDF sampling, and that of the second relative to the first. For a study whose idealized and trained captures ran apart."""
+    runs = m.errors_in_parts(folder)
+    if not runs:
+        return missing.append(folder)
+    how = {f.parent.name: json.loads(f.read_text()) for f in (m.RESULTS / folder).glob("*/run.json")}
+    setup = " and ".join(rf"{how[k]['seeds']} paired seeds and {how[k]['time']:g}\,s per render in the {words} captures" for k, words in (("fused", "idealized"), ("trained", "trained")) if k in how)
+    (a, b), scenes = methods, sorted({k[0] for k in runs}, key=lambda s: (not s.startswith("fused/"), "real_" in s, by_room(s)[2], by_room(s)))
+    off = {s: m.compare(runs, (s,), b, a) for s in scenes}
+    mean = np.exp(np.mean([np.log(x[0]) for x in off.values()]))
+    lines.extend([r"\Needspace{9cm}", rf"\section{{{title}}}", rf"\noindent {setup}. {intro} relMSE at equal time relative to BSDF sampling, with 95\% intervals, and of the second relative to the first ({mean:.2f} on geometric average).",
+                  r"\begin{center}\footnotesize", r"\begin{longtable}{@{}lrrrrrr@{}}", r"\toprule",
+                  "Capture & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{name}}}" for name in (*methods.values(), "second / first")) + r" \\", r"\midrule\endhead"])
+    for s in scenes:
+        cells = [(digits(v), f"{digits(lo)}--{digits(hi)}") for v, lo, hi in (m.compare(runs, (s,), a, "bsdf"), m.compare(runs, (s,), b, "bsdf"), off[s])]
+        lines.append(capture(s) + " & " + " & ".join(f"{v} & {interval}" for v, interval in cells) + r" \\")
+    lines.extend([r"\bottomrule", r"\end{longtable}", r"\end{center}"])
+
+
 def main():
     tables("Five rooms, idealized captures (Table 1)", "rooms_mixture", capture, by_room)
     tables("Captures trained from rendered photos", "trained_mixture", capture, by_room)
@@ -203,6 +224,11 @@ def main():
     tables("Real rooms, the objects at other places", "real_places", lambda s: rf"{capture(s)}, place {s.split('_place')[-1]}")
     tables("Lamps made of overlapping Gaussians", "overlap_mixture", capture, lambda s: ("lamps_" in s, len(s)))
     tables(r"Sensitivity to $\kappa$", "kappa_mixture", capture, by_room)
+    across(r"Without compensation: the mixture fitted to all light", "kappa_zero", {m.OURS: r"ours ($\kappa=1$)", "kappa_0_mixture": r"$\kappa=0$"},
+           r"With $\kappa=0$ every Gaussian is a light and the mixture is fitted to all light, as in path guiding.")
+    across("The light tree over all Gaussians, built in two ways", "tree_builds", {"mis_tree_cost": "binned splits", "mis_tree": "median splits"},
+           r"Binned splits minimize power times surface area. The tables of the paper have this tree, measured here; the tables above have the one with median splits, which was measured together with the other methods. "
+           r"These runs were made later than those of the other tables, on an Intel Xeon with 2.3 instead of 2.1\,GHz, so that the errors of the tree with median splits differ a little from those above.")
     tables("The size of the mixture, and the rays that look for light", "mixture_settings", capture, by_room)
     tables("How the mixture is weighed at a point: evenly, by the cosine, or by cosine and distance (ours)", "mixture_weights", capture, by_room)
     tables("Resampling: the number of light samples of which one is traced", "resampling_settings", capture, by_room, groups=(lambda s: "_compensated" not in s, lambda s: "_compensated" in s))
