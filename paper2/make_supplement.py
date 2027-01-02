@@ -227,6 +227,20 @@ def trained(groups):
     m.write_table("supplement_trained", r"& \multicolumn{2}{c}{surfaces off (cm)} & own & \multicolumn{2}{c}{error (\%)} & & \\" "\n" r"& median & $90\%$ & (\%) & capt. & est. & range & holds", body, "lrrrrrrr")
 
 
+def own(rows):
+    """The room of our own (own_light.py): the halves of the folded sheet, their mean, and the objects."""
+    body = []
+    for part in dict.fromkeys(r["part"] for r in rows):
+        cells = ["mean of the halves" if part == "halves" else part]
+        for kind in ("hdr", "clip"):
+            bare, sheet = (pick(rows, part=part, kind=kind, paper=paper, photos=4) for paper in (0, 1))
+            cells += [pct(off(sheet, "known")), pct(off(bare, "estimate")), pct(off(sheet, "estimate")), f"{ratio(bare):.1f}", f"{ratio(sheet):.1f}"]
+        q = pick(rows, part=part, photos=4)
+        body.append(" & ".join([*cells, f"{q[0]['all']:.2f}", "%d/%d" % coverage(q)]))
+    m.write_table("supplement_own", r"& \multicolumn{5}{c}{full range} & \multicolumn{5}{c}{ordinary photos} & & \\ \cmidrule(lr){2-6}\cmidrule(lr){7-11}" "\n" + r"& \multicolumn{3}{c}{error} & \multicolumn{2}{c}{range} " * 2 + r"& & \\" "\n"
+                  + "& capt. & -- & paper & -- & paper " * 2 + "& all & holds", body, "l" + "r" * 12)
+
+
 def settings():
     """Every constant of the method, as the code has it."""
     import light_aware as la
@@ -246,7 +260,7 @@ def settings():
             (r"$\kappa$: percentile of the errors", r"$90$", ""),
             ("simplest light within so many standard errors", rf"${lb.SIMPLER:.0f}$", "the usual rule; ablation"),
             ("cost of unseen space and of clipped surfaces", r"$4$ patch sides and $0.05$", "a lamp in space shines to all sides; what clipped is bright for certain"),
-            ("largest unknown radiance", rf"${la.LIMIT:.0f}$", "more than any lamp in the synthetic rooms; with a sheet of paper it does not matter (Sec.~3.4)"),
+            ("largest unknown radiance", rf"${la.LIMIT:.0f}$", r"more than any lamp in the synthetic rooms; with a sheet of paper it does not matter (Sec.~\ref*{paper-sec:range})"),
             ("stress test: raised contrast of sRGB values $v$", r"$v + \frac{1}{2}(3v^2 - 2v^3 - v)$", "typical for JPEGs"),
             ("real rooms: light measured in front of a wall by", rf"${lr.PROBES:.0f}$ standard deviations of its roughness", "how well tiles agree"),
             ("real rooms: cube and sheet above the captured surface", rf"${100 * rl.GAP:.0f}$\,cm", "where the light no longer changes with the height")]
@@ -265,6 +279,8 @@ def main():
     real_cases(data["real"], load("light_real_folded"))
     real_variants(data["real"])
     trained([m.load_trained(), m.load_trained("light_trained_test")])
+    if ours := load("own_light"):
+        own(ours)
     settings()
     print("supplement: figures and tables are written" + (f", without {', '.join(missing)}" if missing else ""))
 

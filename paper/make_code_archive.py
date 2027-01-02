@@ -23,12 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 # for each paper: the name of the archive, its own scripts, those of the experiments, and what to leave out
 PAPERS = {
     "paper": ("everything-emits-code", "make_figures check_claims",
-              """bias_check capture_rooms capture_views common field_study insertion_study light_directions material_study near_study noise_images overlap_study
+              """bias_check capture_rooms capture_views common field_study insertion_study light_directions material_study near_study noise_images overlap_study own_room
                  plot_convergence point_check real_rooms train_gaussians trained_rooms""", r"|test_light_bounds\.py"),
     "paper2": ("what-the-walls-know-code", "make_figures check_claims make_supplement make_viewer",
                """capture_planning capture_rooms capture_views chrome_balls common insertion_study learned_light light_aware light_bounds light_pictures light_report overlap_study own_light
                   own_room plot_convergence real_cost real_light real_plan real_rooms train_gaussians trained_rooms""", "")}
-PATTERNS = ["CMakeLists.txt", "environment-gpu.yml", "src/*", "tests/*", "tools/*.cpp", "benchmarks/splat_cpu.cpp",
+PATTERNS = ["CMakeLists.txt", "environment-gpu.yml", "src/*", "tests/*", "tools/*.cpp", "benchmarks/splat_cpu.cpp", "benchmarks/marker_sheet.json",
             "benchmarks/scenes/cornell_box.xml", "benchmarks/scenes/veach_mis.xml"]  # the last two are for the tests
 WITHOUT = r"src/gui/|src/3rdParty/(glfw|imgui)|glm-master/(doc|test|util)/"
 CHANGES = [(r'("renderer_commit": )"[0-9a-f]+"', r'\1"withheld"'), (r"\bcsi-gpu\b", "capture-gpu"), (re.escape(f"{ROOT}/"), "")]
@@ -54,8 +54,8 @@ def results(paper, own):
     text = "".join(f.read_text() for f in own)
     folders = {Path(f).parts[2] for f in git("ls-files", "benchmarks/results").splitlines()}
     named = lambda f: re.search(rf"\b{f}\b", text)
-    if paper == "paper2":  # all of its folders are called light_..., and its scripts may call light_subject "subject"
-        return sorted(f for f in folders if f.startswith("light_") and (named(f) or re.search(rf"[\"']{f[6:]}[\"']", text)))
+    if paper == "paper2":  # all of its folders but own_light are called light_..., and its scripts may call light_subject "subject"
+        return sorted(f for f in folders if f == "own_light" or f.startswith("light_") and (named(f) or re.search(rf"[\"']{f[6:]}[\"']", text)))
     return sorted(f for f in folders if named(f))
 
 

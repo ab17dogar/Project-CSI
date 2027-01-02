@@ -1,7 +1,11 @@
 \section{Limitations and conclusion}\label{sec:conclusion}
 \textbf{Real rooms.} A real camera adds errors of pose and exposure, blur and glare, and real walls are not perfectly matte. In the real rooms of Sec.~\ref{sec:real} the true light therefore seldom meets the tolerance, and strictly the range is not guaranteed there. It held in every case, as it leaves far more room than these errors take.
+\ifdefined\OwnPhotos
+But all photos together stand in for the truth there, and the sheet of paper is computed. In the one room where a real sheet and real objects confirmed the result (Sec.~\ref{sec:own}), the distances still come from all photos.
+\else
 But all photos together stand in for the truth there, the distances come from a capture of the whole room, and the sheet of paper is computed. Objects and a sheet that really lay in a room have yet to confirm the result.
 \todo{Photograph a room twice, casually and completely, with a matte and a chrome ball as truth; the protocol is in the repository.}
+\fi
 
 \textbf{What the estimate can get wrong.} It is the simplest light that explains the walls and the sheet, and that can include lamps that are not there. Single estimates can therefore be far off, in the worst real case by \RealWorst\%, and only the range tells that this is possible. Where little light is missing, the capture as it is may be the better choice.
 

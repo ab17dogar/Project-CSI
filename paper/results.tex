@@ -214,6 +214,18 @@ because the Gaussians on one ray differ more in brightness.
 \emph{Ordinary photographs} of these rooms leave little to gain. Every panel is clipped at white, and light comes from everywhere. Light samples lower the error per sample ($\RealOrdinarySampleLow$--$\RealOrdinarySampleHigh\times$), but most or all of that is spent on their cost. At equal time our error is
 $\RealOrdinaryLow$--$\RealOrdinaryHigh$ times that of BSDF sampling, that of maps, which cost less, $\RealOrdinaryMapLow$--$\RealOrdinaryMapHigh$ times, and that of standard MIS, which gains nothing here, $\RealOrdinaryStandardLow$--$\RealOrdinaryStandardHigh$ times.
 
+% Real objects. This paragraph and a sentence of the conclusion appear once make_figures.py finds the results of benchmarks/own_room.py --steps compare.
+\ifdefined\ObjectsPhotos
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{objects}
+\caption{Real objects on a table (left), and virtual ones in their place in captures of the same room, which were trained before the objects were there.}
+\label{fig:objects}
+\end{figure}
+\emph{Real objects.} None of this tells whether an inserted object looks as it would in the room. So we photographed a room of our own with exposure brackets, and then once more with a matte white ball, a cardboard box and a silver ball on its table. Virtual ones stand where the outlines of the real ones are in \ObjectsPhotos{} photos, and have the one color that fits best in all of
+them, so that only their brightness on average is given (Fig.~\ref{fig:objects}). Blocks of $4\times4$ pixels are off by \ObjectsErrWhiteHdr\%, \ObjectsErrBoxHdr\% and \ObjectsErrSilverHdr\% (root mean square), the noise of our renders included. The light that the objects take from the table or add to it is off by \ObjectsErrTableHdr\% (median), against \ObjectsErrTableBareHdr\% if the capture
+does not react to them. In the capture from ordinary photos the same objects are \ObjectsWhiteOrdinary, \ObjectsBoxOrdinary{} and \ObjectsSilverOrdinary{} times as bright as in their photos.
+\fi
+
 \subsection{Where insertion error comes from}\label{sec:sources}
 
 Table~\ref{tab:insertion} replaces one component at a time. Object error is measured on

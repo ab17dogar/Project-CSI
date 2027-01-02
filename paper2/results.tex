@@ -185,6 +185,29 @@ Right above the sheet, these estimates hardly need the walls: the simplest light
 wall of $1.2$\,m instead, as is advised for such data, the true light passes in \RealBlockPass{} of \RealBlockAll{} cases instead of \RealTilePass{}, and the range grows from \RealTileRange{} to \RealBlockRange{}. We keep the single tiles, since their ranges hold all the same: what the true light exceeds the tolerance by is small against what the walls leave open. And their width still tells how far to trust the estimate: in the third of the cases with the widest ranges it is off by \RealTrustErrWide\% on average, in the
 others by \RealTrustErrRest\%.
 
+% A room of our own. This section, and what the abstract, the introduction and the conclusion say about it, appear once make_figures.py finds the results of benchmarks/own_light.py.
+\ifdefined\OwnPhotos
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{own}
+\caption{A room of our own, with real paper and real objects. Top: the objects as photographed (right), and virtual ones in their place, lit by what four ordinary photos of the table show, by our estimate, and by the darkest and the brightest light that the walls and a sheet of paper allow.
+The numbers give their brightness relative to the photograph. Left, below: the folded sheet of paper. Bottom: its four halves and the three objects, for \OwnSets{} random choices of four photos.}
+\label{fig:own}
+\end{figure*}
+
+\subsection{A room of our own}\label{sec:own}
+In these rooms no object really stood on the table, and no sheet of paper lay there. So we photographed a room of our own, at night, in the light of \confirm{its ceiling lamp} and with \confirm{a phone}: \OwnTable{} series of three exposures from around a table, \OwnRest{} of the rest of the room and of the lamp,
+and then, with nothing else changed, \OwnObjects{} of a matte white ball, a cardboard box and a silver ball on the table, and four of half a sheet of paper that stands there folded like a roof. A flat sheet of the same paper lay there all the time, with markers at its corners that give the scale.
+
+A casual capture is made of four of the photos of the table, drawn at random \OwnSets{} times. The distances come again from a capture that was trained on all photos. From these four photos and the flat sheet in them we predict how bright the folded sheet and the objects are in \emph{their} photos. For the folded sheet no color has to be known, since it is the same paper. The objects have the colors
+that fit best in the light of all photos. Their light is computed where they stood; as the captured table around them is a few centimeters rough, rays that go up from them start above its bumps.
+
+Figure~\ref{fig:own} shows the result. \confirm{No photo of the table shows the lamp.} As captured, the folded sheet is off by \OwnKnownHalvesFourClip\% and the objects are off by \OwnKnownObjectsFourClip\%\confirm{, all of them too dark}. The estimate is off by \OwnEstHalvesFourClip\% and \OwnEstObjectsFourClip\%, and for a single half of the sheet, which sees only one side of the room, by \OwnEstHalfFourClip\%.
+Without the flat sheet, from the walls alone, it is off by \OwnBareHalvesFourClip\% and \OwnBareObjectsFourClip\%. The range holds the photographed brightness in \OwnHolds{} of \OwnAll{} cases. With the sheet, the brightest possible objects are \OwnRangeObjectsFourClip{} times as bright as the darkest.
+
+These photos also test what stands in for the truth in the public rooms: the light that all photos show together agrees with the photographed halves of the sheet to within \OwnAllHalf\% on average and \OwnAllWorst\% at worst.
+\fi
+
 \subsection{Ablation}
 
 \begin{table}[t]
