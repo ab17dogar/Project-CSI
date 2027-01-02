@@ -231,7 +231,7 @@ Plan one evening: an hour to prepare and an hour and a half for the photos.</p>
 <h2>2. Prepare the room</h2>
 <ul>
 <li><b>Wait until it is dark</b>, close the curtains and switch on only the lamps. Daylight would change while you work.</li>
-<li><b>Place the table</b> so that at least three sides are free, and not right below a ceiling lamp. Tape the marker sheet flat onto it with a blank sheet underneath, and beside it two blank sheets on top of each other: single paper lets the table shine through. Leave part of the table free.</li>
+<li><b>Place the table</b> so that at least three sides are free, about a metre beside a ceiling lamp, not right below it. Tape the marker sheet flat onto it, one corner toward the lamp, with a blank sheet underneath, and beside it two blank sheets on top of each other: single paper lets the table shine through. Leave part of the table free.</li>
 <li><b>Tape a wall page to every metre of bare wall</b>, high and low, a few to the ceiling, and two or three each to blinds, doors and wardrobes whose pattern repeats. They tell the software where you stood. Use <b>every page only once</b>. Posters are good, too, but pages of text all look alike to it.</li>
 <li><b>Cover mirrors</b>, switch off screens and put away everything private. Pictures of this room will be printed in the paper.</li>
 <li><b>From the first photo to the last, nothing moves</b>: no lamp, no chair, no curtain. Nobody else is in the pictures.</li>
@@ -251,8 +251,8 @@ Save <b>RAW</b>, about 15 GB in all. JPEG, 2 GB, works too, but phones brighten 
 <p><b>Camera:</b> exposure bracketing (AEB or BKT) with 3 frames, 3 stops apart, around photo B. If yours only offers 2 stops, take 5 frames.</p>
 </div>
 <div class="note">
-<p><b>Test a few days before.</b> Take one series with the lamp and some wall in the picture, then photo C four more times, and send me these files as a ZIP. If the lamp is plain white in photo C, take all photos 2 to 8 times shorter, or choose larger steps (4 stops: 16 and 256 times shorter).
-Ceiling lamps need this, since they are several hundred times as bright as the walls. A weaker bulb does not help: it makes the walls darker, too. If the lamp changes from photo to photo or shows stripes, its bulb flickers: use another one.</p>
+<p><b>Test a few days before.</b> Set the lowest ISO. With the lamp and some wall in the picture, take one photo each at 1/30 s, 1/500 s and 1/8000 s, then the last one four more times. Send me these seven files as a ZIP, and I tell you the times for the evening.
+Ceiling lamps are several hundred times as bright as the walls, so the steps may have to be 3.5 or 4 stops instead of 3. A weaker bulb does not help: it makes the walls darker, too. If the lamp changes from photo to photo or shows stripes, its bulb flickers: use another one.</p>
 </div>
 <div class="foot"><span>Photo guide, 2 January 2027</span><span>1 / 3</span></div>
 """
