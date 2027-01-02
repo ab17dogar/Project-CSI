@@ -1,8 +1,8 @@
 {
   "known": 0.4158,
-  "estimate": 0.9826,
-  "darkest": 0.6237,
-  "brightest": 2.4472,
-  "accuracy": 0.0546,
+  "estimate": 0.9616,
+  "darkest": 0.7029,
+  "brightest": 2.1297,
+  "accuracy": 0.0527,
   "spp": 512
 }

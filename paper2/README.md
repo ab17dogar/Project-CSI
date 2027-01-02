@@ -5,6 +5,7 @@
 | [main.pdf](main.pdf) | the paper |
 | [egsr.pdf](egsr.pdf) | the same text in the layout of Eurographics, anonymous, for the review |
 | [supplement.pdf](supplement.pdf) | every single case behind the averages, all variants of the method, all settings; anonymous |
+| [supplement_images.html](supplement_images.html) | its second part, for any browser: six captures under two lights side by side, with a slider from the darkest to the brightest light that the walls allow |
 | [CODE.md](CODE.md) | the README of the code package for the reviewers |
 
 How far the brightness of an inserted object is off, and how wide the range of everything that the walls still allow is (brightest over darkest):
@@ -21,10 +22,11 @@ The range holds the truth in 3,356 of 3,360 cases in the synthetic rooms and in 
 ## Build
 
 ```bash
-python3 benchmarks/light_pictures.py conference classroom room_window room_uplight:hdr room_lamps:hdr   # renders for Figs. 1 and 3 (10 minutes per room; needs captures/)
+python3 benchmarks/light_pictures.py conference classroom conference:hdr room_window room_uplight:hdr room_lamps:hdr   # renders for Figs. 1 and 3 (10 minutes per room; needs captures/)
 python3 paper2/make_figures.py          # plots, tables and every number in the text, from benchmarks/results/light_*
 python3 paper2/check_claims.py          # does the text still say what the data show?
 python3 paper2/make_supplement.py       # figures and tables of the supplement
+python3 paper2/make_viewer.py           # supplement_images.html, from the same renders as Figs. 1 and 3
 python3 paper2/update_guide.py          # the same numbers in docs/LIGHT_AWARE_CAPTURE.md
 cd paper2 && pdflatex main && bibtex main && pdflatex main && pdflatex main && pdflatex supplement && pdflatex supplement && cd ..
 paper/build_eg.sh ../paper2/egsr        # the layout of Eurographics

@@ -25,7 +25,7 @@ PAPERS = {
     "paper": ("everything-emits-code", "make_figures check_claims",
               """bias_check capture_rooms capture_views common field_study insertion_study light_directions material_study near_study noise_images overlap_study
                  plot_convergence point_check real_rooms train_gaussians trained_rooms""", r"|test_light_bounds\.py"),
-    "paper2": ("what-the-walls-know-code", "make_figures check_claims make_supplement",
+    "paper2": ("what-the-walls-know-code", "make_figures check_claims make_supplement make_viewer",
                """capture_planning capture_rooms capture_views chrome_balls common insertion_study learned_light light_aware light_bounds light_pictures light_report overlap_study own_light
                   own_room plot_convergence real_cost real_light real_plan real_rooms train_gaussians trained_rooms""", "")}
 PATTERNS = ["CMakeLists.txt", "environment-gpu.yml", "src/*", "tests/*", "tools/*.cpp", "benchmarks/splat_cpu.cpp",
