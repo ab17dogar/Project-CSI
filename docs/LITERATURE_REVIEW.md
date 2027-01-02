@@ -1,5 +1,21 @@
 # Literature review: captured Gaussian scenes, inserted objects, light transport
 
+## Sixth check, 2 January 2027: every reference again, and the last two weeks
+
+A script compared every entry of both bibliographies with Crossref, DataCite, OpenAlex and arXiv, and two with the pages of their journals: title, authors, year, volume, number, pages. All works exist and are cited correctly. Three have been published or accepted
+since they were added, and are cited that way now: PTIR-GS ([ACM TOG 45(6)](https://doi.org/10.1145/3842545), without its acronym in the title), DiffusionLight-Turbo ([IEEE TPAMI 48(6)](https://doi.org/10.1109/tpami.2026.3660066))
+and AEGIR (accepted at ICLR 2027). Open: the exact title of the IBM report RC23053 (Kalaiah, Rushmeier and Bernardini 2004), since its PDF could not be loaded.
+
+Twelve searches on arXiv for 18 to 31 December 2026 (light sampling, path tracing and ray tracing with Gaussians, inserted objects, light probes, light estimation, inverse rendering of rooms, path guiding, many lights, photos planned for
+light, HDR) and the neighbours of the references in OpenAlex brought these:
+
+| Work | What it does | Relation |
+|---|---|---|
+| [Unified Gaussian Primitives](https://doi.org/10.1145/3829352), Zhou, Wu and Yan (ACM TOG 46(1), 2026; first on arXiv in 2024) | Gaussians with materials, path traced with next event estimation and MIS. One scene is lit by a logo, neon tubes and candles that were modeled as more than 10,000 emissive Gaussians. Read in part | near to paper 1, which cites it now. Its lamps are modeled, so one knows what emits, and it does not say how they are sampled |
+| [Compositional Inverse Rendering](https://arxiv.org/abs/2612.27394), Barranger, Kawahara and Nishino (16 December 2026) | light and reflectance from one to five objects of known shape in one photo, each of them "a light probe, albeit a lossy one", put together by how much each can tell. Introduction read | the same view of objects as paper 2 has of walls; one answer, no range; cited in paper 2 |
+| [PanDORA](https://arxiv.org/abs/2407.06150), Karimi Dastjerdi et al. (ICCP 2026) | two panoramic cameras on one stick, one of them exposed a hundred times shorter, record all light of a room on a walk. Introduction read | the other way out: record everything. Cited in paper 2 |
+| [GaIR-Agent](https://arxiv.org/abs/2612.48566) (30 December), [Dr.Agent](https://arxiv.org/abs/2612.14084) (8 December), [Reason2Relight](https://arxiv.org/abs/2612.02417) (1 December 2026) | language models that steer or replace inverse rendering. Abstracts only | one answer each, no light sampling; not cited |
+
 ## Fifth check, 1 January 2027: new work on the light around a capture
 
 For the light-aware capture paper again, before its text is finished. Six searches for work since November 2026 and for the sheet of paper. Still not found: a range of

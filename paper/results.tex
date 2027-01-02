@@ -16,13 +16,12 @@ the inserted objects only, because everywhere else the camera sees the field dir
 and all methods do the same work. Each number is the mean of \StudySeeds{} seeds at \StudySeconds\,s per
 $160\times120$ render on four cores of an otherwise idle processor, against a reference whose own variance is measured
 and subtracted. Intervals are 95\% bootstrap intervals over paired seeds. The seeds form the outer
-loop, and each runs all methods on all captures, so that a drift of the machine's speed affects all alike. On a processor of another make, the error of our method with selection by power,
-relative to BSDF sampling, differed by at most \RepeatedMax\%.
+loop, and each runs all methods on all captures, so that a drift of the machine's speed affects all alike. The supplement has repetitions on other processors.
 The time is that of the rendering alone. Measuring what arrives at the objects (Sec.~\ref{sec:arrival}) is a preparation, like building a light hierarchy. Were it part of the time, our error would be up to \AimCostStudy\% higher in
 these captures and up to \AimCostReal\% in those of real rooms.
 The references are rendered with our
 method, so we check it in two ways. At \PointsPlaces{} points on the objects in \PointsCaptures, its light differs by at most \PointsWorst\% from the sum over pictures of the capture taken from there in all directions, which need no light samples.
-And on whole objects it converges to the same light as BSDF sampling, which shares none of our light sampling: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$; \BiasIntervals.
+And on whole objects it converges to the same light as BSDF sampling, which shares none of our light sampling: in long renders of \BiasCaptures{} captures the ratio of the two is $\BiasLow$--$\BiasHigh$ (supplement).
 
 \begin{table*}[t]\centering\footnotesize
 \caption{relMSE at equal time relative to BSDF sampling, on the inserted objects (lower
@@ -61,8 +60,8 @@ every Gaussian as a light the density runs over the whole capture, and one weigh
 power selection in every capture, but evaluating its probabilities for every Gaussian a BSDF ray crosses nearly halves the
 number of samples. At equal time it is worse than BSDF sampling in \emph{Glow} ($\TreeGlow\times$) and in two of the four
 clipped captures (up to $\TreeMax\times$). Compensation lowers its error to
-$\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. With one weight per Gaussian it then beats
-selection by power in \emph{Lamps} and \emph{Panels} ($\TreeGaussianLamps\times$, $\TreeGaussianPanels\times$), but with one weight per ray it never does ($\TreeOursLow$--$\TreeOursHigh\times$).
+$\TreeCompLow$--$\TreeCompHigh\times$, since most probabilities no longer need evaluating. But once rays have one weight, it never beats
+selection by power ($\TreeOursLow$--$\TreeOursHigh\times$).
 
 \emph{Where light samples go} matters less here than in trained captures. Other discs hide \HiddenFused\% of the light that the discs in \emph{Lamps} emit, but fusion covers every lamp evenly, so that light samples find it anyway. Training does not (Sec.~\ref{sec:real}).
 Selection by arriving light instead of emitted power changes the error by $\ArrivalLow$--$\ArrivalHigh\times$. Our mixture, weighed at every point, lowers the error per sample in all nine captures ($\ThirdSampleLow$--$\ThirdSampleHigh\times$), but it takes more time.
@@ -80,10 +79,10 @@ $\EmittersClippedUplighter\times$), because the patch is not a lamp.
 
 \emph{Maps of the light} do not need to know where lights are. Path guiding~\cite{Mueller2017} learns for each region of a scene from which directions light comes, and what our own
 rays find (Sec.~\ref{sec:arrival}) could be stored by direction as well. We give such maps ideal conditions: one for each object, measured in advance from points all over its surface with eight times as many
-rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. With large sources this comes close to our method: the error is \MapWindow{} times ours in \emph{Window}, \MapUplighter{} times in \emph{Uplighter}, \MapGlow{} times in \emph{Glow}, and \MapClippedLow{} to \MapClippedHigh{} times
+rays as ours, less the mean~\cite{Karlik2019}, at the resolution that works best. With large sources this comes close to our method, with \MapUplighter{} to \MapGlow{} times its error in \emph{Window}, \emph{Uplighter} and \emph{Glow} and \MapClippedLow{} to \MapClippedHigh{} times
 in the clipped captures. With small ones it does not, with \MapPanels{} times our error in \emph{Panels}
 and \MapLamps{} times in \emph{Lamps}: seen from the two sides of an object of $40$\,cm a lamp lies in different directions, and a map has to spread it over all of them. Eight maps per object
-from the same number of rays do not solve this ($\MapsLow$ and $\MapsHigh$ times the error of one in these two rooms), because each is noisier. Mixtures of directions can be warped to follow the
+from the same number of rays are noisier, and worse still (supplement). Mixtures of directions can be warped to follow the
 parallax~\cite{Ruppert2020}, by distances that have to be estimated. In a mixture in space, every component has its own.
 
 \emph{Clipping} removes most of the benefit. With lamps saturated at the exposure of the walls, our error relative to
@@ -92,8 +91,7 @@ BSDF sampling rises from $\ClippingBefore$ to $\ClippingAfter$ (geometric mean o
 \emph{Stochastic transparency} does not pay here. To pick one Gaussian of a ray instead of blending all of them adds noise and renders only \StochasticSamples\% more samples in the same time, so that our error is $\StochasticLow$--$\StochasticHigh\times$ as high.
 We expect this to differ on GPUs, where sorting is relatively more expensive.
 
-\emph{Our settings} are not critical (supplement). With $\kappa$ from $1$ to $4$ the error changes by at most $6\%$. At $8$ it is a third higher in \emph{Uplighter}, and with $0.5$ it is $1.1$ to $1.8$ times as high. We keep $\kappa=1$, as MIS compensation suggests.
-With $256$ or $1024$ Gaussians in the mixture the error is $\SettingsSizeLow$--$\SettingsSizeHigh\times$ that with $512$, but $1.4\times$ with only $64$ in a real room, and with $2^{14}$ or $2^{18}$ rays to look for the light $\SettingsRaysLow$--$\SettingsRaysHigh\times$.
+\emph{Our settings} are not critical (supplement). With $\kappa$ from $1$, which MIS compensation suggests, to $4$ the error changes by at most $6\%$; with half or twice as many Gaussians in the mixture, or a quarter of the rays that look for the light or four times as many, it is $\SettingsSizeLow$--$\SettingsRaysHigh\times$ as high.
 
 \begin{table}[t]\centering\footnotesize
 \caption{\emph{Lamps} with each lamp made of $N$ overlapping Gaussians instead of discs side by side: the light-sampled Gaussians
@@ -137,8 +135,7 @@ selection. One weight per ray divides the error by \OverlapGainHundred{} at $N=1
 thousand lights have to be added up for each ray, and hardly any light sample reaches the rims of the lamps (Fig.~\ref{fig:densities}). Resampling helps at $N=100$ ($\OverlapResampledHundred\times$), but not at $N=1000$ ($\OverlapResampledThousand\times$, and $\OverlapResampledMany\times$ with $64$ candidates).
 
 With our mixture the number of Gaussians no longer matters for the noise: at equal sample counts the error stays at $\OverlapOursSampleLow$--$\OverlapOursSampleHigh\times$ that of BSDF sampling. At equal time it is $\OverlapOursDiscs\times$ with discs, $\OverlapOursTen\times$ at $N=10$,
-$\OverlapOursHundred\times$ at $N=100$ and $\OverlapOursThousand\times$ at $N=1000$, where a sample takes \OverlapOursSlower{} times as long as with discs, because every ray into a lamp has to blend its thousand Gaussians. A map of the light at the
-objects does not depend on $N$ either, but has \OverlapMapHundred{} and \OverlapMapThousand{} times our error in the last two cases.
+$\OverlapOursHundred\times$ at $N=100$ and $\OverlapOursThousand\times$ at $N=1000$, where a sample takes \OverlapOursSlower{} times as long as with discs, because every ray into a lamp has to blend its thousand Gaussians.
 
 \subsection{Trained captures}\label{sec:trained}
 The captures above were fused, not trained. We therefore train captures of \emph{Lamps}, \emph{Panels}, \emph{Window} and \emph{Glow} by 3DGS~\cite{Kerbl2023}, with gsplat~\cite{Ye2025}, from $240$ path-traced
@@ -151,7 +148,7 @@ error of \TrPixelError\% per pixel. Table~\ref{tab:trained} repeats the main com
 Sec.~\ref{sec:overlap}, one weight per Gaussian then loses most of the gain, however the Gaussians are selected: the error of compensated selection rises from $\FusedGaussianLamps\times$ that of BSDF sampling in the fused capture
 to $\TrGaussianLamps\times$ in \emph{Lamps}, and from $\FusedGaussianPanels\times$ to $\TrGaussianPanels\times$ in \emph{Panels}. With HDR photos of these two rooms and of \emph{Window}, one weight per ray lowers it to $\TrRayLow$--$\TrRayHigh$ times that, and directions
 from the mixture to $\TrMixtureBrightLow$--$\TrMixtureBrightHigh$ times that again. The error of our method then is \TrGainLamps{} times lower than that of BSDF sampling in \emph{Lamps}, \TrGainPanels{} times in \emph{Panels} and \TrGainWindow{} times in \emph{Window}: what a lamp
-consists of hardly matters any more. In a second set of captures, trained the same way and measured on another processor, the error relative to BSDF sampling differs by at most \TrAgainMixture\% with a mixture that is the same at every point, and by up to \TrAgainPower\% with selection by power.
+consists of hardly matters any more.
 Even in \emph{Glow}, where light comes from everywhere, our error is $\TrGlow\times$ that of BSDF sampling.
 
 \emph{Other approaches} cannot follow where lamps are small. Thresholded emitters, with a perfect mask, have \TrEmittersLamps{} times our error in \emph{Lamps}, \TrEmittersPanels{} times in \emph{Panels} and \TrEmittersWindow{} times in \emph{Window}, maps of the light \TrMapLamps{},

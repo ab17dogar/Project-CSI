@@ -1,4 +1,4 @@
-% The supplement of Everything Emits, anonymous. Build: python3 make_supplement.py; pdflatex supplement (x2)
+% The supplement of Everything Emits, anonymous. Build: python3 make_supplement.py; pdflatex supplement; bibtex supplement; pdflatex supplement (x2)
 \documentclass[9pt,a4paper]{extarticle}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -6,6 +6,7 @@
 \usepackage[margin=1.8cm]{geometry}
 \usepackage{amsmath,amssymb,array,booktabs,graphicx,longtable,microtype,needspace}
 \graphicspath{{figures/}}
+\input{numbers}
 \usepackage[hidelinks]{hyperref}
 \setlength{\tabcolsep}{3.6pt}
 \hypersetup{pdftitle={Everything Emits: Light Sampling for Path Tracing Inside Captured Radiance Fields. Supplement}}
@@ -17,4 +18,12 @@
 \emph{95\% interval}: bootstrap over paired seeds. \emph{Equal samples}: the error times the number of samples, relative to BSDF sampling; it does not depend on how fast the machine is.
 \emph{spp}: mean number of samples per pixel.
 \input{tables/supplement}
+
+\section{On other processors}
+\noindent Equal time depends on the machine. The study of the five rooms was repeated on a processor of another make. The error of our method with selection by power, relative to BSDF sampling, differed by at most \RepeatedMax\%.
+A second set of captures, trained the same way, was measured on another processor, too: relative to BSDF sampling, the error differs by at most \TrAgainMixture\% with a mixture that is the same at every point, and by up to \TrAgainPower\% with selection by power.
+
+\input{appendix}
+\bibliographystyle{plain}
+\bibliography{references}
 \end{document}

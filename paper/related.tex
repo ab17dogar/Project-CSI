@@ -20,7 +20,7 @@ parallax~\cite{Ruppert2020} or extend over space and direction~\cite{Dodik2022}.
 from such Gaussians, weigh them by the cosine, and derive the density that we use as well. We bring this to light sampling, where a mixture replaces lights that are too many, hidden and uneven. We fit it in advance, only to the light that MIS compensation leaves to light samples, and compare it with maps of directions in Sec.~\ref{sec:results}.
 
 \paragraph*{Gaussians in path tracers.} Volumetric primitives with emission and scattering
-have closed-form transmittance~\cite{Condor2025}; stochastic transparency avoids
+have closed-form transmittance~\cite{Condor2025}; given materials, Gaussians are path traced like surfaces, and lamps modeled as thousands of emissive ones light them~\cite{Zhou2026}; stochastic transparency avoids
 sorting~\cite{Sun2025}; inverse renderers trace paths through
 fields~\cite{PTIRGS2026,EAGPT2026}; and radiosity has been adapted to Gaussian surfels~\cite{Jiang2025}.
 

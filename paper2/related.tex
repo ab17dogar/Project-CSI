@@ -6,8 +6,8 @@ LightHarmony3D~\cite{LightHarmony3D2026} completes the light with a generative m
 the shading in their photos. AIR~\cite{AIR2026} takes the reflected light from the photos, assumes one paint per region, and treats clipped surfaces as lower bounds, to fit the lamps
 that an agent places. All of these return one set of lights, AIR with standard errors. We ask for \emph{all} light that explains the photos, which tells how wrong any one answer can be.
 
-\paragraph*{Light probes.} Mirror balls measure the light at one point~\cite{Debevec1998}; flat probes~\cite{Alldrin2006}, a cube of paper and the shadows that it casts~\cite{Kalaiah2004}, matte probes with many faces~\cite{Calian2013}, and shiny
-things that happen to be in the picture~\cite{Yu2023} replace them, and so does a model that has learned what the light around a photo looks like: it paints a chrome ball into the photo~\cite{DiffusionLight2024,DiffusionLightTurbo2025} or lists the lamps~\cite{HoliLight2026}. We use the walls, which every capture of a room contains.
+\paragraph*{Light probes.} Mirror balls measure the light at one point~\cite{Debevec1998}; flat probes~\cite{Alldrin2006}, a cube of paper and the shadows that it casts~\cite{Kalaiah2004}, matte probes with many faces~\cite{Calian2013}, shiny
+things that happen to be in the picture~\cite{Yu2023}, and several objects of known shape together~\cite{Barranger2026} replace them, and so does a model that has learned what the light around a photo looks like: it paints a chrome ball into the photo~\cite{DiffusionLight2024,DiffusionLightTurbo2025} or lists the lamps~\cite{HoliLight2026}. Two panoramic cameras with different exposures record all of the light on a walk through the room~\cite{PanDORA2026}. We use the walls, which every capture of a room contains.
 
 \paragraph*{Ambiguity.} The images of an object under all possible lights form a convex cone~\cite{Belhumeur1998}, with guaranteed
 approximations~\cite{Zhang2013}; our set of consistent light is a polyhedron of the same family, for a whole room and unknown paint. Plausible

@@ -23,7 +23,7 @@ resulting direction is a line integral with a closed form~\cite{PhotonGuiding202
 \begin{equation}
   p_i(\omega) = \int_0^\infty \mathcal N(x+t\omega;\mu_i,\Sigma_i)\,t^2\,dt ,
 \end{equation}
-given in Appendix~\ref{sec:appendix}. BSDF sampling draws $\omega$ with density $p_b$, and multiple importance
+given in \closedform. BSDF sampling draws $\omega$ with density $p_b$, and multiple importance
 sampling (MIS) with the power heuristic~\cite{Veach1995} combines the two. Two questions remain: which Gaussians to
 draw, and what one light sample stands for.
 
@@ -85,7 +85,7 @@ occluded ones included, since samples are drawn from them too. It collects what 
 $\sum_{i \in \mathcal C} T_i\,\alpha_i\,c_i(\omega)$, and the same light on a BSDF ray gets the weight
 $p_b^2 / (p_b^2 + p_L^2)$. If $N$ equal Gaussians replace one and share its probability, $p_L$ does not change. This is forward next event
 estimation~\cite{Simon2017}, which was introduced for smoke and fire. There the density is integrated by a march through a coarse copy of the voxel
-grid~\cite{Simon2017,Huang2021}. Gaussians need none, because Appendix~\ref{sec:appendix} gives each integral in closed form.
+grid~\cite{Simon2017,Huang2021}. Gaussians need none, because \closedform{} gives each integral in closed form.
 
 The price is a second traversal that sums the density, but in a bounding volume hierarchy of $\mathcal C$ only. A BSDF ray needs it only when it has
 met a light. The two ideas thus

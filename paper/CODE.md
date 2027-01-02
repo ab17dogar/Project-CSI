@@ -37,7 +37,7 @@ Any 3DGS capture works as a `<GaussianField file="point_cloud.ply"/>` in a scene
 | In the paper | In the code |
 |---|---|
 | Compensation, which Gaussians are lights | `gaussian_field::set_light_coverage`, `nee_radiance` in `src/engine/gaussian_field.cpp` |
-| One weight per ray: the density of a direction | `gaussian_field::direction_pdf`, and for one Gaussian (the appendix) `direction_pdf_local` |
+| One weight per ray: the density of a direction | `gaussian_field::direction_pdf`, and for one Gaussian (last section of the supplement) `direction_pdf_local` |
 | The light on a ray, with its weight | `gaussian_field::trace_light_sample`, `trace_bounce`, `ray_weight` |
 | Looking for the light from the objects | `gaussian_field::look_for_light` |
 | Fitting the mixture, weighing it at a point | `gaussian_field::fit_mixture`, `weigh` |
