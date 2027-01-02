@@ -286,9 +286,10 @@ def draw_map(path, g, cameras, at, places, height):
     plt.close(fig)
 
 
-def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85, size=0.2, rays=RAYS, threads=4, most=900, standing=False, facing=None):
+def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85, size=0.2, rays=RAYS, threads=4, most=900, standing=False, facing=None, exact=False):
     """The light on tiles of the walls (at most `most`), on a white cube at `here` and on a sheet of paper, all in the
-    room's frame: what is known of it, and the response to everything unseen or clipped."""
+    room's frame: what is known of it, and the response to everything unseen or clipped. exact: `paper` is where a real sheet was
+    photographed. Then its light is measured there, and not on top of the captured surface."""
     share, eyes = g["share"], np.array([v["eye"] for v in views])
     hull = (np.minimum(g["p"].min(0), eyes.min(0)) - 0.02, np.maximum(g["p"].max(0), eyes.max(0)) + 0.02)
     refine = int(np.ceil(CELL / FINE))
@@ -299,7 +300,7 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
         q = np.array(paper, float)
         # Captured surfaces are off by a centimetre or two. The sheet lies on the captured table, not in it.
         on = (np.abs(g["p"] - q)[:, [0, 2]].max(1) < 0.1) & (np.abs(g["p"][:, 1] - q[1]) < 0.12) & (g["n"][:, 1] > 0.9)
-        if on.sum() >= 3:
+        if on.sum() >= 3 and not exact:
             q[1] = np.percentile(g["p"][on, 1], 80)
         if paper_radiance is None:  # the sheet is part of the capture
             on = (np.linalg.norm(g["p"] - q, axis=1) < 0.09) & (g["n"][:, 1] > 0.95)
@@ -307,10 +308,10 @@ def simulate(g, views, here, work, paper=None, paper_radiance=None, albedo=0.85,
                 raise SystemExit("no surface facing up at --paper; give its color with --paper-srgb")
             paper_radiance = g["c"][on].mean(0)
         T = with_paper(T, paper_radiance, q, facing, albedo=albedo)
-    T.receivers[:, :3] += max(0, PROBES * g["rough"] - 0.012) * T.receivers[:, 3:]  # they are 1.2 cm in front of the surface already
+    T.receivers[:, :3] += max(0, PROBES * g["rough"] - 0.012) * T.receivers[:, 3:] * (1 - exact * np.repeat(T.known, T.per_tile)[:, None])  # they are 1.2 cm in front of the surface already
     cl, clipped = lamps(g, 3.5 * VOXEL, eyes)
     options = dict(cluster=cl, share=clipped, unseen=unseen, refine=refine, threads=threads)
-    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, rays=rays, light_samples=64, floor=True, **options)
+    a, _ = run_transport(work / "state.xml", work, hull, CELL, T, rays=rays, light_samples=64, floor=True, clear=paper[1] + PROBES * g["rough"] if exact else None, **options)
     (work / "cube").mkdir(exist_ok=True)
     b, _ = run_transport(work / "state.xml", work / "cube", hull, CELL, white_cube(here, size / 2, standing), rays=FINER * rays, light_samples=FINER * 64, **options)
     limit = np.where((a.response.sum(0) > 1e-9) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)

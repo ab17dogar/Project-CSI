@@ -170,6 +170,35 @@ TEST(transport_response_matches_form_factors) {
   CHECK(checked > 30, "patches checked: " << checked);
 }
 
+TEST(transport_receiver_among_the_bumps_it_stands_on) {
+  // The same room with a smooth and with a rough floor around the receiver, half of a folded sheet that stands there.
+  partial_room smooth(60.0), rough(60.0);
+  add_wall(*rough.f, point3(-0.3, 0.05, 0.1), vec3(0.6, 0, 0), vec3(0, 0, 0.6), 1,
+           [](const point3 &) { return color(0.2, 0.2, 0.1); });
+  rough.f->build();
+  rough.f->set_light_coverage(1.0, 0.0);
+  const auto known = [](const partial_room &room, double clear) {
+    auto w = th::make_world(1);
+    w->field = room.f;
+    w->prepare();
+    transport_settings s;
+    s.bsdf_samples = 16384;
+    s.light_samples = 1024;
+    s.clear = clear;
+    seed_thread_rng(5, 1);
+    light_row row;
+    row.resize(room.u);
+    gather_receiver(*w, room.u, point3(0.0, 0.03, 0.4), unit_vector(vec3(0, 1, -1)), s, row);
+    return std::pair<double, double>(row.known[0], total(row.hull));
+  };
+  const auto truth = known(smooth, -1e30), blocked = known(rough, -1e30), clear = known(rough, 0.08);
+  CHECK(blocked.first < 0.7 * truth.first, "the bumps hide the lamp: " << blocked.first << " of " << truth.first);
+  CHECK_NEAR(clear.first, truth.first, 0.02 * truth.first, "known light of a receiver clear of the bumps");
+  CHECK_NEAR(clear.second, truth.second, 0.02, "its response to unseen surfaces");
+  const auto same = known(smooth, 0.0);
+  CHECK(same.first == truth.first, "nothing changes for a receiver above the surface");
+}
+
 // Known light equals the path tracer's, for a diffuse, a glossy and a metal
 // object in a capture; and the itemized model predicts the image after the
 // unknown light is switched on.

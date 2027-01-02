@@ -72,6 +72,9 @@ struct transport_settings {
   int bsdf_samples = 1;  // at the first vertex
   int light_samples = 1; // at the first vertex
   bool through = false;  // camera rays ignore captured surfaces in front of geometry
+  // A receiver that stands on a captured surface is among its bumps. Rays that go up from it meet captured surfaces only
+  // from this height (y) on, or half a metre away if they are nearly level.
+  double clear = -1e30;
 };
 
 // Light arriving at a white diffuse surface at p (normal n), as radiance:

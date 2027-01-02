@@ -21,11 +21,17 @@ struct tracer {
   const world &scene;
   const unknown_light &u;
   light_row &row;
-  double eps, t_min;
+  double eps, t_min, clear = -1e30;
   std::vector<gaussian_field::term> terms;
 
   tracer(const world &w, const unknown_light &un, light_row &r)
       : scene(w), u(un), row(r), eps(w.rayEpsilon()), t_min(0.1 * w.rayEpsilon()) {}
+
+  // From where on a ray meets captured surfaces (transport_settings::clear).
+  double start(const ray &r) const {
+    const double up = r.direction().y(), way = clear - r.origin().y();
+    return up > 0.0 && way > 0.0 ? std::max(t_min, std::min(way / up, 0.5)) : t_min;
+  }
 
   // One Gaussian's emission, reaching the receiver with throughput `beta`.
   void add_term(int i, const color &beta, const vec3 &d) {
@@ -89,7 +95,7 @@ struct tracer {
               double p_b, bool delta, double n_b, double n_l, hit_record &rec) {
     const bool hit = scene.hit(r, t_min, INF, rec);
     const double t_max = hit ? rec.t : INF;
-    const double opacity = scene.field->compose(r, t_min, t_max, terms);
+    const double opacity = scene.field->compose(r, start(r), t_max, terms);
     if (opacity > kOpaque) {
       double half = 0.0, seen_to = 0.0; // the surface: where half the opacity is reached
       for (const auto &t : terms) {
@@ -137,7 +143,7 @@ struct tracer {
       const ray r(rec.p + (dot(ls.wi, rec.normal) > 0.0 ? eps : -eps) * rec.normal, ls.wi);
       hit_record block;
       const double t_max = scene.hit(r, t_min, INF, block) ? block.t : INF;
-      const double opacity = scene.field->compose(r, t_min, t_max, terms);
+      const double opacity = scene.field->compose(r, start(r), t_max, terms);
       if (!(opacity > kOpaque))
         continue;
       for (const auto &t : terms)
@@ -227,6 +233,7 @@ void gather_receiver(const world &scene, const unknown_light &u, const point3 &p
                      const transport_settings &s, light_row &row) {
   static const lambertian white(color(1, 1, 1));
   tracer t(scene, u, row);
+  t.clear = s.clear;
   hit_record rec;
   rec.p = p;
   rec.normal = n;

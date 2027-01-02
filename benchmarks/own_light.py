@@ -7,7 +7,8 @@ A casual capture is four photos of round 1, as they are (clip: white at 1) or wi
 ten times. How far away everything is comes from the capture that was trained with all photos, as in real_light.py. The
 sheet of paper is a real one: the blank middle of the marker sheet, in the same photos. From these alone, and by the rules
 of light_report.py, the program predicts how bright the four halves of the folded sheet of round 5 are. They stood there,
-and they were photographed: that is the truth. Both sheets are of the same paper, so no color has to be guessed.
+and they were photographed: that is the truth. Both sheets are of the same paper, so no color has to be guessed. Their light
+is computed where they really were: a few centimetres matter to a surface that a lamp just grazes.
 
 Results: benchmarks/results/own_light/<room>.csv, one row for each half and one for their mean. known (as captured),
 estimate, lo and hi are relative to the photographed half, without (paper 0) and with the flat sheet (1); all is what the
@@ -22,10 +23,11 @@ import numpy as np
 import common
 from light_bounds import FINER, RAYS, consistent_light, half_sheet, run_transport, tile_accuracy, variation, with_paper
 from light_report import CELL, LIMIT, PROBES, ROUGH, assemble, simulate
-from real_light import ALBEDO, real_room, write
+from real_light import ALBEDO, GAP, real_room, write
 
 FIELDS = "room set kind paper half known estimate lo hi all accuracy tiles holds".split()
 MEAN = 4  # "half" of the rows for the mean of the four
+FOLDED = (0.1485, 0.21)  # half a page (A5), folded across its longer side
 
 
 def study(name, args):
@@ -35,8 +37,8 @@ def study(name, args):
     casual = len(json.loads((room.photos / "casual.json").read_text())["frames"])  # round 1 comes first
     near = [k for k in room.showing(flat["center"] + (0, 0.12, 0)) if k < casual]
     real = folded["color"][:, 1]
-    above = lambda f: folded["center"] + 0.12 * f[1] + f[0]  # clear of the layer that the surfaces of all photos make, as in real_light.py
-    everything = np.array([ALBEDO * room.light(above(f), f[1])[0][1] for f in map(half_sheet, folded["facing"])]) / real
+    halves = [half_sheet(f, FOLDED[0], FOLDED[1] / 2) for f in folded["facing"]]
+    everything = np.array([ALBEDO * room.light(folded["center"] + p, n, folded["center"] + (0, GAP, 0))[0][1] for p, n in halves]) / real
     print(f"{name}: {len(near)} photos of round 1 show the sheet; the light of all photos on the halves, relative to their photos: {everything.round(2)}", flush=True)
     rng = np.random.default_rng(0)
     for s in range(args.sets):
@@ -47,14 +49,14 @@ def study(name, args):
             work.mkdir(exist_ok=True)
             views = room.look(chosen, 2, kind == "clip")
             g, _, frame = assemble(views, cameras, [c[3] for c in room.cameras], work, kind == "clip", 1 / room.metre, args.threads, ROUGH)
-            st = simulate(g, views, frame.move(flat["center"]) + (0, 0.3, 0), work, frame.move(flat["center"]), flat["color"], ALBEDO, threads=args.threads)
+            st = simulate(g, views, frame.move(flat["center"]) + (0, 0.3, 0), work, frame.move(flat["center"]), flat["color"], ALBEDO, threads=args.threads, exact=True)
             T, a = st["tiles"], st["a"]
             facing = folded["facing"] @ frame.axes.T * (1, 0, 1)
-            roof = with_paper(T, folded["color"], frame.move(folded["center"]), facing / np.linalg.norm(facing, axis=1, keepdims=True)).only(slice(-4, None))
-            roof.receivers[:, :3] += max(0, PROBES * g["rough"] - 0.012) * roof.receivers[:, 3:]
+            at = frame.move(folded["center"])
+            roof = with_paper(T, folded["color"], at, facing / np.linalg.norm(facing, axis=1, keepdims=True), FOLDED).only(slice(-4, None))
             (work / "roof").mkdir(exist_ok=True)
             b, _ = run_transport(work / "state.xml", work / "roof", st["hull"], CELL, roof, cluster=st["clusters"], share=st["shares"], unseen=st["unseen"], refine=st["refine"],
-                                 rays=FINER * RAYS, light_samples=FINER * 64, threads=args.threads)
+                                 rays=FINER * RAYS, light_samples=FINER * 64, threads=args.threads, clear=at[1] + PROBES * g["rough"])
             limit = np.where((st["limit"] > 0) | (b.response.sum(0) > 1e-9), LIMIT, 0.0)
             tol = tile_accuracy(T, a, st["hull"], g, limit)
             K, G = np.append(b.known[:, 1], b.known[:, 1].mean()), np.concatenate([b.response, b.response.mean(0, keepdims=True)])

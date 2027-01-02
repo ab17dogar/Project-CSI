@@ -62,11 +62,11 @@ def in_picture(camera, P):
         return (v @ r / z - f @ r) / tx, (v @ u / z - f @ u) / ty, z
 
 
-def light_on(points, normals, xml, work, hull, threads):
-    """Mean light on the points (irradiance over pi), and the part of their view in which there is nothing."""
+def light_on(points, normals, xml, work, hull, threads, clear=None):
+    """Mean light on the points (irradiance over pi), and the part of their view in which there is nothing. clear: as in run_transport."""
     n = len(points)
     one = tiles(np.concatenate([points, np.broadcast_to(normals, points.shape)], 1).astype(np.float32), n, np.ones((1, 3)), np.zeros(1, int), np.zeros(1, bool), np.zeros((1, 3)), np.zeros((1, 3)))
-    a, _ = run_transport(xml, work, hull, max(hull[1] - hull[0]), one, rays=1 << 14, light_samples=1024, threads=threads)
+    a, _ = run_transport(xml, work, hull, max(hull[1] - hull[0]), one, rays=1 << 14, light_samples=1024, threads=threads, clear=clear)
     return a.known[0], float(a.response[0].sum())
 
 
@@ -122,9 +122,10 @@ class real_room:
             v["rgb"] = np.stack([np.asarray(Image.fromarray(im[..., k]).resize((w // shrink, h // shrink), Image.BOX), float) for k in range(3)], -1)
         return views
 
-    def light(self, points, normals):
-        """The truth: the light on points in the coordinates of the poses."""
-        return light_on(self.frame.move(points), normals @ self.frame.axes.T, self.work / "all" / "state.xml", self.work / "all", self.box, self.threads)
+    def light(self, points, normals, clear=None):
+        """The truth: the light on points in the coordinates of the poses. clear: a point; light from above meets nothing that is captured below its height."""
+        return light_on(self.frame.move(points), normals @ self.frame.axes.T, self.work / "all" / "state.xml", self.work / "all", self.box, self.threads,
+                        None if clear is None else float(self.frame.move(clear)[1]))
 
     def would_pass(self, T, tol, frame):
         """Does the true light meet the tolerance of a few photos? The errors that it makes on their tiles. It is measured GAP in front of the
