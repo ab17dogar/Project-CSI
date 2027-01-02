@@ -39,7 +39,7 @@ from capture_rooms import read_pfm
 COMP = ["--field-compensation", 1, "--field-tree", "cost"]
 STO = ["--field-eval", "stochastic"]
 RAY = ["--field-mis", "ray"]
-METHODS = {  # WHITE is replaced by the radiance that photographs clip at
+METHODS = {  # WHITE is replaced by 0.95 times the radiance that photographs clip at, WHITE*4 by four times that radiance
     "bsdf": ["--integrator", "bsdf"],
     "mis_power": [],
     "mis_tree": ["--field-sampler", "tree"],  # median splits
@@ -78,6 +78,9 @@ for n in (12, 14, 18):  # rays that look for the light (default 2^16)
 # eight times as many rays as ours and the resolution that worked best (benchmarks/results/map_settings).
 MAP = ["--field-compensation", 1, "--field-sampler", "map", "--field-aim-rays", 2 ** 19, "--field-map-texel-rays", 64]
 METHODS |= {"map_ray": MAP, "maps_ray": MAP + ["--field-map-cells", 2]}
+# Are these baselines at their best? Other thresholds for lamps, and maps with fewer or more directions (16 or 256 rays for each)
+METHODS |= {f"emitters_ray_{k}": ["--field-nee-threshold", f"WHITE*{k}"] + RAY for k in (2, 4, 8)}
+METHODS |= {f"map_ray_{n}": [*MAP[:-1], n] for n in (16, 256)}
 # Resampling, which ReSTIR builds on: one of M light samples is traced, picked by what it would bring
 for m in ("mis_power", "emitters", "comp_power", "comp_arrival", "mis_power_ray", "comp_arrival_ray"):
     for n in (4, 16, 64):
@@ -96,6 +99,11 @@ for k in (0, 0.25, 0.5, 2, 4, 8):  # sensitivity to kappa. 0: the mixture is fit
 MAIN = ["bsdf", "bsdf_sto", "mis_power", "mis_power_M16", "mis_tree", "mis_tree_cost", "emitters", "emitters_M16", "comp_power", "comp_power_M16", "comp_tree",
         "mis_power_ray", "mis_tree_ray", "emitters_ray", "comp_power_ray", "comp_tree_ray", "comp_arrival_ray", "mixture_even", "mixture", "mixture_sto", "mixture_hybrid", "map_ray", "maps_ray"]
 REFERENCE = METHODS["mixture"]
+
+
+def threshold(x, white):
+    """An option of a method, with WHITE replaced"""
+    return white * float(x[6:] or 0.95) if str(x).startswith("WHITE") else x
 
 
 def bootstrap_ratio(a, b, rng, n=10000):
@@ -130,7 +138,7 @@ def main():
         tmp = Path(tmp)
 
         def render(scene, method_args, seconds, seed, white):
-            a = [white * 0.95 if x == "WHITE" else x for x in method_args]
+            a = [threshold(x, white) for x in method_args]
             subprocess.run([str(x) for x in (renderer, "--scene", scene.resolve(), "--time-budget", seconds,
                                              "--seed", seed, "--no-denoise", "--quiet", "--no-flip", "--out", tmp / "o.png",
                                              "--pfm", tmp / "o.pfm", "--log", tmp / "o.csv", *a, *args.extra.split())],

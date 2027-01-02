@@ -22,7 +22,7 @@ from PIL import Image
 
 import common
 from capture_rooms import OUT, read_pfm
-from field_study import METHODS, REFERENCE
+from field_study import METHODS, REFERENCE, threshold
 
 SHOWN = ("bsdf", "mis_power", "mis_power_M16", "mis_tree_cost", "emitters_ray", "map_ray", "comp_power_ray", "mixture")
 
@@ -52,7 +52,7 @@ def main():
                                check=True, capture_output=True)
 
             def render(method, seconds, seed):
-                run("--time-budget", seconds, "--seed", seed, "--no-flip", "--pfm", tmp / "o.pfm", *(white * 0.95 if x == "WHITE" else x for x in method))
+                run("--time-budget", seconds, "--seed", seed, "--no-flip", "--pfm", tmp / "o.pfm", *(threshold(x, white) for x in method))
                 return read_pfm(tmp / "o.pfm")
 
             run("--samples", 1, "--geometry-out", tmp / "g")
