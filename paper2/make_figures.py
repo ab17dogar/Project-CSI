@@ -733,8 +733,8 @@ def walls_table():
 
 
 def cap_numbers(rows):
-    """Does our cap on the radiance of hidden light matter? CapAloneFlatQuarter, CapWallsFoldFour, ...: the range with a quarter of it, with the cap itself, and with four times as much; CapWallsMost: how much
-    wider, in percent, the last one makes any range from walls and sheet."""
+    """Does our cap on the radiance of hidden light matter? CapAloneFlatQuarter, CapWallsFoldFour, ...: the range with a quarter of it, with the cap itself, and with four times as much; CapTimesFlat, CapTimesFold:
+    how many times as wide the last one makes the range from the sheet alone; CapWallsMost: how much wider, in percent, it makes any range from walls and sheet."""
     if len({r["room"] for r in rows}) < len(ROOMS):
         return
     caps, out = sorted({r["cap"] for r in rows}), {}
@@ -743,6 +743,9 @@ def cap_numbers(rows):
             for cap, C in zip(caps, ("Quarter", "Ours", "Four")):
                 wide = by_room(pick(rows, method=method, sheet=sheet, cap=cap), ratio)
                 out[f"Cap{method.capitalize()}{S}{C}"] = f"{wide:.1f}" if wide < 10 else f"{wide:.0f}"
+    for sheet, S in (("flat", "Flat"), ("folded", "Fold")):
+        ours, four = (by_room(pick(rows, method="alone", sheet=sheet, cap=cap), ratio) for cap in caps[1:])
+        out[f"CapTimes{S}"] = f"{four / ours:.1f}"
     walls = {cap: np.array([r["hi"] / r["lo"] for r in pick(rows, method="walls", cap=cap)]) for cap in caps}
     out["CapWallsMost"] = pct((walls[caps[2]] / walls[caps[1]]).max() - 1)
     with open(HERE / "numbers.tex", "a") as f:
