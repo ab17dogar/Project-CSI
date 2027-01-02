@@ -239,7 +239,7 @@ Plan one evening: an hour to prepare and an hour and a half for the photos.</p>
 
 <h2>3. Set the camera</h2>
 <p>Manual mode, main lens without zoom, flash off. ISO, focus (about 2 m) and white balance stay <b>fixed</b> the whole evening. Switch off HDR, night mode and filters.
-Save RAW and JPEG, about 15 GB in all, or only JPEG, about 2 GB. One <b>series</b> is three photos from the same spot, right after each other:</p>
+Save <b>RAW</b>, about 15 GB in all. JPEG, 2 GB, works too, but phones brighten parts of it. One <b>series</b> is three photos from the same spot, right after each other:</p>
 <div class="expos">
 <div>{exposure(0)}<p><b>Photo A, for the walls.</b> Walls bright but not white. Without a tripod 1/30 s or shorter; raise the ISO for that.</p></div>
 <div>{exposure(1)}<p><b>Photo B, 8 times shorter</b> (3 stops darker). The room is dark, the lamp may still be white.</p></div>
@@ -254,7 +254,7 @@ Save RAW and JPEG, about 15 GB in all, or only JPEG, about 2 GB. One <b>series</
 <p><b>Test a few days before.</b> Take one series with the lamp and some wall in the picture, then photo C four more times, and send me these files as a ZIP. If the lamp is plain white in photo C, take all photos 2 to 8 times shorter, or choose larger steps (4 stops: 16 and 256 times shorter).
 Ceiling lamps need this, since they are several hundred times as bright as the walls. A weaker bulb does not help: it makes the walls darker, too. If the lamp changes from photo to photo or shows stripes, its bulb flickers: use another one.</p>
 </div>
-<div class="foot"><span>Photo guide, 1 January 2027</span><span>1 / 3</span></div>
+<div class="foot"><span>Photo guide, 2 January 2027</span><span>1 / 3</span></div>
 """
 
 PAGE2 = f"""
@@ -306,7 +306,7 @@ PAGE2 = f"""
 </ul>
 <div class="note"><p><b>If you are short of time</b>, rounds 1, 3, 4 and 5 matter most. For round 2, 40 series that cover every wall and the ceiling once are the minimum.
 Everything has to be done on the same evening, because afterwards the light and the things in the room are never quite the same.</p></div>
-<div class="foot"><span>Photo guide, 1 January 2027</span><span>2 / 3</span></div>
+<div class="foot"><span>Photo guide, 2 January 2027</span><span>2 / 3</span></div>
 """
 
 if __name__ == "__main__":
